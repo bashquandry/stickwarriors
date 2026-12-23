@@ -7,20 +7,19 @@
   --ink-blue: #1b3b7a;
   --ink-blue-mid: #234c9c;
   --ink-blue-wash: rgba(27, 59, 122, 0.14);
-  --ink-blue-active: rgba(27, 59, 122, 0.26);
+  --ink-blue-active: rgba(27, 59, 122, 0.24);
   --ink-red: #b91c1c;
   --ink-red-mid: #d02525;
   --ink-red-wash: rgba(185, 28, 28, 0.14);
-  --ink-red-active: rgba(185, 28, 28, 0.26);
+  --ink-red-active: rgba(185, 28, 28, 0.24);
   --ink-graphite: #2b2b2b;
   --ink-pencil: #57534e;
   --ink-graphite-wash: rgba(43, 43, 43, 0.11);
-  --ink-graphite-active: rgba(43, 43, 43, 0.24);
+  --ink-graphite-active: rgba(43, 43, 43, 0.22);
   --ink-amber: #d97706;
   --ink-amber-deep: #b45309;
   --ink-amber-wash: rgba(217, 119, 6, 0.18);
   --ink-amber-active: rgba(217, 119, 6, 0.32);
-  --ink-amber-ghost: rgba(217, 119, 6, 0.55);
   --ink-highlighter: rgba(250, 204, 21, 0.42);
   --font-hand: 'Patrick Hand', 'Caveat', 'Architects Daughter', 'Comic Sans MS', cursive, sans-serif;
   --font-sketch: 'Architects Daughter', 'Patrick Hand', 'Caveat', cursive, sans-serif;
@@ -79,398 +78,239 @@ body {
   inset: 0;
   z-index: 10;
   pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
 }
 
 /* =========================================================================
-   1. TOP NOTEBOOK HUD
+   1. MINIMAL OUT-OF-THE-WAY TOP CIRCULAR GAUGES (54x54 SVG RINGS)
    ========================================================================= */
-.notebook-hud {
-  width: 100%;
-  padding:
-    max(8px, env(safe-area-inset-top))
-    max(14px, env(safe-area-inset-right))
-    4px
-    max(14px, env(safe-area-inset-left));
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 10px;
-  align-items: start;
+.circle-hud-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+  z-index: 15;
 }
 
-.fighter-card {
-  position: relative;
-  width: 100%;
-  max-width: 400px;
-  padding: 6px 10px 7px;
-  background:
-    repeating-linear-gradient(
-      180deg,
-      transparent 0px,
-      transparent 17px,
-      var(--paper-rule) 17px,
-      var(--paper-rule) 18px
-    ),
-    var(--paper-card);
-  border: 2px solid var(--ink-graphite);
-  border-radius: var(--radius-sketch-box);
-  box-shadow: 2px 3px 0 rgba(43, 43, 43, 0.2);
-}
-
-.fighter-card--p1 {
-  border-color: var(--ink-blue);
-  justify-self: start;
-  transform: rotate(-0.35deg);
-}
-
-.fighter-card--p2 {
-  border-color: var(--ink-red);
-  border-radius: var(--radius-sketch-alt);
-  justify-self: end;
-  transform: rotate(0.35deg);
-}
-
-.fighter-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 3px;
-}
-
-.fighter-title-group {
+.circle-hud-slot {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex-wrap: wrap;
+  gap: 5px;
+  pointer-events: none;
 }
 
-.fighter-title-group--p2 {
-  justify-content: flex-end;
+.circle-hud-slot--p1 {
+  left: max(10px, env(safe-area-inset-left));
 }
 
-.fighter-name {
-  font-family: var(--font-sketch);
-  font-size: 1.04rem;
+.circle-hud-slot--p2 {
+  right: max(10px, env(safe-area-inset-right));
+}
+
+.circle-hud {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
+  pointer-events: none;
+  filter: drop-shadow(1px 2px 0 rgba(43, 43, 43, 0.16));
+}
+
+.circle-hud__svg {
+  display: block;
+  width: 54px;
+  height: 54px;
+  overflow: visible;
+}
+
+.circle-hud__disc {
+  fill: rgba(253, 250, 241, 0.84);
+  stroke: rgba(43, 43, 43, 0.34);
+  stroke-width: 1.1;
+}
+
+.circle-hud__hp-track {
+  fill: none;
+  stroke-width: 4.5;
+}
+
+.circle-hud__hp-track--p1 {
+  stroke: rgba(27, 59, 122, 0.16);
+}
+
+.circle-hud__hp-track--p2 {
+  stroke: rgba(185, 28, 28, 0.16);
+}
+
+.circle-hud__hp-fill {
+  fill: none;
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-dasharray: 138.23;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 0.12s ease-out;
+}
+
+.circle-hud__hp-fill--p1 {
+  stroke: #1b3b7a;
+}
+
+.circle-hud__hp-fill--p2 {
+  stroke: #b91c1c;
+}
+
+.circle-hud__cp-track {
+  fill: none;
+  stroke: rgba(87, 83, 78, 0.18);
+  stroke-width: 3;
+}
+
+.circle-hud.is-special-ready .circle-hud__cp-track {
+  stroke: rgba(217, 119, 6, 0.28);
+}
+
+.circle-hud__cp-fill {
+  fill: none;
+  stroke: #78716c;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 103.67;
+  stroke-dashoffset: 103.67;
+  transition: stroke-dashoffset 0.12s ease-out, stroke 0.15s ease;
+}
+
+.circle-hud.is-special-ready .circle-hud__cp-fill {
+  stroke: #d97706;
+}
+
+.circle-hud__hp-num {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-hand);
+  font-size: 0.84rem;
   font-weight: 700;
-  letter-spacing: 0.03em;
+  letter-spacing: -0.01em;
   color: var(--ink-blue);
-  line-height: 1.05;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1;
+  pointer-events: none;
 }
 
-.fighter-name--p2 {
+.circle-hud__hp-num--p2 {
   color: var(--ink-red);
 }
 
-.skill-badge {
+.circle-hud.is-low-hp .circle-hud__disc {
+  stroke: var(--ink-red);
+  stroke-width: 1.5;
+}
+
+.circle-hud.is-low-hp .circle-hud__hp-num {
+  color: var(--ink-red);
+}
+
+/* Corner ★ Badge (only visible when storedSpecials > 0) */
+.circle-hud__star-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-hand);
+  font-size: 0.65rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink-graphite);
+  background: #fde68a;
+  border: 1.4px solid var(--ink-amber-deep);
+  border-radius: 999px;
+  box-shadow: 1px 1px 0 rgba(43, 43, 43, 0.22);
+  pointer-events: none;
+}
+
+.circle-hud__star-badge--p2 {
+  right: auto;
+  left: -3px;
+}
+
+.circle-hud__star-badge[hidden] {
+  display: none !important;
+}
+
+/* Compact Micro-Pills beside Circle Gauge (only visible on active combo or hobble) */
+.circle-hud__pills {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  pointer-events: none;
+}
+
+.circle-hud__pills--p2 {
+  align-items: flex-end;
+}
+
+.micro-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  font-family: var(--font-callout);
+  font-size: 0.86rem;
+  font-weight: 700;
+  line-height: 1.05;
+  background: var(--paper-pill);
+  border: 1.5px solid var(--ink-graphite);
+  border-radius: var(--radius-sketch-box);
+  box-shadow: 1px 1.5px 0 rgba(43, 43, 43, 0.2);
+  white-space: nowrap;
+}
+
+.micro-pill[hidden] {
+  display: none !important;
+}
+
+.micro-pill--combo-p1 {
+  color: var(--ink-blue);
+  border-color: var(--ink-blue);
+  background: linear-gradient(0deg, var(--ink-highlighter), var(--paper-pill));
+}
+
+.micro-pill--combo-p2 {
+  color: var(--ink-red);
+  border-color: var(--ink-red);
+}
+
+.micro-status-row {
+  display: flex;
   align-items: center;
   gap: 3px;
-  padding: 1px 7px;
-  font-family: var(--font-hand);
-  font-size: 0.76rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--ink-blue);
-  background: var(--ink-highlighter);
-  border: 1.5px solid var(--ink-blue);
-  border-radius: 225px 15px 215px 15px / 15px 215px 15px 225px;
-  line-height: 1.15;
-  white-space: nowrap;
-}
-
-.skill-badge--p2 {
-  color: var(--ink-red);
-  background: var(--ink-red-wash);
-  border-color: var(--ink-red);
-}
-
-.hp-readout {
-  font-family: var(--font-hand);
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--ink-graphite);
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-}
-
-/* Hand-Drawn Ink Health, Stamina & Combat Points Bars */
-.sketch-bar {
-  position: relative;
-  width: 100%;
-  overflow: hidden;
-  background: rgba(255, 253, 246, 0.9);
-  border: 2px solid var(--ink-graphite);
-  border-radius: var(--radius-sketch-box);
-}
-
-.sketch-bar--hp-p1 {
-  height: 15px;
-  border-color: var(--ink-blue);
-  box-shadow: inset 1px 1px 0 rgba(27, 59, 122, 0.14);
-}
-
-.sketch-bar--hp-p2 {
-  height: 15px;
-  border-color: var(--ink-red);
-  border-radius: var(--radius-sketch-alt);
-  box-shadow: inset -1px 1px 0 rgba(185, 28, 28, 0.14);
-}
-
-.sketch-bar__ghost {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  background: var(--ink-amber-ghost);
-  transition: width 0.42s ease-out 0.1s;
-}
-
-.sketch-bar__ghost--p2 {
-  left: auto;
-  right: 0;
-}
-
-.sketch-bar__fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  background:
-    repeating-linear-gradient(
-      -58deg,
-      var(--ink-blue) 0px,
-      var(--ink-blue) 5px,
-      var(--ink-blue-mid) 5px,
-      var(--ink-blue-mid) 9px
-    );
-  border-right: 1.5px solid var(--ink-graphite);
-  transition: width 0.09s ease-out;
-}
-
-.sketch-bar__fill--p2 {
-  left: auto;
-  right: 0;
-  background:
-    repeating-linear-gradient(
-      58deg,
-      var(--ink-red) 0px,
-      var(--ink-red) 5px,
-      var(--ink-red-mid) 5px,
-      var(--ink-red-mid) 9px
-    );
-  border-right: none;
-  border-left: 1.5px solid var(--ink-graphite);
-}
-
-.sketch-bar.is-low-hp {
-  box-shadow: 0 0 0 1.5px var(--ink-red);
-}
-
-.subbar-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 4px;
-}
-
-.subbar-row--p2 {
-  justify-content: flex-end;
-}
-
-.sketch-bar--stamina {
-  flex: 1;
-  height: 6px;
-  border-width: 1.5px;
-  border-color: var(--ink-pencil);
-}
-
-.sketch-bar__fill--stamina-p1 {
-  background:
-    repeating-linear-gradient(
-      -45deg,
-      #2b2b2b 0px,
-      #2b2b2b 3px,
-      #4a5568 3px,
-      #4a5568 6px
-    );
-  border-right-width: 1px;
-  transition: width 0.07s linear;
-}
-
-.sketch-bar__fill--stamina-p2 {
-  left: auto;
-  right: 0;
-  background:
-    repeating-linear-gradient(
-      45deg,
-      #2b2b2b 0px,
-      #2b2b2b 3px,
-      #57534e 3px,
-      #57534e 6px
-    );
-  border-right: none;
-  border-left: 1px solid var(--ink-graphite);
-  transition: width 0.07s linear;
-}
-
-.xp-chip {
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: var(--ink-pencil);
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-
-/* Combat Points Meter & Stored Specials Row */
-.cp-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.cp-row--p2 {
-  justify-content: flex-end;
-}
-
-.sketch-bar--cp {
-  flex: 1;
-  height: 8px;
-  border-width: 1.6px;
-  border-color: var(--ink-amber-deep);
-  background: rgba(254, 249, 231, 0.92);
-}
-
-.sketch-bar__fill--cp-p1,
-.sketch-bar__fill--cp-p2 {
-  width: 0%;
-  background:
-    repeating-linear-gradient(
-      -50deg,
-      #d97706 0px,
-      #d97706 4px,
-      #f59e0b 4px,
-      #f59e0b 8px
-    );
-  border-right: 1px solid var(--ink-graphite);
-  transition: width 0.1s ease-out;
-}
-
-.sketch-bar__fill--cp-p2 {
-  left: auto;
-  right: 0;
-  border-right: none;
-  border-left: 1px solid var(--ink-graphite);
-}
-
-.sketch-bar--cp.is-ready {
-  border-color: var(--ink-amber-deep);
-  box-shadow:
-    0 0 0 1.5px var(--ink-amber),
-    0 0 9px rgba(217, 119, 6, 0.45);
-}
-
-.cp-readout {
-  font-family: var(--font-hand);
-  font-size: 0.74rem;
-  font-weight: 700;
-  color: var(--ink-amber-deep);
-  letter-spacing: 0.03em;
-  white-space: nowrap;
-  padding: 0 4px;
-  border-radius: 4px;
-}
-
-.cp-readout.is-ready {
-  color: var(--ink-graphite);
-  background: var(--ink-highlighter);
-  border: 1px solid var(--ink-amber-deep);
-}
-
-.specials-stars {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 5px;
-  font-family: var(--font-hand);
-  font-size: 0.73rem;
-  font-weight: 700;
-  color: var(--ink-pencil);
-  border: 1.2px dashed rgba(87, 83, 78, 0.45);
-  border-radius: var(--radius-sketch-box);
-  white-space: nowrap;
-  opacity: 0.72;
-}
-
-.specials-stars.has-stars {
-  opacity: 1;
-  color: var(--ink-amber-deep);
-  background: var(--ink-highlighter);
-  border: 1.5px solid var(--ink-amber-deep);
-}
-
-/* Active Path & Hobble / Status Badges */
-.meta-status-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5px;
-  margin-top: 4px;
-  min-height: 18px;
   flex-wrap: wrap;
 }
 
-.meta-status-bar--p2 {
-  justify-content: flex-end;
-}
-
-.path-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 7px;
-  font-family: var(--font-hand);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  color: var(--ink-blue);
-  background: rgba(27, 59, 122, 0.08);
-  border: 1.3px solid var(--ink-blue);
-  border-radius: var(--radius-sketch-box);
-  line-height: 1.15;
-  white-space: nowrap;
-}
-
-.status-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.status-row--p2 {
+.micro-status-row--p2 {
   justify-content: flex-end;
 }
 
 .status-badge {
   display: inline-flex;
   align-items: center;
-  padding: 0 6px;
+  padding: 0 5px;
   font-family: var(--font-sketch);
-  font-size: 0.66rem;
+  font-size: 0.6rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   line-height: 1.2;
   color: var(--ink-red);
-  background: var(--ink-red-wash);
-  border: 1.4px solid var(--ink-red);
+  background: rgba(254, 242, 242, 0.92);
+  border: 1.3px solid var(--ink-red);
   border-radius: var(--radius-sketch-alt);
   white-space: nowrap;
 }
@@ -487,110 +327,506 @@ body {
   border-color: var(--ink-blue);
 }
 
-/* Combo Callouts under Fighter Cards */
-.combo-callout {
-  position: absolute;
-  top: calc(100% + 5px);
-  padding: 2px 10px;
-  font-family: var(--font-callout);
-  font-size: 1.22rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  line-height: 1.05;
-  background: var(--paper-pill);
-  border: 2px solid var(--ink-graphite);
-  border-radius: var(--radius-sketch-box);
-  box-shadow: 2px 2px 0 rgba(43, 43, 43, 0.22);
-  opacity: 0;
-  transform: scale(0.78) rotate(-3deg);
-  transition: opacity 0.14s ease, transform 0.16s cubic-bezier(0.22, 1.4, 0.36, 1);
-  pointer-events: none;
-  white-space: nowrap;
-  z-index: 12;
-}
-
-.combo-callout--p1 {
-  left: 8px;
-  color: var(--ink-blue);
-  border-color: var(--ink-blue);
-  background: linear-gradient(0deg, var(--ink-highlighter), var(--paper-pill));
-}
-
-.combo-callout--p2 {
-  right: 8px;
-  color: var(--ink-red);
-  border-color: var(--ink-red);
-  transform: scale(0.78) rotate(3deg);
-}
-
-.combo-callout.is-visible {
-  opacity: 1;
-  transform: scale(1) rotate(-2.5deg);
-}
-
-.combo-callout--p2.is-visible {
-  transform: scale(1) rotate(2.5deg);
-}
-
-/* Center HUD Column: Round, Auto-Zoom Readout, Margin Buttons */
-.hud-center {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  max-width: 350px;
-}
-
-.hud-center__top {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
-  justify-content: center;
-}
-
-.round-pill {
-  padding: 2px 12px;
-  font-family: var(--font-sketch);
-  font-size: 0.96rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: var(--ink-graphite);
-  background: var(--paper-pill);
-  border: 2px solid var(--ink-graphite);
-  border-radius: var(--radius-sketch-box);
-  box-shadow: 2px 2px 0 rgba(43, 43, 43, 0.2);
-  white-space: nowrap;
-}
-
-.camera-chip {
+/* =========================================================================
+   2. SINGLE SMALL BOTTOM-CENTER MENU / SETTINGS BUTTON (#btn-bottom-menu)
+   ========================================================================= */
+.bottom-menu-pill {
+  position: fixed;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  height: 30px;
+  padding: 3px 12px;
+  z-index: 26;
+  pointer-events: auto;
+  touch-action: manipulation;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 9px;
+  justify-content: center;
+  gap: 4px;
   font-family: var(--font-hand);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 700;
-  color: var(--ink-pencil);
-  background: var(--paper-pill);
-  border: 1.5px dashed var(--ink-graphite);
-  border-radius: var(--radius-sketch-alt);
+  letter-spacing: 0.03em;
+  line-height: 1;
+  color: var(--ink-graphite);
+  background: rgba(252, 247, 232, 0.86);
+  border: 1.6px solid rgba(43, 43, 43, 0.72);
+  border-radius: var(--radius-sketch-box);
+  box-shadow: 1.5px 2px 0 rgba(43, 43, 43, 0.18);
+  transition: transform 0.07s ease, background-color 0.1s ease, box-shadow 0.07s ease;
   white-space: nowrap;
 }
 
-.chip-sep {
-  opacity: 0.55;
+.bottom-menu-pill:hover {
+  background-color: rgba(250, 242, 220, 0.96);
 }
 
-.margin-buttons {
+.bottom-menu-pill:active {
+  transform: translateX(-50%) translateY(1.5px);
+  box-shadow: 0 0 0 rgba(43, 43, 43, 0.18);
+}
+
+/* =========================================================================
+   3. NOTEBOOK TOAST & TRANSIENT CENTER ROUND / FIGHT / K.O. BANNER
+   ========================================================================= */
+.notebook-toast {
+  position: fixed;
+  left: 50%;
+  top: max(14px, env(safe-area-inset-top));
+  transform: translate(-50%, -8px) rotate(-0.6deg);
+  max-width: min(76vw, 460px);
+  padding: 5px 14px;
+  background: linear-gradient(0deg, var(--ink-highlighter), rgba(253, 250, 241, 0.97));
+  border: 1.8px solid var(--ink-graphite);
+  border-radius: var(--radius-sketch-box);
+  box-shadow: 2px 3px 0 rgba(43, 43, 43, 0.22);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.18s ease,
+    transform 0.2s cubic-bezier(0.2, 1.3, 0.35, 1),
+    visibility 0.18s;
+  z-index: 75;
+  text-align: center;
+}
+
+.notebook-toast.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0) rotate(-0.5deg);
+}
+
+.notebook-toast__text {
+  font-family: var(--font-hand);
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink-graphite);
+  line-height: 1.2;
+}
+
+.round-banner {
+  position: fixed;
+  left: 50%;
+  top: 34%;
+  transform: translate(-50%, -50%) scale(0.84) rotate(-2deg);
+  padding: 8px 26px;
+  background: var(--paper-pill);
+  border: 3px solid var(--ink-graphite);
+  border-radius: var(--radius-sketch-box);
+  box-shadow:
+    4px 5px 0 rgba(43, 43, 43, 0.24),
+    inset 0 0 0 2px var(--ink-highlighter);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.14s ease,
+    transform 0.18s cubic-bezier(0.2, 1.35, 0.35, 1),
+    visibility 0.14s;
+  z-index: 25;
+}
+
+.round-banner::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border: 1.6px solid var(--ink-red);
+  border-radius: var(--radius-sketch-alt);
+  transform: rotate(1.1deg);
+  pointer-events: none;
+}
+
+.round-banner.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, -50%) scale(1) rotate(-1.5deg);
+}
+
+.round-banner__text {
+  display: block;
+  font-family: var(--font-callout);
+  font-size: clamp(1.9rem, 5vw, 3.1rem);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  line-height: 1.05;
+  color: var(--ink-red);
+  text-shadow: 1.5px 1.5px 0 var(--ink-graphite);
+  white-space: nowrap;
+}
+
+/* =========================================================================
+   4. DUAL RADIAL HAND-DRAWN CONTROL STICKS (#left-thumb-pad & #right-combat-stick)
+   ========================================================================= */
+.touch-controls {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.touch-controls.is-hidden {
+  display: none !important;
+}
+
+.radial-stick {
+  position: fixed;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  flex-wrap: wrap;
-  pointer-events: auto;
+  filter: drop-shadow(2px 3px 0 rgba(43, 43, 43, 0.16));
 }
 
+.radial-stick:active {
+  cursor: grabbing;
+}
+
+.radial-stick__svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* Shared Hand-Drawn Stick Outer Rings */
+.stick-svg__outer {
+  fill: rgba(253, 250, 241, 0.68);
+  stroke: var(--ink-graphite);
+  stroke-width: 2.3;
+}
+
+.stick-svg__outer-sketch {
+  fill: none;
+  stroke: rgba(43, 43, 43, 0.42);
+  stroke-width: 1.05;
+}
+
+/* --- Left Control Stick (#left-thumb-pad, ~144px desktop / ~134px small phone) --- */
+.left-thumb-pad {
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: 144px;
+  height: 144px;
+}
+
+.left-thumb-pad.is-active .stick-svg__outer {
+  fill: rgba(253, 250, 241, 0.8);
+  stroke: var(--ink-blue);
+}
+
+.stick-svg__guide {
+  stroke: rgba(43, 43, 43, 0.16);
+  stroke-width: 1.1;
+}
+
+.stick-svg__threshold {
+  fill: none;
+  stroke-width: 1.25;
+  stroke-dasharray: 4 3;
+}
+
+.stick-svg__threshold--up {
+  stroke: rgba(27, 59, 122, 0.36);
+}
+
+.stick-svg__threshold--down {
+  stroke: rgba(185, 28, 28, 0.32);
+}
+
+.stick-svg__deadzone {
+  fill: rgba(27, 59, 122, 0.04);
+  stroke: rgba(43, 43, 43, 0.22);
+  stroke-width: 1;
+  stroke-dasharray: 3 2.5;
+}
+
+.left-stick__hint {
+  font-family: var(--font-hand);
+  font-size: 9.2px;
+  font-weight: 700;
+  fill: var(--ink-pencil);
+  letter-spacing: 0.02em;
+}
+
+.left-stick__hint--diag,
+.left-stick__hint--diag-low {
+  font-size: 8.2px;
+  fill: rgba(87, 83, 78, 0.86);
+}
+
+.left-stick__arrow {
+  font-family: var(--font-hand);
+  font-size: 10.5px;
+  fill: rgba(43, 43, 43, 0.46);
+}
+
+.left-thumb-pad.is-aim-up .left-stick__hint--up,
+.left-thumb-pad.is-aim-up .left-stick__hint--diag {
+  fill: var(--ink-blue);
+}
+
+.left-thumb-pad.is-aim-down .left-stick__hint--down,
+.left-thumb-pad.is-aim-down .left-stick__hint--diag-low {
+  fill: var(--ink-red);
+}
+
+.left-thumb-pad.is-move-left .left-stick__arrow--left,
+.left-thumb-pad.is-move-right .left-stick__arrow--right {
+  fill: var(--ink-blue);
+}
+
+/* --- Right Control Stick (#right-combat-stick, ~154px desktop / ~138px small phone) --- */
+.right-combat-stick {
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: 154px;
+  height: 154px;
+}
+
+.right-combat-stick.is-active .stick-svg__outer {
+  fill: rgba(253, 250, 241, 0.84);
+}
+
+.right-stick__active-wedge {
+  fill: transparent;
+  stroke: none;
+  transition: fill 0.06s ease;
+}
+
+.right-stick__active-wedge.is-hit {
+  fill: rgba(27, 59, 122, 0.22);
+}
+
+.right-stick__active-wedge.is-kick {
+  fill: rgba(185, 28, 28, 0.22);
+}
+
+.right-stick__active-wedge.is-special {
+  fill: rgba(250, 204, 21, 0.4);
+}
+
+.right-stick__active-wedge.is-block {
+  fill: rgba(43, 43, 43, 0.18);
+}
+
+.right-stick__half-divider {
+  stroke: var(--ink-graphite);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.right-stick__zone-ray {
+  stroke: rgba(43, 43, 43, 0.42);
+  stroke-width: 1.1;
+  stroke-dasharray: 3 2;
+}
+
+.right-stick__zone-ray--special {
+  stroke: rgba(180, 83, 9, 0.5);
+}
+
+.right-stick__tick {
+  stroke: var(--ink-graphite);
+  stroke-width: 1.45;
+  stroke-linecap: round;
+}
+
+/* Top Hold Special Circular Progress & Ready-Pulse Arc */
+.right-stick__special-track {
+  fill: none;
+  stroke: rgba(180, 83, 9, 0.24);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+}
+
+.right-stick__special-arc {
+  fill: none;
+  stroke: var(--ink-amber);
+  stroke-width: 5.5;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+}
+
+.right-stick__special-arc.is-ready:not(.is-holding) {
+  stroke-dashoffset: 0;
+  animation: rightSpecialArcPulse 1.15s ease-in-out infinite;
+}
+
+.right-stick__special-arc.is-holding {
+  animation: none;
+  stroke: #d97706;
+  stroke-width: 6.6;
+  filter: drop-shadow(0 0 3px rgba(217, 119, 6, 0.65));
+}
+
+@keyframes rightSpecialArcPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    stroke-width: 4.8;
+  }
+  50% {
+    opacity: 1;
+    stroke-width: 6.8;
+  }
+}
+
+.right-stick__half-title {
+  font-family: var(--font-sketch);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.right-stick__half-title--hit {
+  fill: var(--ink-blue);
+}
+
+.right-stick__half-title--kick {
+  fill: var(--ink-red);
+}
+
+.right-stick__cap-label {
+  font-family: var(--font-hand);
+  font-size: 7.4px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.right-stick__cap-label--special {
+  fill: var(--ink-amber-deep);
+}
+
+.right-combat-stick.is-special-ready .right-stick__cap-label--special {
+  fill: #b45309;
+}
+
+.right-stick__cap-label--block {
+  fill: var(--ink-graphite);
+}
+
+.right-stick__sector-txt {
+  font-family: var(--font-hand);
+  font-size: 6.6px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.right-stick__sector-txt--hit {
+  fill: #1e3a8a;
+}
+
+.right-stick__sector-txt--kick {
+  fill: #991b1b;
+}
+
+/* Center Circle (r = 34%): Labeled "Block" */
+.right-stick__center-block {
+  fill: rgba(252, 247, 232, 0.88);
+  stroke: var(--ink-graphite);
+  stroke-width: 2;
+  transition: fill 0.08s ease, stroke 0.08s ease;
+}
+
+.right-stick__center-sketch {
+  fill: none;
+  stroke: rgba(43, 43, 43, 0.36);
+  stroke-width: 0.95;
+}
+
+.right-stick__center-label {
+  font-family: var(--font-sketch);
+  font-size: 10.6px;
+  font-weight: 700;
+  fill: var(--ink-graphite);
+  letter-spacing: 0.02em;
+}
+
+.right-combat-stick.is-blocking .right-stick__center-block {
+  fill: rgba(250, 204, 21, 0.42);
+  stroke: var(--ink-blue);
+  stroke-width: 2.4;
+}
+
+/* Active Sector Callout Pill above Right Stick */
+.right-stick-callout {
+  position: absolute;
+  top: -24px;
+  left: 50%;
+  transform: translateX(-50%) rotate(-1deg);
+  padding: 1px 8px;
+  font-family: var(--font-sketch);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+  color: var(--ink-graphite);
+  background: linear-gradient(0deg, var(--ink-highlighter), var(--paper-pill));
+  border: 1.5px solid var(--ink-graphite);
+  border-radius: var(--radius-sketch-box);
+  box-shadow: 1.5px 2px 0 rgba(43, 43, 43, 0.2);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.right-stick-callout[hidden] {
+  display: none !important;
+}
+
+/* Movable Sketched Thumb Nubs */
+.stick-nub {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  background: rgba(252, 247, 232, 0.66);
+  border: 2px solid var(--ink-blue);
+  border-radius: var(--radius-sketch-circle);
+  box-shadow: 1.5px 2px 0 rgba(27, 59, 122, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  will-change: transform;
+  z-index: 3;
+}
+
+.stick-nub--right {
+  width: 34px;
+  height: 34px;
+  background: rgba(252, 247, 232, 0.56);
+  border-color: var(--ink-graphite);
+  box-shadow: 1.5px 2px 0 rgba(43, 43, 43, 0.2);
+}
+
+.stick-nub__dot {
+  width: 9px;
+  height: 9px;
+  border: 1.8px solid var(--ink-blue);
+  border-radius: 50%;
+  background: var(--ink-blue-wash);
+}
+
+.stick-nub__dot--right {
+  border-color: var(--ink-graphite);
+  background: var(--ink-graphite-wash);
+}
+
+/* =========================================================================
+   5. SHARED SKETCH BUTTONS & CONSOLIDATED NOTEBOOK OVERLAY MODALS
+   ========================================================================= */
 .sketch-btn {
   appearance: none;
   -webkit-appearance: none;
@@ -606,22 +842,10 @@ body {
   background: var(--paper-pill);
   border: 1.8px solid var(--ink-graphite);
   border-radius: var(--radius-sketch-box);
-  padding: 4px 9px;
+  padding: 4px 10px;
   box-shadow: 2px 2px 0 rgba(43, 43, 43, 0.22);
   transition: transform 0.07s ease, box-shadow 0.07s ease, background-color 0.1s ease;
   white-space: nowrap;
-}
-
-.sketch-btn--menu {
-  color: var(--ink-graphite);
-  background: linear-gradient(0deg, var(--ink-highlighter), var(--paper-pill));
-  border-color: var(--ink-amber-deep);
-}
-
-.sketch-btn--avatar {
-  color: var(--ink-blue);
-  border-color: var(--ink-blue);
-  background: rgba(238, 244, 255, 0.92);
 }
 
 .sketch-btn--ai {
@@ -675,625 +899,7 @@ body {
   box-shadow: none;
 }
 
-/* =========================================================================
-   2. DESKTOP KEYBOARD HINT STRIP & NOTEBOOK TOAST
-   ========================================================================= */
-.keyboard-hint-strip {
-  align-self: center;
-  margin-top: 2px;
-  padding: 2px 13px;
-  font-family: var(--font-hand);
-  font-size: 0.82rem;
-  letter-spacing: 0.025em;
-  color: var(--ink-pencil);
-  background: rgba(253, 250, 241, 0.84);
-  border: 1.5px dashed rgba(43, 43, 43, 0.42);
-  border-radius: var(--radius-sketch-box);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.notebook-toast {
-  position: fixed;
-  left: 50%;
-  top: 122px;
-  transform: translate(-50%, -8px) rotate(-0.8deg);
-  max-width: min(92vw, 540px);
-  padding: 6px 16px;
-  background:
-    linear-gradient(0deg, var(--ink-highlighter), rgba(253, 250, 241, 0.97));
-  border: 2px solid var(--ink-graphite);
-  border-radius: var(--radius-sketch-box);
-  box-shadow: 3px 3px 0 rgba(43, 43, 43, 0.24);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity 0.18s ease,
-    transform 0.2s cubic-bezier(0.2, 1.3, 0.35, 1),
-    visibility 0.18s;
-  z-index: 75;
-  text-align: center;
-}
-
-.notebook-toast::before {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border: 1.2px dashed var(--ink-amber-deep);
-  border-radius: var(--radius-sketch-alt);
-  pointer-events: none;
-}
-
-.notebook-toast.is-visible {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, 0) rotate(-0.6deg);
-}
-
-.notebook-toast__text {
-  font-family: var(--font-hand);
-  font-size: 0.95rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: var(--ink-graphite);
-  line-height: 1.25;
-}
-
-/* =========================================================================
-   3. TRANSIENT CENTER ROUND / FIGHT / K.O. BANNER
-   ========================================================================= */
-.round-banner {
-  position: fixed;
-  left: 50%;
-  top: 36%;
-  transform: translate(-50%, -50%) scale(0.84) rotate(-2deg);
-  padding: 8px 26px;
-  background: var(--paper-pill);
-  border: 3px solid var(--ink-graphite);
-  border-radius: var(--radius-sketch-box);
-  box-shadow:
-    4px 5px 0 rgba(43, 43, 43, 0.24),
-    inset 0 0 0 2px var(--ink-highlighter);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity 0.14s ease,
-    transform 0.18s cubic-bezier(0.2, 1.35, 0.35, 1),
-    visibility 0.14s;
-  z-index: 25;
-}
-
-.round-banner::before {
-  content: '';
-  position: absolute;
-  inset: -5px;
-  border: 1.6px solid var(--ink-red);
-  border-radius: var(--radius-sketch-alt);
-  transform: rotate(1.1deg);
-  pointer-events: none;
-}
-
-.round-banner.is-visible {
-  opacity: 1;
-  visibility: visible;
-  transform: translate(-50%, -50%) scale(1) rotate(-1.5deg);
-}
-
-.round-banner__text {
-  display: block;
-  font-family: var(--font-callout);
-  font-size: clamp(1.9rem, 5vw, 3.1rem);
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  line-height: 1.05;
-  color: var(--ink-red);
-  text-shadow: 1.5px 1.5px 0 var(--ink-graphite);
-  white-space: nowrap;
-}
-
-/* =========================================================================
-   4. MOBILE DUAL-THUMB ON-SCREEN TOUCH CONTROLS (VISIBLE BY DEFAULT)
-   ========================================================================= */
-.touch-controls {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 20;
-}
-
-.touch-controls.is-hidden {
-  display: none !important;
-}
-
-/* --- Left Thumb Movement & Aim Zone --- */
-.left-thumb-zone {
-  position: fixed;
-  left: max(16px, env(safe-area-inset-left));
-  bottom: max(16px, env(safe-area-inset-bottom));
-  width: 192px;
-  height: 176px;
-  pointer-events: none;
-  transform-origin: bottom left;
-}
-
-.left-thumb-pad {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  width: 146px;
-  height: 146px;
-  pointer-events: auto;
-  touch-action: none;
-  cursor: grab;
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(253, 250, 241, 0.72) 0%,
-    rgba(253, 250, 241, 0.44) 72%,
-    rgba(43, 43, 43, 0.08) 100%
-  );
-  border: 2.5px solid var(--ink-graphite);
-  border-radius: var(--radius-sketch-circle);
-  box-shadow: 2px 3px 0 rgba(43, 43, 43, 0.18);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-/* Hand-sketched double pen loop on pad */
-.left-thumb-pad::before {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border: 1.4px solid rgba(43, 43, 43, 0.52);
-  border-radius: 48% 52% 49% 51% / 52% 47% 53% 48%;
-  transform: rotate(-4deg);
-  pointer-events: none;
-}
-
-/* Subtle upper jump threshold dashed arc */
-.left-thumb-pad::after {
-  content: '';
-  position: absolute;
-  top: 23px;
-  left: 26px;
-  right: 26px;
-  border-top: 1.5px dashed rgba(27, 59, 122, 0.36);
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-.left-thumb-pad.is-active {
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(253, 250, 241, 0.84) 0%,
-    rgba(27, 59, 122, 0.12) 100%
-  );
-  border-color: var(--ink-blue);
-}
-
-.pad-crosshair {
-  position: absolute;
-  inset: 22px;
-  pointer-events: none;
-}
-
-.pad-crosshair::before,
-.pad-crosshair::after {
-  content: '';
-  position: absolute;
-  background: rgba(43, 43, 43, 0.18);
-}
-
-.pad-crosshair::before {
-  left: 50%;
-  top: 8px;
-  bottom: 8px;
-  width: 1.5px;
-  transform: translateX(-50%);
-}
-
-.pad-crosshair::after {
-  top: 50%;
-  left: 8px;
-  right: 8px;
-  height: 1.5px;
-  transform: translateY(-50%);
-}
-
-.pad-rim-label {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
-  font-family: var(--font-hand);
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--ink-pencil);
-  white-space: nowrap;
-  pointer-events: none;
-  padding: 0 4px;
-  border-radius: 4px;
-  transition: color 0.08s ease, background-color 0.08s ease;
-}
-
-.pad-rim-label--up {
-  top: 6px;
-}
-
-.pad-rim-label--down {
-  bottom: 6px;
-}
-
-.left-thumb-pad.is-aim-up .pad-rim-label--up {
-  color: var(--ink-blue);
-  background: var(--ink-highlighter);
-}
-
-.left-thumb-pad.is-aim-down .pad-rim-label--down {
-  color: var(--ink-red);
-  background: var(--ink-highlighter);
-}
-
-.pad-dir-tick {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 0.78rem;
-  color: rgba(43, 43, 43, 0.48);
-  pointer-events: none;
-}
-
-.pad-dir-tick--left {
-  left: 8px;
-}
-
-.pad-dir-tick--right {
-  right: 8px;
-}
-
-.left-thumb-pad.is-move-left .pad-dir-tick--left,
-.left-thumb-pad.is-move-right .pad-dir-tick--right {
-  color: var(--ink-blue);
-  font-weight: 700;
-}
-
-/* Sketched Inner Thumb Nub */
-.left-thumb-nub {
-  position: relative;
-  width: 52px;
-  height: 52px;
-  background: var(--paper-pill);
-  border: 2.4px solid var(--ink-blue);
-  border-radius: var(--radius-sketch-circle);
-  box-shadow: 2px 2px 0 rgba(27, 59, 122, 0.25);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
-  will-change: transform;
-  transition: background-color 0.08s ease;
-}
-
-.left-thumb-nub::before {
-  content: '';
-  position: absolute;
-  inset: 4px;
-  border: 1.3px dashed rgba(27, 59, 122, 0.55);
-  border-radius: 49% 51% 52% 48% / 51% 48% 52% 49%;
-}
-
-.nub-spiral {
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--ink-blue);
-  border-radius: 50%;
-  background: var(--ink-blue-wash);
-}
-
-.left-thumb-pad.is-active .left-thumb-nub {
-  background: #eef4ff;
-}
-
-/* Easy-to-Hit Sketched JUMP Arc Button on Top-Right Edge of Left Pad */
-.touch-jump-arc {
-  position: absolute;
-  left: 106px;
-  bottom: 118px;
-  width: 82px;
-  height: 46px;
-  pointer-events: auto;
-  touch-action: none;
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0;
-  padding: 2px 8px;
-  background:
-    repeating-linear-gradient(
-      -45deg,
-      rgba(27, 59, 122, 0.06) 0px,
-      rgba(27, 59, 122, 0.06) 4px,
-      rgba(253, 250, 241, 0.88) 4px,
-      rgba(253, 250, 241, 0.88) 9px
-    );
-  border: 2.3px solid var(--ink-blue);
-  border-radius: 235px 38px 210px 42px / 44px 215px 38px 235px;
-  box-shadow: 2px 3px 0 rgba(27, 59, 122, 0.24);
-  color: var(--ink-blue);
-  font-family: var(--font-sketch);
-  transform: rotate(16deg);
-  transition: transform 0.06s ease, background-color 0.08s ease, box-shadow 0.06s ease;
-}
-
-.touch-jump-arc::before {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border: 1.2px solid rgba(27, 59, 122, 0.45);
-  border-radius: 42px 225px 36px 215px / 220px 38px 230px 40px;
-  pointer-events: none;
-}
-
-.touch-jump-arc__main {
-  font-size: 0.88rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  line-height: 1.05;
-}
-
-.touch-jump-arc__sub {
-  font-family: var(--font-hand);
-  font-size: 0.64rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  opacity: 0.76;
-  line-height: 1;
-}
-
-.touch-jump-arc:active,
-.touch-jump-arc.is-pressed {
-  transform: rotate(16deg) translate(1px, 2px) scale(0.95);
-  background: var(--ink-blue-active);
-  box-shadow: 0 1px 0 rgba(27, 59, 122, 0.25);
-}
-
-/* --- Right Thumb Ergonomic Combat Arc --- */
-.right-thumb-cluster {
-  position: fixed;
-  right: max(16px, env(safe-area-inset-right));
-  bottom: max(16px, env(safe-area-inset-bottom));
-  width: 204px;
-  height: 230px;
-  pointer-events: none;
-  transform-origin: bottom right;
-}
-
-.combat-btn {
-  position: absolute;
-  pointer-events: auto;
-  touch-action: none;
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  padding: 4px;
-  font-family: var(--font-sketch);
-  border-radius: var(--radius-sketch-circle);
-  transition: transform 0.06s ease, box-shadow 0.06s ease, background-color 0.08s ease;
-}
-
-/* Hand-drawn double ink loop around every combat button */
-.combat-btn::before {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border-radius: 48% 52% 47% 53% / 52% 47% 53% 48%;
-  transform: rotate(5deg);
-  pointer-events: none;
-}
-
-.combat-btn__main {
-  font-size: 0.96rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  line-height: 1.05;
-}
-
-.combat-btn__sub {
-  font-family: var(--font-hand);
-  font-size: 0.65rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  line-height: 1.02;
-  text-align: center;
-  opacity: 0.85;
-}
-
-/* PUNCH — Ballpoint Blue Ink (Middle of Thumb Arc) */
-.combat-btn--punch {
-  right: 68px;
-  bottom: 76px;
-  width: 74px;
-  height: 74px;
-  color: var(--ink-blue);
-  background:
-    repeating-linear-gradient(
-      -52deg,
-      var(--ink-blue-wash) 0px,
-      var(--ink-blue-wash) 4px,
-      rgba(253, 250, 241, 0.86) 4px,
-      rgba(253, 250, 241, 0.86) 9px
-    );
-  border: 2.6px solid var(--ink-blue);
-  box-shadow: 2px 3px 0 rgba(27, 59, 122, 0.26);
-}
-
-.combat-btn--punch::before {
-  border: 1.4px solid rgba(27, 59, 122, 0.5);
-}
-
-.combat-btn--punch:active,
-.combat-btn--punch.is-pressed {
-  transform: translate(1px, 2px) scale(0.94);
-  background: var(--ink-blue-active);
-  box-shadow: 0 1px 0 rgba(27, 59, 122, 0.3);
-}
-
-/* KICK — Grading Red Pen Ink (Upper-Right of Thumb Arc) */
-.combat-btn--kick {
-  right: 2px;
-  bottom: 120px;
-  width: 74px;
-  height: 74px;
-  color: var(--ink-red);
-  background:
-    repeating-linear-gradient(
-      -52deg,
-      var(--ink-red-wash) 0px,
-      var(--ink-red-wash) 4px,
-      rgba(253, 250, 241, 0.86) 4px,
-      rgba(253, 250, 241, 0.86) 9px
-    );
-  border: 2.6px solid var(--ink-red);
-  box-shadow: 2px 3px 0 rgba(185, 28, 28, 0.26);
-}
-
-.combat-btn--kick::before {
-  border: 1.4px solid rgba(185, 28, 28, 0.5);
-}
-
-.combat-btn--kick:active,
-.combat-btn--kick.is-pressed {
-  transform: translate(1px, 2px) scale(0.94);
-  background: var(--ink-red-active);
-  box-shadow: 0 1px 0 rgba(185, 28, 28, 0.3);
-}
-
-/* DODGE / HOLD BLOCK — Graphite Pencil Ink (Lower-Left of Thumb Arc) */
-.combat-btn--dodge {
-  right: 114px;
-  bottom: 4px;
-  width: 70px;
-  height: 70px;
-  color: var(--ink-graphite);
-  background:
-    repeating-linear-gradient(
-      -52deg,
-      var(--ink-graphite-wash) 0px,
-      var(--ink-graphite-wash) 4px,
-      rgba(253, 250, 241, 0.88) 4px,
-      rgba(253, 250, 241, 0.88) 9px
-    );
-  border: 2.5px solid var(--ink-graphite);
-  box-shadow: 2px 3px 0 rgba(43, 43, 43, 0.24);
-}
-
-.combat-btn--dodge::before {
-  border: 1.4px solid rgba(43, 43, 43, 0.45);
-}
-
-.combat-btn--dodge .combat-btn__main {
-  font-size: 0.88rem;
-}
-
-.combat-btn--dodge .combat-btn__sub {
-  font-size: 0.56rem;
-  letter-spacing: 0.02em;
-}
-
-.combat-btn--dodge:active,
-.combat-btn--dodge.is-pressed {
-  transform: translate(1px, 2px) scale(0.94);
-  background: var(--ink-graphite-active);
-  box-shadow: 0 1px 0 rgba(43, 43, 43, 0.3);
-}
-
-/* SPECIAL (SPEC / I) — Amber Gold Highlighter Pen (Upper Arc above Punch) */
-.combat-btn--special {
-  right: 90px;
-  bottom: 156px;
-  width: 68px;
-  height: 68px;
-  color: var(--ink-amber-deep);
-  background:
-    repeating-linear-gradient(
-      -52deg,
-      var(--ink-amber-wash) 0px,
-      var(--ink-amber-wash) 4px,
-      rgba(253, 250, 241, 0.9) 4px,
-      rgba(253, 250, 241, 0.9) 9px
-    );
-  border: 2.4px solid var(--ink-amber-deep);
-  box-shadow: 2px 3px 0 rgba(180, 83, 9, 0.24);
-  opacity: 0.82;
-}
-
-.combat-btn--special::before {
-  border: 1.4px dashed rgba(180, 83, 9, 0.48);
-}
-
-.combat-btn--special .combat-btn__main {
-  font-size: 0.9rem;
-}
-
-.combat-btn--special.is-ready {
-  opacity: 1;
-  color: var(--ink-graphite);
-  background:
-    repeating-linear-gradient(
-      -52deg,
-      var(--ink-highlighter) 0px,
-      var(--ink-highlighter) 5px,
-      rgba(254, 243, 199, 0.95) 5px,
-      rgba(254, 243, 199, 0.95) 10px
-    );
-  border-color: var(--ink-amber-deep);
-  animation: sketchSpecialPulse 1.15s ease-in-out infinite;
-}
-
-.combat-btn--special.is-ready::before {
-  inset: -6px;
-  border: 2px solid var(--ink-amber);
-  transform: rotate(-7deg);
-}
-
-@keyframes sketchSpecialPulse {
-  0%,
-  100% {
-    transform: scale(1) rotate(-1deg);
-    box-shadow:
-      2px 3px 0 rgba(180, 83, 9, 0.3),
-      0 0 0 2px rgba(217, 119, 6, 0.28);
-  }
-  50% {
-    transform: scale(1.06) rotate(1.5deg);
-    box-shadow:
-      3px 4px 0 rgba(180, 83, 9, 0.36),
-      0 0 0 5px rgba(250, 204, 21, 0.45);
-  }
-}
-
-.combat-btn--special:active,
-.combat-btn--special.is-pressed {
-  animation: none;
-  transform: translate(1px, 2px) scale(0.94);
-  background: var(--ink-amber-active);
-  box-shadow: 0 1px 0 rgba(180, 83, 9, 0.32);
-}
-
-/* =========================================================================
-   5. COLLEGE-RULED NOTEBOOK OVERLAY MODALS (MODES, AVATAR, SKILL ALLOCATION)
-   ========================================================================= */
+/* Modal Backdrop & Sheet */
 .notebook-modal {
   position: fixed;
   inset: 0;
@@ -1323,15 +929,15 @@ body {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
-  padding: 16px 18px 18px 34px;
+  padding: 15px 18px 18px 32px;
   background:
     linear-gradient(
       90deg,
       transparent 0px,
-      transparent 22px,
+      transparent 20px,
+      var(--paper-margin-red) 20px,
       var(--paper-margin-red) 22px,
-      var(--paper-margin-red) 24px,
-      transparent 24px
+      transparent 22px
     ),
     repeating-linear-gradient(
       180deg,
@@ -1360,7 +966,7 @@ body {
   justify-content: space-between;
   gap: 12px;
   padding-bottom: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 11px;
   border-bottom: 2px dashed rgba(43, 43, 43, 0.35);
 }
 
@@ -1376,7 +982,7 @@ body {
 .sheet-title {
   margin: 1px 0 0;
   font-family: var(--font-sketch);
-  font-size: 1.32rem;
+  font-size: 1.28rem;
   font-weight: 700;
   letter-spacing: 0.03em;
   color: var(--ink-blue);
@@ -1384,11 +990,86 @@ body {
 }
 
 .sheet-section {
-  margin-bottom: 14px;
+  margin-bottom: 13px;
 }
 
 .sheet-section:last-child {
   margin-bottom: 0;
+}
+
+/* Consolidated Menu Match Status & Quick Settings Bar */
+.menu-status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  background: rgba(255, 253, 246, 0.9);
+  border: 1.6px solid rgba(43, 43, 43, 0.32);
+  border-radius: 12px 9px 13px 10px;
+}
+
+.menu-status-chips,
+.menu-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.round-pill {
+  padding: 2px 10px;
+  font-family: var(--font-sketch);
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--ink-graphite);
+  background: var(--paper-pill);
+  border: 1.8px solid var(--ink-graphite);
+  border-radius: var(--radius-sketch-box);
+  white-space: nowrap;
+}
+
+.camera-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  font-family: var(--font-hand);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-pencil);
+  background: var(--paper-pill);
+  border: 1.4px dashed var(--ink-graphite);
+  border-radius: var(--radius-sketch-alt);
+  white-space: nowrap;
+}
+
+.chip-sep {
+  opacity: 0.55;
+}
+
+.path-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-family: var(--font-hand);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-blue);
+  background: rgba(27, 59, 122, 0.08);
+  border: 1.4px solid var(--ink-blue);
+  border-radius: var(--radius-sketch-box);
+  white-space: nowrap;
+}
+
+.xp-chip {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-pencil);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .section-heading-row {
@@ -1403,7 +1084,7 @@ body {
 .section-heading {
   margin: 0 0 8px;
   font-family: var(--font-sketch);
-  font-size: 1rem;
+  font-size: 0.98rem;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: var(--ink-graphite);
@@ -1450,8 +1131,7 @@ body {
 
 .mode-card--active {
   border-color: var(--ink-blue);
-  background:
-    linear-gradient(180deg, rgba(250, 204, 21, 0.16), rgba(255, 253, 247, 0.95));
+  background: linear-gradient(180deg, rgba(250, 204, 21, 0.16), rgba(255, 253, 247, 0.95));
 }
 
 .mode-card--roadmap {
@@ -1481,7 +1161,7 @@ body {
 
 .mode-card__title {
   font-family: var(--font-sketch);
-  font-size: 0.96rem;
+  font-size: 0.94rem;
   font-weight: 700;
   color: var(--ink-blue);
   line-height: 1.15;
@@ -1512,8 +1192,8 @@ body {
 
 .mode-card__desc {
   margin: 0;
-  font-size: 0.84rem;
-  line-height: 1.25;
+  font-size: 0.83rem;
+  line-height: 1.24;
   color: var(--ink-pencil);
 }
 
@@ -1527,7 +1207,7 @@ body {
 .bench-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 12px;
+  gap: 9px 11px;
 }
 
 .bench-field {
@@ -1615,17 +1295,50 @@ body {
 
 .path-loadout-note__summary {
   margin: 0 0 3px;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   font-weight: 700;
   color: var(--ink-graphite);
-  line-height: 1.25;
+  line-height: 1.24;
 }
 
 .path-loadout-note__tip {
   margin: 0;
-  font-size: 0.8rem;
+  font-size: 0.79rem;
   color: var(--ink-red);
   line-height: 1.2;
+}
+
+/* Compact Controls Cheat-Sheet inside Menu Modal */
+.controls-cheatsheet {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 10px;
+}
+
+.cheat-card {
+  padding: 7px 10px;
+  background: rgba(255, 253, 246, 0.88);
+  border: 1.4px dashed rgba(43, 43, 43, 0.36);
+  border-radius: 11px 9px 12px 10px;
+}
+
+.cheat-card--full {
+  grid-column: 1 / -1;
+}
+
+.cheat-card__title {
+  display: block;
+  font-family: var(--font-sketch);
+  font-size: 0.8rem;
+  color: var(--ink-blue);
+  margin-bottom: 2px;
+}
+
+.cheat-card__body {
+  margin: 0;
+  font-size: 0.79rem;
+  line-height: 1.26;
+  color: var(--ink-graphite);
 }
 
 /* End-of-Round Skill Point Allocation Modal */
@@ -1739,136 +1452,42 @@ body {
 }
 
 /* =========================================================================
-   6. RESPONSIVE MEDIA QUERIES (SMALL MOBILE PORTRAIT & LANDSCAPE)
+   6. RESPONSIVE MEDIA QUERIES (SMALL PHONES & LANDSCAPE)
    ========================================================================= */
 @media (max-width: 760px) {
-  .modes-grid {
+  .modes-grid,
+  .bench-grid,
+  .controls-cheatsheet {
     grid-template-columns: 1fr;
-  }
-
-  .bench-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 719px) {
-  .keyboard-hint-strip {
-    display: none;
-  }
-
-  .notebook-hud {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 6px 8px;
-    padding:
-      max(6px, env(safe-area-inset-top))
-      max(8px, env(safe-area-inset-right))
-      2px
-      max(8px, env(safe-area-inset-left));
-  }
-
-  .fighter-card {
-    max-width: none;
-    padding: 5px 8px 6px;
-  }
-
-  .fighter-name {
-    font-size: 0.92rem;
-  }
-
-  .skill-badge {
-    font-size: 0.66rem;
-    padding: 0 5px;
-  }
-
-  .hp-readout {
-    font-size: 0.78rem;
-  }
-
-  .sketch-bar--hp-p1,
-  .sketch-bar--hp-p2 {
-    height: 12px;
-  }
-
-  .cp-readout,
-  .specials-stars,
-  .path-chip {
-    font-size: 0.66rem;
-  }
-
-  .hud-center {
-    grid-column: 1 / -1;
-    max-width: none;
-    flex-direction: row;
-    justify-content: space-between;
-    width: 100%;
-    gap: 5px;
-    flex-wrap: wrap;
-  }
-
-  .round-pill {
-    font-size: 0.8rem;
-    padding: 2px 8px;
-  }
-
-  .camera-chip {
-    font-size: 0.74rem;
-    padding: 1px 7px;
-  }
-
-  .sketch-btn {
-    font-size: 0.74rem;
-    padding: 3px 7px;
-  }
-
-  .notebook-toast {
-    top: 146px;
-    font-size: 0.86rem;
-    padding: 5px 12px;
   }
 
   .notebook-sheet {
-    padding: 12px 12px 14px 26px;
+    padding: 12px 13px 14px 25px;
   }
 }
 
-@media (max-width: 410px) {
-  .left-thumb-zone {
-    transform: scale(0.86);
+@media (max-width: 480px), (max-height: 500px) {
+  .left-thumb-pad {
+    width: 134px;
+    height: 134px;
+    left: max(10px, env(safe-area-inset-left));
+    bottom: max(12px, env(safe-area-inset-bottom));
   }
 
-  .right-thumb-cluster {
-    transform: scale(0.86);
-  }
-}
-
-@media (max-height: 500px) {
-  .keyboard-hint-strip {
-    display: none;
+  .right-combat-stick {
+    width: 138px;
+    height: 138px;
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
   }
 
-  .fighter-card {
-    padding: 4px 8px 5px;
+  .stick-nub {
+    width: 34px;
+    height: 34px;
   }
 
-  .sketch-bar--hp-p1,
-  .sketch-bar--hp-p2 {
-    height: 11px;
-  }
-
-  .meta-status-bar {
-    min-height: 15px;
-    margin-top: 2px;
-  }
-
-  .left-thumb-zone {
-    transform: scale(0.82);
-  }
-
-  .right-thumb-cluster {
-    transform: scale(0.82);
-  }
-
-  .notebook-toast {
-    top: 94px;
+  .stick-nub--right {
+    width: 30px;
+    height: 30px;
   }
 }

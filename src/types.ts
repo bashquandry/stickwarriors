@@ -3,11 +3,21 @@ export type AimZone = 'high' | 'mid' | 'low';
 export type AttackKind =
   | 'jab'
   | 'cross'
+  | 'hook'
+  | 'elbow'
   | 'uppercut'
-  | 'low_sweep'
+  | 'body_shot'
+  | 'low_punch'
+  | 'air_punch'
   | 'front_kick'
   | 'high_kick'
+  | 'higher_kick'
+  | 'lower_kick'
+  | 'leg_kick'
+  | 'low_sweep'
+  | 'stomp'
   | 'air_kick'
+  | 'slide_attack'
   | 'special_rush'
   | 'cyber_shot';
 
@@ -16,6 +26,8 @@ export type FighterAction =
   | 'walk'
   | 'jump'
   | 'fall'
+  | 'backflip'
+  | 'roll'
   | 'crouch'
   | 'attack'
   | 'special'
@@ -27,6 +39,21 @@ export type FighterAction =
   | 'knockdown'
   | 'ko'
   | 'victory';
+
+export type RightStickSector =
+  | 'uppercut'
+  | 'hook'
+  | 'elbow'
+  | 'straight_punch'
+  | 'body_shot'
+  | 'low_punch'
+  | 'high_kick'
+  | 'higher_kick'
+  | 'straight_kick'
+  | 'lower_kick'
+  | 'leg_kick'
+  | 'low_sweep'
+  | 'stomp';
 
 export type CombatPath = 'unchosen' | 'fighter' | 'soldier' | 'cyber' | 'mystic';
 export type GameMode = 'arena' | 'journey' | 'horde';
@@ -75,6 +102,9 @@ export interface InputState {
   dodgeJustPressed: boolean;
   specialJustPressed: boolean;
   blockHeld: boolean;
+  rightStickAttack?: RightStickSector | null;
+  downDiagonalJustPressed?: boolean;
+  specialHoldProgress?: number;
 }
 
 export interface StageConfig {

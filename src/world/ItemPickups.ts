@@ -46,7 +46,6 @@ export class ItemPickups {
   private pickups: ActivePickup[];
   private flashes: CollectFlash[];
   private nextId: number;
-  private lastTimeMs: number;
   private destroyed: boolean;
 
   public constructor(scene: Phaser.Scene) {
@@ -57,7 +56,6 @@ export class ItemPickups {
     this.pickups = [];
     this.flashes = [];
     this.nextId = 1;
-    this.lastTimeMs = 0;
     this.destroyed = false;
   }
 
@@ -94,7 +92,6 @@ export class ItemPickups {
       return;
     }
 
-    this.lastTimeMs = timeMs;
     const safeDt = dtSec > 0 ? Math.min(dtSec, 0.05) : 0;
 
     for (let i = 0; i < this.pickups.length; i++) {
@@ -118,11 +115,9 @@ export class ItemPickups {
       return;
     }
 
-    const boilSeed = SketchGraphics.getBoilSeed(timeMs, 9);
-
     for (let i = 0; i < this.pickups.length; i++) {
       const p = this.pickups[i];
-      const itemSeed = boilSeed + p.id * 29.3;
+      const itemSeed = p.id * 29.3;
       const popScale = p.ageSec < 0.16 ? 0.55 + (p.ageSec / 0.16) * 0.45 : 1.0;
       this.drawPickup(g, p, itemSeed, timeMs, popScale);
     }
@@ -140,7 +135,7 @@ export class ItemPickups {
         7,
         fl.color,
         1.9,
-        boilSeed + fl.seed,
+        fl.seed,
         alpha,
       );
     }
@@ -173,7 +168,7 @@ export class ItemPickups {
           color: this.getAccentColor(collected),
           elapsedSec: 0,
           durationSec: 0.24,
-          seed: p.id * 13.1 + Math.round(this.lastTimeMs * 0.05),
+          seed: p.id * 13.1,
         });
         this.pickups.splice(i, 1);
         return collected;

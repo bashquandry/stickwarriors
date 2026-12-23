@@ -207,6 +207,13 @@ export class DuelScene extends Phaser.Scene {
 
     this.stage.update(time);
     this.obstacles.update(time);
+
+    if (this.inputController.isModalOpen()) {
+      this.cameraController.update(dtSec, this.p1, this.p2);
+      this.pushHudSnapshot();
+      return;
+    }
+
     this.pickups.update(dtSec, time);
 
     if (this.hitstopTimerSec > 0) {
@@ -217,12 +224,9 @@ export class DuelScene extends Phaser.Scene {
       return;
     }
 
-    const modalOpen = this.inputController.isModalOpen();
-    if (!modalOpen || this.phase === 'ko') {
-      this.advanceRoundTimers(dtSec);
-    }
+    this.advanceRoundTimers(dtSec);
 
-    const canAct = this.phase === 'fight' && !modalOpen;
+    const canAct = this.phase === 'fight';
     const p1Input = canAct ? rawP1Input : NEUTRAL_INPUT;
     const p2Input = canAct ? this.sparringAi.computeInput(dtSec, this.p2, this.p1) : NEUTRAL_INPUT;
 
@@ -585,12 +589,16 @@ export class DuelScene extends Phaser.Scene {
 
   /**
    * Gently pushes overlapping fighters apart within 38px so bodies don't stack on one pixel,
-   * while allowing clean cross-ups during evasive dodges.
+   * while allowing clean cross-ups during evasive dodges, rolls, and backflips.
    */
   private applySoftBodySeparation(dtSec: number): void {
     if (
       this.p1.action === 'dodge' ||
       this.p2.action === 'dodge' ||
+      this.p1.action === 'roll' ||
+      this.p2.action === 'roll' ||
+      this.p1.action === 'backflip' ||
+      this.p2.action === 'backflip' ||
       this.p1.action === 'ko' ||
       this.p2.action === 'ko'
     ) {
@@ -676,9 +684,12 @@ export class DuelScene extends Phaser.Scene {
       const isHeavy =
         attack.damage >= 10 ||
         attack.kind === 'uppercut' ||
+        attack.kind === 'hook' ||
         attack.kind === 'low_sweep' ||
         attack.kind === 'high_kick' ||
+        attack.kind === 'higher_kick' ||
         attack.kind === 'air_kick' ||
+        attack.kind === 'slide_attack' ||
         attack.kind === 'special_rush' ||
         attack.kind === 'cyber_shot';
 
@@ -688,28 +699,28 @@ export class DuelScene extends Phaser.Scene {
       this.spawnImpactBurst(
         hitX,
         hitY,
-        attack.kind === 'special_rush' ? 50 : isHeavy ? 42 : 28,
+        attack.kind === 'special_rush' ? 46 : isHeavy ? 38 : 26,
         attack.kind === 'special_rush' ? 11 : isHeavy ? 9 : 7,
         attackerApp.accentColor,
         attackerApp.inkColor,
         timeMs,
         false,
       );
-      this.spawnCallout(hitX, hitY - 22, label, penCssColor, isHeavy);
+      this.spawnCallout(hitX, hitY - 20, label, penCssColor, isHeavy);
 
       let hitstop = isHeavy ? 0.052 : 0.022;
       let shake = isHeavy ? (attack.damage >= 13 ? 8.2 : 5.8) : 3.0;
 
       if (result.stunned) {
-        this.spawnCallout(hitX, hitY - 54, 'STUNNED! ★', '#d97706', true);
+        this.spawnCallout(hitX, hitY - 46, 'STUNNED! ★', '#d97706', true);
         hitstop = Math.max(hitstop, 0.095);
         shake = Math.max(shake, 9.6);
       } else if (result.hobbleApplied === 'limp') {
-        this.spawnCallout(hitX, hitY - 50, 'LEG HOBBLED! (LIMP)', '#b45309', false);
+        this.spawnCallout(hitX, hitY - 44, 'LEG HOBBLED!', '#b45309', false);
       } else if (result.hobbleApplied === 'arm_hurt') {
-        this.spawnCallout(hitX, hitY - 50, 'ARM DISABLED!', '#b45309', false);
+        this.spawnCallout(hitX, hitY - 44, 'ARM DISABLED!', '#b45309', false);
       } else if (result.hobbleApplied === 'slow_react') {
-        this.spawnCallout(hitX, hitY - 50, 'BLAST DAZED!', '#b45309', false);
+        this.spawnCallout(hitX, hitY - 44, 'BLAST DAZED!', '#b45309', false);
       }
 
       this.hitstopTimerSec = Math.max(this.hitstopTimerSec, hitstop);
@@ -726,8 +737,28 @@ export class DuelScene extends Phaser.Scene {
         return 'ZAP! ★';
       case 'uppercut':
         return 'UPPERCUT!';
+      case 'hook':
+        return 'HOOK!';
+      case 'elbow':
+        return 'ELBOW!';
+      case 'body_shot':
+        return 'BODY SHOT!';
+      case 'low_punch':
+        return 'LOW HIT!';
+      case 'air_punch':
+        return 'AIR HIT!';
+      case 'higher_kick':
+        return 'HIGH KICK!';
+      case 'lower_kick':
+        return 'RIB KICK!';
+      case 'leg_kick':
+        return 'LEG KICK!';
       case 'low_sweep':
         return 'SWEEP!';
+      case 'stomp':
+        return 'STOMP!';
+      case 'slide_attack':
+        return 'SLIDE!';
       case 'high_kick':
       case 'air_kick':
       case 'cross':
@@ -757,7 +788,7 @@ export class DuelScene extends Phaser.Scene {
       x,
       y,
       elapsedSec: 0,
-      durationSec: blocked ? 0.22 : 0.3,
+      durationSec: blocked ? 0.22 : 0.28,
       maxRadius,
       rays,
       primaryColor,
@@ -774,31 +805,37 @@ export class DuelScene extends Phaser.Scene {
     cssColor: string,
     isHeavy: boolean,
   ): void {
+    // Keep floating impact callouts understated and clutter-free during rapid combos
+    while (this.callouts.length >= 3) {
+      const oldest = this.callouts.shift();
+      oldest?.textObj.destroy();
+    }
+
     this.calloutSalt += 1;
-    const jitterX = ((this.calloutSalt * 19) % 18) - 9;
-    const tiltDeg = (((this.calloutSalt * 29) % 21) - 10) * 0.9;
+    const jitterX = ((this.calloutSalt * 19) % 14) - 7;
+    const tiltDeg = (((this.calloutSalt * 29) % 19) - 9) * 0.5;
 
     const textObj = this.add.text(x + jitterX, y, label, {
       fontFamily: '"Patrick Hand", "Architects Daughter", "Caveat", cursive, sans-serif',
-      fontSize: isHeavy ? '30px' : '23px',
+      fontSize: isHeavy ? '22px' : '17px',
       fontStyle: 'bold',
       color: cssColor,
       stroke: '#f6f2e7',
-      strokeThickness: 4.5,
+      strokeThickness: 3.4,
     });
     textObj.setOrigin(0.5, 0.5);
     textObj.setAngle(tiltDeg);
     textObj.setDepth(28);
 
-    const baseScale = isHeavy ? 1.12 : 0.96;
-    textObj.setScale(baseScale * 1.24);
+    const baseScale = isHeavy ? 1.04 : 0.92;
+    textObj.setScale(baseScale * 1.12);
 
     this.callouts.push({
       textObj,
-      vx: jitterX * 1.6,
-      vy: isHeavy ? -76 : -58,
+      vx: jitterX * 1.2,
+      vy: isHeavy ? -60 : -46,
       elapsedSec: 0,
-      durationSec: isHeavy ? 0.68 : 0.54,
+      durationSec: isHeavy ? 0.56 : 0.44,
       baseScale,
     });
   }
@@ -818,7 +855,6 @@ export class DuelScene extends Phaser.Scene {
       const pop = 1 - Math.pow(1 - t, 3);
       const radius = b.maxRadius * (0.42 + 0.66 * pop);
       const alpha = Math.max(0, 1 - t * t);
-      const boilSeed = b.seed + Math.floor(b.elapsedSec * 14);
 
       SketchGraphics.sketchBurst(
         this.fxGraphics,
@@ -827,8 +863,8 @@ export class DuelScene extends Phaser.Scene {
         radius,
         b.rays,
         b.primaryColor,
-        b.blocked ? 2.0 : 2.6,
-        boilSeed,
+        b.blocked ? 1.9 : 2.4,
+        b.seed,
         alpha,
       );
 
@@ -839,8 +875,8 @@ export class DuelScene extends Phaser.Scene {
           b.y,
           radius * 0.72,
           b.secondaryColor,
-          1.6,
-          boilSeed + 11,
+          1.5,
+          b.seed + 11,
           alpha * 0.65,
         );
       } else {
@@ -851,8 +887,8 @@ export class DuelScene extends Phaser.Scene {
           radius * 0.52,
           Math.max(5, b.rays - 2),
           b.secondaryColor,
-          1.8,
-          boilSeed + 23,
+          1.7,
+          b.seed + 23,
           alpha * 0.82,
         );
       }
@@ -872,7 +908,7 @@ export class DuelScene extends Phaser.Scene {
       c.textObj.y += c.vy * dtSec;
       c.vy *= Math.exp(-2.6 * dtSec);
 
-      const settle = t < 0.18 ? Phaser.Math.Linear(1.24, 1.0, t / 0.18) : 1.0;
+      const settle = t < 0.16 ? Phaser.Math.Linear(1.12, 1.0, t / 0.16) : 1.0;
       c.textObj.setScale(c.baseScale * settle);
       c.textObj.setAlpha(t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / 0.45));
     }
@@ -940,7 +976,7 @@ export class DuelScene extends Phaser.Scene {
 
   private handleResize(): void {
     if (this.p1 && this.p2 && this.cameraController) {
-      this.cameraController.update(0.016, this.p1, this.p2);
+      this.cameraController.snapToFighters(this.p1, this.p2);
     }
   }
 

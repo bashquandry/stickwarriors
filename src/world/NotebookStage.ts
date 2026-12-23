@@ -194,8 +194,8 @@ const COLOR_BOOK_GREEN = 0xcfe0cc;
 
 /**
  * Multi-layer parallax hand-drawn school notebook stage.
- * Renders 5 distinct scroll-factor layers spanning wide bounds (-2800..2800, -1600..1600+)
- * and updates ink boil strictly on quantized ~9fps flipbook ticks.
+ * Renders static hand-drawn layers once with seed 0 so every background element sits
+ * completely still on the paper and moves exclusively via camera parallax scrolling.
  */
 export class NotebookStage {
   private readonly scene: Phaser.Scene;
@@ -217,7 +217,6 @@ export class NotebookStage {
   private refScrollX: number;
   private refScrollY: number;
 
-  private lastBoilSeed: number;
   private destroyed: boolean;
 
   public constructor(scene: Phaser.Scene, config: StageConfig) {
@@ -261,17 +260,15 @@ export class NotebookStage {
     this.layer4Foreground.setScrollFactor(1.22, 1.22);
     this.layer4Foreground.setDepth(35);
 
-    this.lastBoilSeed = -1;
     this.destroyed = false;
 
-    this.update(0);
+    this.renderStaticLayers();
   }
 
   /**
-   * Redraws all parallax layers only when the quantized ~9fps boil tick advances
-   * (or immediately if the viewport dimensions changed).
+   * Redraws the static parallax stage ONLY if the viewport dimensions changed on resize.
    */
-  public update(timeMs: number): void {
+  public update(_timeMs: number): void {
     if (this.destroyed) {
       return;
     }
@@ -279,24 +276,25 @@ export class NotebookStage {
     const curW = this.scene.scale.width > 0 ? this.scene.scale.width : 1280;
     const curH = this.scene.scale.height > 0 ? this.scene.scale.height : 720;
     const resized = Math.abs(curW - this.viewW) > 1 || Math.abs(curH - this.viewH) > 1;
-    if (resized) {
-      this.viewW = curW;
-      this.viewH = curH;
-      this.refScrollX = this.stageCenterX - this.viewW * 0.5;
-      this.refScrollY = this.config.groundY - 75 - this.viewH * 0.5;
-    }
-
-    const boilSeed = SketchGraphics.getBoilSeed(timeMs, 9);
-    if (!resized && boilSeed === this.lastBoilSeed) {
+    if (!resized) {
       return;
     }
 
-    this.lastBoilSeed = boilSeed;
-    this.renderLayer0Paper(boilSeed);
-    this.renderLayer1Distant(boilSeed);
-    this.renderLayer2Midground(boilSeed);
-    this.renderLayer3Arena(boilSeed);
-    this.renderLayer4Foreground(boilSeed);
+    this.viewW = curW;
+    this.viewH = curH;
+    this.refScrollX = this.stageCenterX - this.viewW * 0.5;
+    this.refScrollY = this.config.groundY - 75 - this.viewH * 0.5;
+
+    this.renderStaticLayers();
+  }
+
+  private renderStaticLayers(): void {
+    const staticSeed = 0;
+    this.renderLayer0Paper(staticSeed);
+    this.renderLayer1Distant(staticSeed);
+    this.renderLayer2Midground(staticSeed);
+    this.renderLayer3Arena(staticSeed);
+    this.renderLayer4Foreground();
   }
 
   /**
@@ -550,9 +548,9 @@ export class NotebookStage {
           true,
         );
         if (style === 'school' || i === 6) {
-          // Schoolhouse / central rooftop flagpole + rippling cloth pennant
+          // Schoolhouse / central rooftop flagpole + static pennant doodle
           const flagColor = i % 2 === 0 ? COLOR_BLUE_PEN : COLOR_RED_PEN;
-          this.drawWavingPennant(
+          this.drawPennant(
             g,
             peakX,
             peakY,
@@ -561,8 +559,6 @@ export class NotebookStage {
             17,
             flagColor,
             COLOR_GRAPHITE_FAINT,
-            boilSeed,
-            i * 1.35,
             bSeed + 8.1,
             0.36,
           );
@@ -729,7 +725,7 @@ export class NotebookStage {
       0.32,
     );
 
-    // Sketched puffy notebook clouds gently drifting on high breeze
+    // Sketched puffy notebook clouds sitting statically on the page
     const cloudCoords: ReadonlyArray<readonly [number, number, number]> = [
       [-1050, -390, 1.1],
       [-510, -415, 0.95],
@@ -739,19 +735,16 @@ export class NotebookStage {
     ];
     for (let i = 0; i < cloudCoords.length; i++) {
       const [cxOff, cyOff, scale] = cloudCoords[i];
-      const cloudDriftX =
-        Math.sin(boilSeed * 0.09 + i * 1.75) * 26 + Math.cos(boilSeed * 0.045 + i * 2.3) * 14;
-      const cloudDriftY = Math.sin(boilSeed * 0.16 + i * 1.3) * 4.5;
       this.drawDoodleCloud(
         g,
-        centerLX + cxOff + cloudDriftX,
-        this.toLayerY(this.config.groundY + cyOff, f) + cloudDriftY,
+        centerLX + cxOff,
+        this.toLayerY(this.config.groundY + cyOff, f),
         scale,
         boilSeed + 500 + i * 17,
       );
     }
 
-    // Gliding folded paper airplanes gently cruising & bobbing with dashed flight loop trails
+    // Folded paper airplane doodles drawn statically on the page with dashed loop trails
     const airplaneDefs: ReadonlyArray<readonly [number, number, number, number]> = [
       [-260, -310, 0.16, 1.0],
       [95, -430, -0.22, 0.85],
@@ -759,14 +752,11 @@ export class NotebookStage {
     ];
     for (let i = 0; i < airplaneDefs.length; i++) {
       const [axOff, ayOff, baseAngle, scale] = airplaneDefs[i];
-      const glideX = Math.sin(boilSeed * 0.24 + i * 2.15) * 28;
-      const glideY = Math.sin(boilSeed * 0.38 + i * 1.45) * 11;
-      const pitchBank = Math.cos(boilSeed * 0.38 + i * 1.45) * 0.085;
       this.drawPaperAirplane(
         g,
-        centerLX + axOff + glideX,
-        this.toLayerY(this.config.groundY + ayOff, f) + glideY,
-        baseAngle + pitchBank,
+        centerLX + axOff,
+        this.toLayerY(this.config.groundY + ayOff, f),
+        baseAngle,
         scale,
         boilSeed + 601 + i * 18,
       );
@@ -901,9 +891,9 @@ export class NotebookStage {
     this.drawChainLinkFence(g, centerLX - 535, horizonY, 390, 124, boilSeed + 900);
     this.drawChainLinkFence(g, centerLX + 785, horizonY, 390, 124, boilSeed + 930);
 
-    // 3. Stepped schoolyard bleachers in center-right midground with waving pennants
-    this.drawBleachers(g, centerLX + 45, horizonY, 330, 136, boilSeed + 960, boilSeed, 0);
-    this.drawBleachers(g, centerLX - 1235, horizonY, 310, 128, boilSeed + 990, boilSeed, 1);
+    // 3. Stepped schoolyard bleachers in center-right midground with static pennants
+    this.drawBleachers(g, centerLX + 45, horizonY, 330, 136, boilSeed + 960);
+    this.drawBleachers(g, centerLX - 1235, horizonY, 310, 128, boilSeed + 990);
 
     // 4. Streetlamps spaced along the alley & court
     const lampOffsets: readonly number[] = [-1270, -555, -75, 405, 815, 1240];
@@ -922,7 +912,7 @@ export class NotebookStage {
     this.drawTrashcan(g, centerLX + 392, horizonY, false, boilSeed + 1120);
     this.drawTrashcan(g, centerLX + 758, horizonY, true, boilSeed + 1140);
 
-    // 6. Cross-hatched notebook trees framing the schoolyard & alley with gentle wind sway
+    // 6. Static cross-hatched notebook trees framing the schoolyard & alley
     const treeDefs: ReadonlyArray<readonly [number, number]> = [
       [-1320, 1.05],
       [-925, 1.12],
@@ -938,17 +928,14 @@ export class NotebookStage {
         horizonY,
         scale,
         boilSeed + 1200 + i * 23,
-        boilSeed,
-        i,
       );
     }
   }
 
   /**
    * Layer 3 (scrollFactor 1.0, depth 10):
-   * Bold double-inked ground line at config.groundY with diagonal cross-hatch shading,
-   * distance tick marks, and sketched boundary barriers at worldLeft and worldRight
-   * (stacked textbooks, vertical ruler barricade, and "MARGIN WALL!" doodle signs).
+   * Bold double-inked ground line at config.groundY with a slim, subtle 22px diagonal
+   * cross-hatch band, distance tick marks, and sketched boundary barriers at worldLeft and worldRight.
    */
   private renderLayer3Arena(boilSeed: number): void {
     const g = this.layer3Arena;
@@ -958,9 +945,9 @@ export class NotebookStage {
     const worldLeft = this.config.worldLeft;
     const worldRight = this.config.worldRight;
 
-    // Subtle ballpoint ink wash band immediately beneath the ground line
-    g.fillStyle(COLOR_PAPER_SHADOW, 0.55);
-    g.fillRect(this.minX, groundY, this.maxX - this.minX, 18);
+    // Slim, light ink wash band immediately beneath the ground line
+    g.fillStyle(COLOR_PAPER_SHADOW, 0.28);
+    g.fillRect(this.minX, groundY, this.maxX - this.minX, 14);
 
     // Outer ground extension beyond the arena walls so zoom 0.5 has continuous floor
     SketchGraphics.sketchLine(
@@ -1021,31 +1008,31 @@ export class NotebookStage {
       );
     }
 
-    // Diagonal cross-hatch shading underneath groundY (batched for peak performance)
+    // Slim, subtle 22px diagonal cross-hatch band right under config.groundY
     const hatchLeft = Math.max(this.minX, worldLeft - 1400);
     const hatchRight = Math.min(this.maxX, worldRight + 1400);
 
-    g.lineStyle(1.25, COLOR_MAIN_INK, 0.36);
+    g.lineStyle(1.05, COLOR_MAIN_INK, 0.22);
     g.beginPath();
-    for (let hx = hatchLeft; hx <= hatchRight; hx += 15) {
-      const jx = SketchGraphics.jitter(boilSeed, hx * 0.13, 1.4);
-      const depth = hx >= worldLeft && hx <= worldRight ? 26 : 16;
+    for (let hx = hatchLeft; hx <= hatchRight; hx += 18) {
+      const jx = SketchGraphics.jitter(boilSeed, hx * 0.13, 0.6);
+      const depth = hx >= worldLeft && hx <= worldRight ? 22 : 14;
       g.moveTo(hx + jx, groundY + 2);
-      g.lineTo(hx - depth * 0.65 + jx, groundY + depth);
+      g.lineTo(hx - depth * 0.55 + jx, groundY + depth);
     }
     g.strokePath();
 
-    // Secondary counter-hatching near top 13px of ground plane
-    g.lineStyle(1.0, COLOR_BLUE_PEN, 0.24);
+    // Very light secondary counter-hatching near top 12px of ground plane
+    g.lineStyle(0.9, COLOR_BLUE_PEN, 0.16);
     g.beginPath();
-    for (let hx = hatchLeft; hx <= hatchRight; hx += 26) {
-      const jx = SketchGraphics.jitter(boilSeed + 9, hx * 0.19, 1.2);
+    for (let hx = hatchLeft; hx <= hatchRight; hx += 30) {
+      const jx = SketchGraphics.jitter(boilSeed + 9, hx * 0.19, 0.5);
       g.moveTo(hx + jx, groundY + 2);
-      g.lineTo(hx + 11 + jx, groundY + 14);
+      g.lineTo(hx + 9 + jx, groundY + 12);
     }
     g.strokePath();
 
-    // Arena distance tick marks & center-stage duel marker
+    // Arena distance tick marks & center-stage duel marker (within 22px band)
     const centerArenaX = this.stageCenterX;
     for (let offset = 0; offset <= arenaWidth * 0.5 - 20; offset += 50) {
       const isMajor = offset % 100 === 0;
@@ -1089,115 +1076,11 @@ export class NotebookStage {
   }
 
   /**
-   * Layer 4 (scrollFactor 1.22, depth 35 in front of fighters):
-   * Foreground parallax pen doodles strictly below groundY + 55 (foreground fence posts,
-   * grass tufts, paperclips, and pencil shavings) scrolling faster than the main plane.
+   * Layer 4 (scrollFactor 1.22, depth 35):
+   * Intentionally kept empty so the lower screen below groundY stays clean and uncluttered.
    */
-  private renderLayer4Foreground(boilSeed: number): void {
-    const g = this.layer4Foreground;
-    g.clear();
-
-    const f = 1.22;
-    const fgTopY = this.toLayerY(this.config.groundY + 60, f);
-    const centerLX = this.toLayerX(this.stageCenterX, f);
-    const spanHalf = Math.max(2400, (this.config.worldRight - this.config.worldLeft) * 0.9 + 1200);
-
-    const startX = centerLX - spanHalf;
-    const endX = centerLX + spanHalf;
-
-    // 1. Foreground fence posts & sagging wire cable below groundY + 62
-    const postSpacing = 380;
-    let prevPostX: number | null = null;
-    let postIdx = 0;
-    for (let px = startX; px <= endX; px += postSpacing) {
-      const postTopY = fgTopY + 12 + (postIdx % 2) * 8;
-      const postBottomY = fgTopY + 210;
-      const pSeed = boilSeed + 1800 + postIdx * 11;
-
-      // Wooden post silhouette fill so it reads with crisp cel foreground depth
-      g.fillStyle(COLOR_PAPER_SHADOW, 0.72);
-      g.fillRect(px - 8, postTopY, 16, postBottomY - postTopY);
-
-      SketchGraphics.sketchLine(g, px - 8, postTopY, px - 8, postBottomY, COLOR_MAIN_INK, 2.4, pSeed, 0.78, true);
-      SketchGraphics.sketchLine(g, px + 8, postTopY, px + 8, postBottomY, COLOR_MAIN_INK, 2.4, pSeed + 2, 0.78, true);
-      // Angled post cap
-      SketchGraphics.sketchPolyline(
-        g,
-        [
-          { x: px - 10, y: postTopY + 2 },
-          { x: px, y: postTopY - 8 },
-          { x: px + 10, y: postTopY + 2 },
-        ],
-        COLOR_MAIN_INK,
-        2.3,
-        pSeed + 4,
-        0.8,
-        true,
-        false,
-      );
-
-      // Wood grain lines
-      SketchGraphics.sketchLine(
-        g,
-        px - 2,
-        postTopY + 14,
-        px - 3,
-        postTopY + 115,
-        COLOR_MAIN_INK,
-        1.1,
-        pSeed + 6,
-        0.42,
-        false,
-      );
-
-      // Sagging foreground wire between consecutive posts
-      if (prevPostX !== null) {
-        const midX = (prevPostX + px) * 0.5;
-        const wireY = fgTopY + 26;
-        SketchGraphics.sketchPolyline(
-          g,
-          [
-            { x: prevPostX + 8, y: wireY - 4 },
-            { x: midX, y: wireY + 15 },
-            { x: px - 8, y: wireY - 4 },
-          ],
-          COLOR_MAIN_INK,
-          1.6,
-          pSeed + 8,
-          0.56,
-          false,
-          true,
-        );
-      }
-
-      prevPostX = px;
-      postIdx++;
-    }
-
-    // 2. Energetic ink grass tufts along the lower foreground border (groundY + 62 .. + 96)
-    let tuftIdx = 0;
-    for (let gx = startX + 70; gx <= endX; gx += 165) {
-      const gy = fgTopY + 30 + (tuftIdx % 3) * 9;
-      this.drawGrassTuft(g, gx, gy, boilSeed + 1950 + tuftIdx * 7);
-      tuftIdx++;
-    }
-
-    // 3. Bent-wire notebook paperclips resting on the lower margin (groundY + 95 .. + 140)
-    let clipIdx = 0;
-    for (let cx = startX + 190; cx <= endX; cx += 510) {
-      const cy = fgTopY + 52 + (clipIdx % 2) * 24;
-      const angle = (clipIdx % 2 === 0 ? 0.24 : -0.31) + (clipIdx % 3) * 0.08;
-      this.drawPaperclip(g, cx, cy, angle, boilSeed + 2100 + clipIdx * 13);
-      clipIdx++;
-    }
-
-    // 4. Scalloped pencil shavings & snapped graphite lead bits (groundY + 88 .. + 150)
-    let shavingIdx = 0;
-    for (let sx = startX + 340; sx <= endX; sx += 560) {
-      const sy = fgTopY + 64 + (shavingIdx % 2) * 18;
-      this.drawPencilShaving(g, sx, sy, boilSeed + 2250 + shavingIdx * 17);
-      shavingIdx++;
-    }
+  private renderLayer4Foreground(): void {
+    this.layer4Foreground.clear();
   }
 
   private drawDoodleCloud(
@@ -1477,8 +1360,6 @@ export class NotebookStage {
     width: number,
     height: number,
     seed: number,
-    boilSeed: number,
-    bleacherIndex: number,
   ): void {
     const tiers = 4;
     const tierStepY = height / tiers;
@@ -1551,42 +1432,37 @@ export class NotebookStage {
     );
     SketchGraphics.sketchLine(g, x, topRailY, x + width, topRailY, COLOR_MID_INK, 1.6, seed + 74, 0.46, true);
 
-    // Waving schoolyard team pennants mounted on bleacher corner flagpoles
-    this.drawWavingPennant(
+    // Static hand-drawn schoolyard team pennants mounted on bleacher corner flagpoles
+    this.drawPennant(
       g,
       x + 12,
       topRailY,
       54,
-      46,
-      18,
+      44,
+      17,
       COLOR_BLUE_PEN,
       COLOR_MID_INK,
-      boilSeed,
-      bleacherIndex * 2.1 + 0.4,
       seed + 85,
-      0.52,
+      0.5,
     );
-    this.drawWavingPennant(
+    this.drawPennant(
       g,
       x + width - 12,
       topRailY,
       54,
-      46,
-      18,
+      44,
+      17,
       COLOR_RED_PEN,
       COLOR_MID_INK,
-      boilSeed,
-      bleacherIndex * 2.1 + 1.85,
       seed + 105,
-      0.52,
+      0.5,
     );
   }
 
   /**
-   * Draws a flagpole with finial ball and a multi-segment cloth pennant whose
-   * top and bottom edges ripple smoothly across quantized boil ticks.
+   * Draws a static flagpole with finial ball and triangular schoolyard pennant doodle.
    */
-  private drawWavingPennant(
+  private drawPennant(
     g: Phaser.GameObjects.Graphics,
     poleX: number,
     poleBaseY: number,
@@ -1595,21 +1471,17 @@ export class NotebookStage {
     flagHeight: number,
     clothColor: number,
     poleColor: number,
-    boilSeed: number,
-    phaseOffset: number,
     seed: number,
     alpha: number,
   ): void {
     const poleTopY = poleBaseY - poleHeight;
-    const poleBend = Math.sin(boilSeed * 0.45 + phaseOffset) * 1.6;
-    const topX = poleX + poleBend;
 
     // Flagpole & finial knob
     SketchGraphics.sketchLine(
       g,
       poleX,
       poleBaseY,
-      topX,
+      poleX,
       poleTopY,
       poleColor,
       1.5,
@@ -1619,7 +1491,7 @@ export class NotebookStage {
     );
     SketchGraphics.sketchCircle(
       g,
-      topX,
+      poleX,
       poleTopY - 2.5,
       2.4,
       poleColor,
@@ -1628,69 +1500,33 @@ export class NotebookStage {
       alpha,
     );
 
-    // Multi-segment rippling cloth pennant
-    const segments = 6;
     const hoistTopY = poleTopY + 2;
-    const topEdge: Array<{ x: number; y: number }> = [];
-    const bottomEdge: Array<{ x: number; y: number }> = [];
+    const hoistBottomY = hoistTopY + flagHeight;
+    const tipX = poleX + flagLength;
+    const tipY = hoistTopY + flagHeight * 0.52;
 
-    for (let i = 0; i <= segments; i++) {
-      const t = i / segments;
-      // Travelling wave down the cloth from hoist (t = 0, pinned) to fluttering tip (t = 1)
-      const waveY =
-        Math.sin(boilSeed * 0.65 - t * 2.9 + phaseOffset) * (5.6 * t) +
-        Math.sin(boilSeed * 0.32 + phaseOffset * 1.5) * (2.2 * t);
-      const flutterShorten = Math.abs(Math.cos(boilSeed * 0.65 - t * 2.4 + phaseOffset)) * (2.5 * t);
-      const px = topX + t * flagLength - flutterShorten;
-      const halfSpan = flagHeight * 0.5 * (1 - t * 0.86);
-      const centerY = hoistTopY + flagHeight * 0.5 + waveY;
-
-      topEdge.push({ x: px, y: centerY - halfSpan });
-      bottomEdge.push({ x: px, y: centerY + halfSpan });
-    }
-
-    // Soft translucent ink wash inside the waving cloth
-    g.fillStyle(clothColor, alpha * 0.22);
+    // Soft translucent ink wash inside the pennant triangle
+    g.fillStyle(clothColor, alpha * 0.2);
     g.beginPath();
-    g.moveTo(topEdge[0].x, topEdge[0].y);
-    for (let i = 1; i <= segments; i++) {
-      g.lineTo(topEdge[i].x, topEdge[i].y);
-    }
-    for (let i = segments; i >= 0; i--) {
-      g.lineTo(bottomEdge[i].x, bottomEdge[i].y);
-    }
+    g.moveTo(poleX, hoistTopY);
+    g.lineTo(tipX, tipY);
+    g.lineTo(poleX, hoistBottomY);
     g.closePath();
     g.fillPath();
 
-    // Hand-sketched rippling cloth outline
-    SketchGraphics.sketchPolyline(g, topEdge, clothColor, 1.4, seed + 5.3, alpha, false, false);
-    SketchGraphics.sketchPolyline(g, bottomEdge, clothColor, 1.4, seed + 13.7, alpha, false, false);
-    SketchGraphics.sketchLine(
+    // Clean hand-drawn pennant outline
+    SketchGraphics.sketchPolyline(
       g,
-      topEdge[0].x,
-      topEdge[0].y,
-      bottomEdge[0].x,
-      bottomEdge[0].y,
+      [
+        { x: poleX, y: hoistTopY },
+        { x: tipX, y: tipY },
+        { x: poleX, y: hoistBottomY },
+      ],
       clothColor,
-      1.4,
-      seed + 21.1,
+      1.35,
+      seed + 5.3,
       alpha,
-      false,
-    );
-
-    // Subtle interior cloth fold ripple stroke
-    const creaseA = Math.floor(segments * 0.33);
-    const creaseB = Math.floor(segments * 0.67);
-    SketchGraphics.sketchLine(
-      g,
-      topEdge[creaseA].x,
-      (topEdge[creaseA].y + bottomEdge[creaseA].y) * 0.5,
-      topEdge[creaseB].x,
-      (topEdge[creaseB].y + bottomEdge[creaseB].y) * 0.5,
-      clothColor,
-      0.95,
-      seed + 27.9,
-      alpha * 0.65,
+      true,
       false,
     );
   }
@@ -1830,27 +1666,17 @@ export class NotebookStage {
     groundY: number,
     scale: number,
     seed: number,
-    boilSeed: number,
-    treeIndex: number,
   ): void {
     const trunkH = 92 * scale;
     const canopyY = groundY - trunkH - 42 * scale;
 
-    // Smooth wind sine wave driving canopy & branch sway across boil ticks
-    const windOffset = Math.sin(boilSeed * 0.45 + treeIndex);
-    const branchFlutter = Math.sin(boilSeed * 0.72 + treeIndex * 1.6);
-    const midTrunkLean = windOffset * 1.8 * scale;
-    const topTrunkLean = windOffset * 4.8 * scale;
-    const branchSwayX = (windOffset * 8.5 + branchFlutter * 2.2) * scale;
-    const branchTiltY = windOffset * 2.4 * scale;
-
-    // Flared tree trunk & swaying V-branches
+    // Static flared tree trunk & V-branches drawn cleanly on the paper
     SketchGraphics.sketchPolyline(
       g,
       [
         { x: x - 14 * scale, y: groundY },
-        { x: x - 8 * scale + midTrunkLean, y: groundY - trunkH * 0.55 },
-        { x: x - 10 * scale + topTrunkLean, y: groundY - trunkH },
+        { x: x - 8 * scale, y: groundY - trunkH * 0.55 },
+        { x: x - 10 * scale, y: groundY - trunkH },
       ],
       COLOR_MID_INK,
       1.9,
@@ -1863,8 +1689,8 @@ export class NotebookStage {
       g,
       [
         { x: x + 15 * scale, y: groundY },
-        { x: x + 8 * scale + midTrunkLean, y: groundY - trunkH * 0.55 },
-        { x: x + 11 * scale + topTrunkLean, y: groundY - trunkH },
+        { x: x + 8 * scale, y: groundY - trunkH * 0.55 },
+        { x: x + 11 * scale, y: groundY - trunkH },
       ],
       COLOR_MID_INK,
       1.9,
@@ -1875,10 +1701,10 @@ export class NotebookStage {
     );
     SketchGraphics.sketchLine(
       g,
-      x - 3 * scale + midTrunkLean * 1.3,
+      x - 3 * scale,
       groundY - trunkH * 0.72,
-      x - 26 * scale + branchSwayX,
-      groundY - trunkH - 12 * scale - branchTiltY,
+      x - 26 * scale,
+      groundY - trunkH - 12 * scale,
       COLOR_MID_INK,
       1.5,
       seed + 8,
@@ -1887,10 +1713,10 @@ export class NotebookStage {
     );
     SketchGraphics.sketchLine(
       g,
-      x + 3 * scale + midTrunkLean * 1.35,
+      x + 3 * scale,
       groundY - trunkH * 0.75,
-      x + 28 * scale + branchSwayX,
-      groundY - trunkH - 14 * scale + branchTiltY,
+      x + 28 * scale,
+      groundY - trunkH - 14 * scale,
       COLOR_MID_INK,
       1.5,
       seed + 10,
@@ -1898,13 +1724,13 @@ export class NotebookStage {
       false,
     );
 
-    // Bark vertical hatch lines following gentle upper-trunk lean
+    // Static vertical bark hatch lines
     for (let b = -4; b <= 4; b += 4) {
       SketchGraphics.sketchLine(
         g,
         x + b * scale,
         groundY - 8,
-        x + b * 0.7 * scale + topTrunkLean * 0.82,
+        x + b * 0.7 * scale,
         groundY - trunkH * 0.85,
         COLOR_MID_INK,
         1.0,
@@ -1914,7 +1740,7 @@ export class NotebookStage {
       );
     }
 
-    // Tri-lobed sketchy foliage canopy circles swaying smoothly in the breeze
+    // Static tri-lobed sketchy foliage canopy circles
     const lobes: ReadonlyArray<readonly [number, number, number]> = [
       [-34 * scale, 14 * scale, 36 * scale],
       [34 * scale, 16 * scale, 35 * scale],
@@ -1922,9 +1748,8 @@ export class NotebookStage {
     ];
     for (let i = 0; i < lobes.length; i++) {
       const [ox, oy, r] = lobes[i];
-      const lobeLag = Math.sin(boilSeed * 0.45 + treeIndex - i * 0.28);
-      const lx = x + ox + (windOffset * 9.5 + lobeLag * 3.5) * scale;
-      const ly = canopyY + oy + Math.abs(lobeLag) * 2.1 * scale;
+      const lx = x + ox;
+      const ly = canopyY + oy;
       SketchGraphics.sketchCircle(g, lx, ly, r, COLOR_MID_INK, 1.7, seed + 25 + i * 7, 0.46);
 
       // Diagonal notebook cross-hatching shading the lower-right side of each canopy lobe
@@ -1936,25 +1761,6 @@ export class NotebookStage {
         g.lineTo(lx + h * 0.4 + chord * 0.65, ly + h * 0.5 - chord * 0.35);
       }
       g.strokePath();
-    }
-
-    // Two tiny wind-tossed sketched leaves fluttering beside the canopy
-    for (let lf = 0; lf < 2; lf++) {
-      const leafPhase = boilSeed * 0.55 + treeIndex * 2.1 + lf * 2.4;
-      const leafX = x + (46 + lf * 14 + Math.sin(leafPhase) * 12) * scale + windOffset * 11 * scale;
-      const leafY = canopyY + (6 + lf * 18 + Math.cos(leafPhase * 0.85) * 8) * scale;
-      SketchGraphics.sketchLine(
-        g,
-        leafX - 3.5 * scale,
-        leafY - 1.5 * scale,
-        leafX + 3.5 * scale,
-        leafY + 2 * scale,
-        COLOR_MID_INK,
-        1.15,
-        seed + 60 + lf * 5,
-        0.38,
-        false,
-      );
     }
   }
 
@@ -2186,160 +1992,8 @@ export class NotebookStage {
     );
   }
 
-  private drawGrassTuft(
-    g: Phaser.GameObjects.Graphics,
-    x: number,
-    y: number,
-    seed: number,
-  ): void {
-    const blades: ReadonlyArray<readonly [number, number, number]> = [
-      [-12, -16, -22],
-      [-5, -24, -10],
-      [1, -28, 3],
-      [7, -22, 15],
-      [13, -15, 24],
-    ];
-    for (let i = 0; i < blades.length; i++) {
-      const [baseOff, tipY, tipX] = blades[i];
-      SketchGraphics.sketchPolyline(
-        g,
-        [
-          { x: x + baseOff * 0.4, y },
-          { x: x + (baseOff + tipX) * 0.5, y: y + tipY * 0.55 },
-          { x: x + tipX, y: y + tipY },
-        ],
-        COLOR_MAIN_INK,
-        1.7,
-        seed + i * 3.7,
-        0.65,
-        false,
-        false,
-      );
-    }
-  }
-
-  private drawPaperclip(
-    g: Phaser.GameObjects.Graphics,
-    cx: number,
-    cy: number,
-    angle: number,
-    seed: number,
-  ): void {
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    const pt = (lx: number, ly: number): { x: number; y: number } => ({
-      x: cx + lx * cos - ly * sin,
-      y: cy + lx * sin + ly * cos,
-    });
-
-    // Authentic double-loop bent wire paperclip path
-    const clipPoints = [
-      pt(-16, -4),
-      pt(20, -4),
-      pt(26, -1),
-      pt(26, 6),
-      pt(20, 9),
-      pt(-22, 9),
-      pt(-28, 5),
-      pt(-28, -5),
-      pt(-22, -9),
-      pt(12, -9),
-      pt(16, -6),
-      pt(16, 1),
-      pt(11, 3),
-      pt(-14, 3),
-    ];
-
-    SketchGraphics.sketchPolyline(g, clipPoints, COLOR_SPIRAL_WIRE, 2.1, seed, 0.78, false, true);
-  }
-
-  private drawPencilShaving(
-    g: Phaser.GameObjects.Graphics,
-    cx: number,
-    cy: number,
-    seed: number,
-  ): void {
-    // Scalloped wood shaving fan curl
-    SketchGraphics.sketchArc(
-      g,
-      cx,
-      cy,
-      22,
-      Math.PI * 1.05,
-      Math.PI * 1.95,
-      COLOR_MAIN_INK,
-      1.7,
-      seed,
-      0.66,
-    );
-    SketchGraphics.sketchArc(
-      g,
-      cx,
-      cy,
-      7,
-      Math.PI * 1.08,
-      Math.PI * 1.92,
-      COLOR_MAIN_INK,
-      1.4,
-      seed + 3,
-      0.62,
-    );
-    SketchGraphics.sketchLine(
-      g,
-      cx - 21,
-      cy - 3,
-      cx - 7,
-      cy - 1,
-      COLOR_MAIN_INK,
-      1.5,
-      seed + 6,
-      0.64,
-      false,
-    );
-    SketchGraphics.sketchLine(
-      g,
-      cx + 7,
-      cy - 1,
-      cx + 21,
-      cy - 3,
-      COLOR_MAIN_INK,
-      1.5,
-      seed + 8,
-      0.64,
-      false,
-    );
-    // Dark graphite scalloped outer edge rim
-    SketchGraphics.sketchArc(
-      g,
-      cx,
-      cy,
-      23.5,
-      Math.PI * 1.1,
-      Math.PI * 1.9,
-      COLOR_BLUE_PEN,
-      2.2,
-      seed + 11,
-      0.52,
-    );
-
-    // Tiny snapped pencil lead crumb nearby
-    SketchGraphics.sketchLine(
-      g,
-      cx + 30,
-      cy + 3,
-      cx + 38,
-      cy + 6,
-      COLOR_MAIN_INK,
-      2.3,
-      seed + 15,
-      0.7,
-      false,
-    );
-  }
-
   /**
-   * Renders hand-lettered notebook vector text using SketchGraphics strokes so
-   * margin notes and warning signs boil in harmony with the rest of the artwork.
+   * Renders hand-lettered notebook vector text using SketchGraphics strokes.
    */
   private drawSketchText(
     g: Phaser.GameObjects.Graphics,

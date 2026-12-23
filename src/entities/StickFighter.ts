@@ -10,6 +10,7 @@ import type {
   HobbleKind,
   HurtBox,
   InputState,
+  RightStickSector,
   SkillStats,
   StageConfig,
 } from '../types';
@@ -95,14 +96,15 @@ interface ActiveAttackState {
   kind: AttackKind;
   elapsedMs: number;
   connected: boolean;
-  queuedCross: boolean;
+  queuedNext: AttackKind | null;
   pulseIndex: number;
 }
 
 const WALK_SPEED = 340;
 const AIR_ACCEL = 1950;
-const MAX_AIR_SPEED = 350;
+const MAX_AIR_SPEED = 365;
 const JUMP_VY = -660;
+const JUMP_FORWARD_VX = 365;
 const GRAVITY = 1750;
 const GROUND_FRICTION = 2400;
 const HITSTUN_AIR_DRAG = 260;
@@ -112,6 +114,17 @@ const DODGE_DURATION_MS = 245;
 const DODGE_IFRAMES_MS = 220;
 const DODGE_STAMINA_COST = 20;
 const GHOST_MAX_AGE_MS = 220;
+
+const BACKFLIP_VY = -600;
+const BACKFLIP_VX = 355;
+const BACKFLIP_DURATION_MS = 460;
+const BACKFLIP_IFRAMES_MS = 270;
+const BACKFLIP_CANCEL_AFTER_MS = 160;
+
+const ROLL_SPEED = 455;
+const ROLL_DURATION_MS = 290;
+const ROLL_IFRAMES_MS = 245;
+const ROLL_STAMINA_COST = 14;
 
 const SPECIAL_RUSH_SPEED = 420;
 const SPECIAL_PULSE_2_START_MS = 195;
@@ -124,22 +137,22 @@ const LIMP_DURATION_MS = 4200;
 const ARM_HURT_DURATION_MS = 3600;
 const SLOW_REACT_DURATION_MS = 3600;
 
-const STANDING_HEIGHT = 135;
-const CROUCH_HEIGHT = 75;
+const STANDING_HEIGHT = 136;
+const CROUCH_HEIGHT = 76;
 const HURTBOX_HALF_WIDTH = 22;
 const CROUCH_HURTBOX_HALF_WIDTH = 24;
-const HEAD_RADIUS = 15;
+const HEAD_RADIUS = 14;
 
-const UPPER_ARM_LEN = 25;
-const FOREARM_LEN = 25;
-const THIGH_LEN = 28;
-const SHIN_LEN = 28;
+const UPPER_ARM_LEN = 29;
+const FOREARM_LEN = 29;
+const THIGH_LEN = 33;
+const SHIN_LEN = 33;
 
 const ATTACK_SPECS: Record<AttackKind, AttackSpec> = {
   jab: {
     kind: 'jab',
     aimZone: 'mid',
-    startupMs: 55,
+    startupMs: 52,
     activeMs: 75,
     recoveryMs: 115,
     damage: 6,
@@ -147,8 +160,8 @@ const ATTACK_SPECS: Record<AttackKind, AttackSpec> = {
     knockbackY: 0,
     hitstunMs: 220,
     startOffset: -6,
-    reach: 72,
-    boxTopOffset: 110,
+    reach: 74,
+    boxTopOffset: 114,
     boxHeight: 50,
     lungeVx: 75,
     staminaCost: 4,
@@ -158,56 +171,151 @@ const ATTACK_SPECS: Record<AttackKind, AttackSpec> = {
   cross: {
     kind: 'cross',
     aimZone: 'mid',
-    startupMs: 75,
+    startupMs: 72,
     activeMs: 90,
-    recoveryMs: 165,
+    recoveryMs: 162,
     damage: 9,
     knockbackX: 285,
     knockbackY: -55,
     hitstunMs: 295,
     startOffset: -6,
-    reach: 82,
-    boxTopOffset: 112,
+    reach: 84,
+    boxTopOffset: 116,
     boxHeight: 52,
     lungeVx: 150,
     staminaCost: 6,
     lowProfile: false,
     stunDamage: 24,
   },
+  hook: {
+    kind: 'hook',
+    aimZone: 'high',
+    startupMs: 74,
+    activeMs: 88,
+    recoveryMs: 165,
+    damage: 10,
+    knockbackX: 295,
+    knockbackY: -65,
+    hitstunMs: 310,
+    startOffset: -6,
+    reach: 74,
+    boxTopOffset: 128,
+    boxHeight: 48,
+    lungeVx: 125,
+    staminaCost: 7,
+    lowProfile: false,
+    stunDamage: 27,
+  },
+  elbow: {
+    kind: 'elbow',
+    aimZone: 'mid',
+    startupMs: 45,
+    activeMs: 70,
+    recoveryMs: 112,
+    damage: 8,
+    knockbackX: 195,
+    knockbackY: 0,
+    hitstunMs: 255,
+    startOffset: -6,
+    reach: 56,
+    boxTopOffset: 116,
+    boxHeight: 48,
+    lungeVx: 110,
+    staminaCost: 5,
+    lowProfile: false,
+    stunDamage: 24,
+  },
   uppercut: {
     kind: 'uppercut',
     aimZone: 'high',
-    startupMs: 80,
+    startupMs: 78,
     activeMs: 95,
-    recoveryMs: 210,
-    damage: 13,
+    recoveryMs: 205,
+    damage: 12,
     knockbackX: 180,
-    knockbackY: -460,
+    knockbackY: -450,
     hitstunMs: 430,
     startOffset: -8,
-    reach: 68,
-    boxTopOffset: 145,
-    boxHeight: 58,
+    reach: 70,
+    boxTopOffset: 146,
+    boxHeight: 60,
     lungeVx: 115,
     staminaCost: 9,
     lowProfile: false,
     hobble: 'arm_hurt',
     stunDamage: 34,
   },
+  body_shot: {
+    kind: 'body_shot',
+    aimZone: 'mid',
+    startupMs: 64,
+    activeMs: 82,
+    recoveryMs: 135,
+    damage: 8,
+    knockbackX: 215,
+    knockbackY: -25,
+    hitstunMs: 275,
+    startOffset: -6,
+    reach: 70,
+    boxTopOffset: 90,
+    boxHeight: 46,
+    lungeVx: 115,
+    staminaCost: 6,
+    lowProfile: true,
+    stunDamage: 25,
+  },
+  low_punch: {
+    kind: 'low_punch',
+    aimZone: 'low',
+    startupMs: 56,
+    activeMs: 78,
+    recoveryMs: 125,
+    damage: 7,
+    knockbackX: 185,
+    knockbackY: 0,
+    hitstunMs: 245,
+    startOffset: -6,
+    reach: 68,
+    boxTopOffset: 64,
+    boxHeight: 44,
+    lungeVx: 90,
+    staminaCost: 5,
+    lowProfile: true,
+    stunDamage: 20,
+  },
+  air_punch: {
+    kind: 'air_punch',
+    aimZone: 'mid',
+    startupMs: 50,
+    activeMs: 165,
+    recoveryMs: 115,
+    damage: 9,
+    knockbackX: 265,
+    knockbackY: -85,
+    hitstunMs: 300,
+    startOffset: -8,
+    reach: 78,
+    boxTopOffset: 98,
+    boxHeight: 54,
+    lungeVx: 0,
+    staminaCost: 5,
+    lowProfile: false,
+    stunDamage: 24,
+  },
   front_kick: {
     kind: 'front_kick',
     aimZone: 'mid',
-    startupMs: 85,
+    startupMs: 82,
     activeMs: 95,
-    recoveryMs: 175,
+    recoveryMs: 170,
     damage: 10,
-    knockbackX: 365,
+    knockbackX: 375,
     knockbackY: -65,
     hitstunMs: 305,
     startOffset: -4,
-    reach: 98,
-    boxTopOffset: 100,
-    boxHeight: 46,
+    reach: 94,
+    boxTopOffset: 104,
+    boxHeight: 48,
     lungeVx: 95,
     staminaCost: 7,
     lowProfile: false,
@@ -216,61 +324,159 @@ const ATTACK_SPECS: Record<AttackKind, AttackSpec> = {
   high_kick: {
     kind: 'high_kick',
     aimZone: 'high',
-    startupMs: 105,
-    activeMs: 100,
-    recoveryMs: 210,
-    damage: 14,
-    knockbackX: 435,
-    knockbackY: -170,
-    hitstunMs: 375,
+    startupMs: 88,
+    activeMs: 95,
+    recoveryMs: 190,
+    damage: 12,
+    knockbackX: 395,
+    knockbackY: -155,
+    hitstunMs: 355,
     startOffset: -4,
-    reach: 95,
+    reach: 90,
     boxTopOffset: 138,
     boxHeight: 50,
+    lungeVx: 105,
+    staminaCost: 8,
+    lowProfile: false,
+    hobble: 'arm_hurt',
+    stunDamage: 30,
+  },
+  higher_kick: {
+    kind: 'higher_kick',
+    aimZone: 'high',
+    startupMs: 102,
+    activeMs: 110,
+    recoveryMs: 215,
+    damage: 14,
+    knockbackX: 340,
+    knockbackY: -260,
+    hitstunMs: 395,
+    startOffset: -6,
+    reach: 92,
+    boxTopOffset: 152,
+    boxHeight: 74,
     lungeVx: 110,
     staminaCost: 9,
     lowProfile: false,
     hobble: 'arm_hurt',
-    stunDamage: 34,
+    stunDamage: 36,
+  },
+  lower_kick: {
+    kind: 'lower_kick',
+    aimZone: 'mid',
+    startupMs: 70,
+    activeMs: 88,
+    recoveryMs: 142,
+    damage: 9,
+    knockbackX: 280,
+    knockbackY: -40,
+    hitstunMs: 280,
+    startOffset: -4,
+    reach: 86,
+    boxTopOffset: 88,
+    boxHeight: 46,
+    lungeVx: 90,
+    staminaCost: 6,
+    lowProfile: false,
+    stunDamage: 23,
+  },
+  leg_kick: {
+    kind: 'leg_kick',
+    aimZone: 'low',
+    startupMs: 64,
+    activeMs: 84,
+    recoveryMs: 136,
+    damage: 8,
+    knockbackX: 215,
+    knockbackY: 0,
+    hitstunMs: 265,
+    startOffset: -4,
+    reach: 82,
+    boxTopOffset: 56,
+    boxHeight: 46,
+    lungeVx: 85,
+    staminaCost: 6,
+    lowProfile: false,
+    hobble: 'limp',
+    stunDamage: 22,
   },
   low_sweep: {
     kind: 'low_sweep',
     aimZone: 'low',
-    startupMs: 90,
+    startupMs: 88,
     activeMs: 100,
-    recoveryMs: 210,
+    recoveryMs: 205,
     damage: 10,
-    knockbackX: 150,
-    knockbackY: -255,
+    knockbackX: 155,
+    knockbackY: -240,
     hitstunMs: 500,
     startOffset: -6,
-    reach: 92,
-    boxTopOffset: 38,
-    boxHeight: 36,
+    reach: 90,
+    boxTopOffset: 40,
+    boxHeight: 38,
     lungeVx: 125,
     staminaCost: 8,
     lowProfile: true,
     hobble: 'limp',
     stunDamage: 24,
   },
+  stomp: {
+    kind: 'stomp',
+    aimZone: 'low',
+    startupMs: 54,
+    activeMs: 80,
+    recoveryMs: 128,
+    damage: 9,
+    knockbackX: 160,
+    knockbackY: 0,
+    hitstunMs: 285,
+    startOffset: -6,
+    reach: 62,
+    boxTopOffset: 48,
+    boxHeight: 46,
+    lungeVx: 75,
+    staminaCost: 6,
+    lowProfile: false,
+    stunDamage: 30,
+  },
   air_kick: {
     kind: 'air_kick',
     aimZone: 'mid',
-    startupMs: 60,
+    startupMs: 58,
     activeMs: 170,
-    recoveryMs: 130,
+    recoveryMs: 125,
     damage: 12,
     knockbackX: 350,
     knockbackY: -135,
     hitstunMs: 335,
     startOffset: -10,
-    reach: 88,
-    boxTopOffset: 88,
-    boxHeight: 50,
+    reach: 90,
+    boxTopOffset: 90,
+    boxHeight: 52,
     lungeVx: 0,
     staminaCost: 7,
     lowProfile: false,
     stunDamage: 28,
+  },
+  slide_attack: {
+    kind: 'slide_attack',
+    aimZone: 'low',
+    startupMs: 65,
+    activeMs: 260,
+    recoveryMs: 185,
+    damage: 10,
+    knockbackX: 210,
+    knockbackY: -210,
+    hitstunMs: 470,
+    startOffset: -4,
+    reach: 88,
+    boxTopOffset: 44,
+    boxHeight: 40,
+    lungeVx: 470,
+    staminaCost: 9,
+    lowProfile: true,
+    hobble: 'limp',
+    stunDamage: 26,
   },
   special_rush: {
     kind: 'special_rush',
@@ -616,6 +822,18 @@ export class StickFighter {
       return;
     }
 
+    if (this.action === 'roll') {
+      this.updateRollState(dt, dtMs);
+      this.render();
+      return;
+    }
+
+    if (this.action === 'backflip') {
+      this.updateBackflipState(dt, dtMs, input);
+      this.render();
+      return;
+    }
+
     if (this.action === 'special') {
       this.updateSpecialState(dt, dtMs);
       this.render();
@@ -650,7 +868,24 @@ export class StickFighter {
       return;
     }
 
-    // 2. Evasive dodge / weave
+    // 2. Left-Stick Down-Diagonal Acrobatics (Down-Back Roll & Down-Forward Low Slide)
+    if (this.isGrounded && input.downDiagonalJustPressed) {
+      const relMove = input.moveX * this.facing;
+      if (relMove < -0.32) {
+        this.startRoll();
+        this.integratePhysics(dt);
+        this.render();
+        return;
+      }
+      if (relMove > 0.32) {
+        this.startAttack('slide_attack');
+        this.integratePhysics(dt);
+        this.render();
+        return;
+      }
+    }
+
+    // 3. Evasive dodge / weave
     if (this.isGrounded && input.dodgeJustPressed && this.stamina >= DODGE_STAMINA_COST) {
       this.startDodge(input);
       this.integratePhysics(dt);
@@ -658,7 +893,7 @@ export class StickFighter {
       return;
     }
 
-    // 3. Stage 1 street-fighting attacks
+    // 4. Full Right-Stick 13-Sector & Keyboard Street-Fighting Attacks
     const triggeredAttack = this.selectTriggeredAttack(input);
     if (triggeredAttack !== null) {
       this.startAttack(triggeredAttack);
@@ -667,14 +902,24 @@ export class StickFighter {
       return;
     }
 
-    // 4. Jump launch
+    // 5. Directional Jump Launch (Jump Forward, Backflip, or Neutral Jump)
     if (this.isGrounded && input.jumpJustPressed) {
+      const relMove = input.moveX * this.facing;
+      if (relMove < -0.32) {
+        this.startBackflip();
+        this.integratePhysics(dt);
+        this.render();
+        return;
+      }
+
       this.vy = this.getEffectiveJumpVy();
       this.isGrounded = false;
       this.airAttackUsed = false;
       this.isCrouching = false;
       this.isBlocking = false;
-      if (Math.abs(input.moveX) > 0.12) {
+      if (relMove > 0.32) {
+        this.vx = this.facing * JUMP_FORWARD_VX;
+      } else if (Math.abs(input.moveX) > 0.12) {
         this.vx = clamp(input.moveX, -1, 1) * this.getEffectiveWalkSpeed() * 0.96;
       }
       this.action = 'jump';
@@ -683,7 +928,7 @@ export class StickFighter {
       return;
     }
 
-    // 5. Tight cross-arm block (standing or crouching)
+    // 6. Tight cross-arm block (standing or crouching)
     if (this.isGrounded && input.blockHeld && this.stamina >= 4) {
       this.isBlocking = true;
       this.isCrouching = input.crouchHeld || input.aimY > 0.5;
@@ -697,7 +942,7 @@ export class StickFighter {
 
     this.isBlocking = false;
 
-    // 6. Grounded crouch / walk / idle vs airborne drift
+    // 7. Grounded crouch / walk / idle vs airborne drift
     if (this.isGrounded) {
       const moveMag = Math.abs(input.moveX);
       const isWalking = moveMag > 0.14 && !input.crouchHeld;
@@ -838,6 +1083,7 @@ export class StickFighter {
     const lowProfile =
       this.isCrouching ||
       this.action === 'crouch' ||
+      this.action === 'roll' ||
       (this.action === 'attack' &&
         this.currentAttack !== null &&
         ATTACK_SPECS[this.currentAttack.kind].lowProfile);
@@ -1057,11 +1303,11 @@ export class StickFighter {
       this.isGrounded = false;
     }
 
-    if (attack.kind === 'low_sweep') {
+    if (attack.kind === 'low_sweep' || attack.kind === 'slide_attack') {
       this.action = 'knockdown';
       this.isCrouching = false;
-      this.stateTimerMs = Math.max(520, attack.hitstunMs);
-      this.vy = Math.min(this.vy, -255);
+      this.stateTimerMs = Math.max(480, attack.hitstunMs);
+      this.vy = Math.min(this.vy, attack.knockbackY < 0 ? attack.knockbackY : -220);
       this.isGrounded = false;
     } else {
       this.action = 'hitstun';
@@ -1180,7 +1426,12 @@ export class StickFighter {
     const isPunch =
       kind === 'jab' ||
       kind === 'cross' ||
+      kind === 'hook' ||
+      kind === 'elbow' ||
       kind === 'uppercut' ||
+      kind === 'body_shot' ||
+      kind === 'low_punch' ||
+      kind === 'air_punch' ||
       kind === 'special_rush';
     const armHurtMult = isPunch && this.hobbles.armHurtMs > 0 ? 0.75 : 1;
     return Math.max(1, Math.round(baseDamage * strengthMult * armHurtMult));
@@ -1306,16 +1557,80 @@ export class StickFighter {
   }
 
   private selectTriggeredAttack(input: InputState): AttackKind | null {
+    const sector: RightStickSector | null = input.rightStickAttack ?? null;
+
     if (!this.isGrounded) {
-      if (!this.airAttackUsed && (input.punchJustPressed || input.kickJustPressed)) {
+      if (this.airAttackUsed) {
+        return null;
+      }
+      if (sector !== null) {
+        return isRightStickHitSector(sector) ? 'air_punch' : 'air_kick';
+      }
+      if (input.punchJustPressed) {
+        return 'air_punch';
+      }
+      if (input.kickJustPressed) {
         return 'air_kick';
       }
       return null;
     }
 
+    const crouching = this.isCrouching || input.crouchHeld;
+
+    if (sector !== null) {
+      if (crouching) {
+        if (sector === 'body_shot') {
+          return 'body_shot';
+        }
+        if (sector === 'straight_punch' || sector === 'low_punch') {
+          return 'low_punch';
+        }
+        if (
+          sector === 'straight_kick' ||
+          sector === 'lower_kick' ||
+          sector === 'leg_kick' ||
+          sector === 'low_sweep'
+        ) {
+          return 'low_sweep';
+        }
+      }
+
+      switch (sector) {
+        case 'uppercut':
+          return 'uppercut';
+        case 'hook':
+          return 'hook';
+        case 'elbow':
+          return 'elbow';
+        case 'straight_punch':
+          return this.jabChainWindowMs > 0 ? 'cross' : 'jab';
+        case 'body_shot':
+          return 'body_shot';
+        case 'low_punch':
+          return 'low_punch';
+        case 'high_kick':
+          return 'high_kick';
+        case 'higher_kick':
+          return 'higher_kick';
+        case 'straight_kick':
+          return 'front_kick';
+        case 'lower_kick':
+          return 'lower_kick';
+        case 'leg_kick':
+          return 'leg_kick';
+        case 'low_sweep':
+          return 'low_sweep';
+        case 'stomp':
+          return 'stomp';
+      }
+    }
+
     if (input.punchJustPressed) {
       if (input.aimY < -0.4 || (this.crouchRiseTimerMs > 0 && !input.crouchHeld)) {
         return 'uppercut';
+      }
+      if (crouching || input.aimY > 0.4) {
+        return 'low_punch';
       }
       if (this.jabChainWindowMs > 0) {
         return 'cross';
@@ -1324,7 +1639,7 @@ export class StickFighter {
     }
 
     if (input.kickJustPressed) {
-      if (input.crouchHeld || input.aimY > 0.4) {
+      if (crouching || input.aimY > 0.4) {
         return 'low_sweep';
       }
       if (input.aimY < -0.4) {
@@ -1345,7 +1660,7 @@ export class StickFighter {
       kind,
       elapsedMs: 0,
       connected: false,
-      queuedCross: false,
+      queuedNext: null,
       pulseIndex: 0,
     };
 
@@ -1363,10 +1678,27 @@ export class StickFighter {
 
     if (kind === 'air_kick') {
       this.airAttackUsed = true;
-      this.vx = this.facing * 295;
+      if (this.vx * this.facing < 295) {
+        this.vx = this.facing * 295;
+      }
       this.vy = Math.min(this.vy, 70);
+    } else if (kind === 'air_punch') {
+      this.airAttackUsed = true;
+      if (this.vx * this.facing < 250) {
+        this.vx = this.facing * 250;
+      }
+      this.vy = Math.min(this.vy, 85);
     } else {
       this.vx = this.facing * spec.lungeVx;
+      if (kind === 'slide_attack') {
+        const currentPose = this.computeWorldPose();
+        this.dodgeGhosts.push({
+          joints: offsetJoints(currentPose, -this.facing * 20, 0),
+          facing: this.facing,
+          ageMs: 35,
+        });
+        this.ghostSampleTimerMs = 60;
+      }
     }
   }
 
@@ -1393,7 +1725,7 @@ export class StickFighter {
       kind,
       elapsedMs: 0,
       connected: false,
-      queuedCross: false,
+      queuedNext: null,
       pulseIndex: 0,
     };
     this.vx = this.facing * spec.lungeVx;
@@ -1467,6 +1799,128 @@ export class StickFighter {
       this.currentAttack = null;
       this.isCrouching = false;
       this.action = this.isGrounded ? 'idle' : this.vy < 0 ? 'jump' : 'fall';
+    }
+  }
+
+  private startBackflip(): void {
+    const currentPose = this.computeWorldPose();
+    this.action = 'backflip';
+    this.vy = BACKFLIP_VY;
+    this.vx = -this.facing * BACKFLIP_VX;
+    this.isGrounded = false;
+    this.airAttackUsed = false;
+    this.isBlocking = false;
+    this.isCrouching = false;
+    this.currentAttack = null;
+    this.dodgeInvulnMs = BACKFLIP_IFRAMES_MS;
+    this.stateTimerMs = BACKFLIP_DURATION_MS;
+
+    this.dodgeGhosts.length = 0;
+    this.dodgeGhosts.push({
+      joints: offsetJoints(currentPose, this.facing * 16, 4),
+      facing: this.facing,
+      ageMs: 40,
+    });
+    this.ghostSampleTimerMs = 70;
+  }
+
+  private updateBackflipState(dt: number, dtMs: number, input: InputState): void {
+    this.stateTimerMs -= dtMs;
+    this.ghostSampleTimerMs -= dtMs;
+
+    const elapsedMs = BACKFLIP_DURATION_MS - Math.max(0, this.stateTimerMs);
+    if (elapsedMs >= BACKFLIP_CANCEL_AFTER_MS && !this.isGrounded) {
+      const midairAttack = this.selectTriggeredAttack(input);
+      if (midairAttack !== null) {
+        this.stateTimerMs = 0;
+        this.dodgeInvulnMs = 0;
+        this.startAttack(midairAttack);
+        this.integratePhysics(dt);
+        return;
+      }
+    }
+
+    if (this.ghostSampleTimerMs <= 0 && this.stateTimerMs > 70) {
+      this.ghostSampleTimerMs = 75;
+      this.dodgeGhosts.push({
+        joints: this.computeWorldPose(),
+        facing: this.facing,
+        ageMs: 0,
+      });
+      while (this.dodgeGhosts.length > 2) {
+        this.dodgeGhosts.shift();
+      }
+    }
+
+    this.regenerateStamina(dt, 18);
+    this.integratePhysics(dt);
+
+    if (!this.isGrounded && this.stateTimerMs <= 0) {
+      this.stateTimerMs = 0;
+      this.action = this.vy < 0 ? 'jump' : 'fall';
+    }
+  }
+
+  private startRoll(): void {
+    const currentPose = this.computeWorldPose();
+    const lowStamina = this.stamina < ROLL_STAMINA_COST;
+    this.stamina = Math.max(0, this.stamina - ROLL_STAMINA_COST);
+    this.staminaRegenDelayMs = 340;
+
+    const speedMult =
+      (lowStamina ? 0.85 : 1) * (1 + this.stats.speed * STAT_EFFECTS.speed.moveMultPerPt);
+    this.action = 'roll';
+    this.isBlocking = false;
+    this.isCrouching = true;
+    this.currentAttack = null;
+    this.dodgeDir = this.facing === 1 ? -1 : 1;
+    this.stateTimerMs = ROLL_DURATION_MS;
+    this.dodgeInvulnMs = ROLL_IFRAMES_MS;
+    this.vx = -this.facing * ROLL_SPEED * speedMult;
+
+    this.dodgeGhosts.length = 0;
+    this.dodgeGhosts.push({
+      joints: offsetJoints(currentPose, this.facing * 20, 0),
+      facing: this.facing,
+      ageMs: 40,
+    });
+    this.ghostSampleTimerMs = 65;
+  }
+
+  private updateRollState(dt: number, dtMs: number): void {
+    this.stateTimerMs -= dtMs;
+    this.ghostSampleTimerMs -= dtMs;
+
+    if (this.ghostSampleTimerMs <= 0 && this.stateTimerMs > 45) {
+      this.ghostSampleTimerMs = 65;
+      this.dodgeGhosts.push({
+        joints: this.computeWorldPose(),
+        facing: this.facing,
+        ageMs: 0,
+      });
+      while (this.dodgeGhosts.length > 2) {
+        this.dodgeGhosts.shift();
+      }
+    }
+
+    const baseRollSpeed =
+      ROLL_SPEED * (1 + this.stats.speed * STAT_EFFECTS.speed.moveMultPerPt);
+    const progress = 1 - Math.max(0, this.stateTimerMs) / ROLL_DURATION_MS;
+    if (progress >= 0.74) {
+      const ease = 1 - (progress - 0.74) / 0.26;
+      const maxSpd = baseRollSpeed * Math.max(0.24, ease);
+      if (Math.abs(this.vx) > maxSpd) {
+        this.vx = Math.sign(this.vx) * maxSpd;
+      }
+    }
+
+    this.integratePhysics(dt);
+
+    if (this.stateTimerMs <= 0) {
+      this.stateTimerMs = 0;
+      this.isCrouching = false;
+      this.vx *= 0.25;
+      this.action = this.isGrounded ? 'idle' : 'fall';
     }
   }
 
@@ -1552,43 +2006,75 @@ export class StickFighter {
     }
 
     this.currentAttack.elapsedMs += dtMs;
-    const spec = ATTACK_SPECS[this.currentAttack.kind];
+    const currentKind = this.currentAttack.kind;
+    const spec = ATTACK_SPECS[currentKind];
     const recoveryMs = this.getEffectiveRecoveryMs(spec);
     const totalMs = spec.startupMs + spec.activeMs + recoveryMs;
+    const cancelWindowStartMs = spec.startupMs + spec.activeMs + 20;
 
-    // Buffer Jab -> Cross 1-2 street combo chain
-    if (this.currentAttack.kind === 'jab' && input.punchJustPressed && this.currentAttack.elapsedMs > 30) {
-      this.currentAttack.queuedCross = true;
+    // Fluid natural combo chaining for light/medium strikes (buffer during active, fire in recovery)
+    if (this.isGrounded && isChainableAttack(currentKind) && this.currentAttack.elapsedMs > 25) {
+      let candidate = this.selectTriggeredAttack(input);
+      if (currentKind === 'jab' && candidate === 'jab') {
+        candidate = 'cross';
+      }
+      if (candidate !== null && candidate !== currentKind) {
+        this.currentAttack.queuedNext = candidate;
+      }
     }
 
-    // Allow dodge-canceling late attack recovery if player has stamina
-    if (
-      this.isGrounded &&
-      input.dodgeJustPressed &&
-      this.stamina >= DODGE_STAMINA_COST &&
-      this.currentAttack.elapsedMs >= spec.startupMs + spec.activeMs + 20
-    ) {
-      this.startDodge(input);
-      this.integratePhysics(dt);
-      return;
+    // Allow dodge or down-diagonal roll/slide canceling during recovery
+    if (this.isGrounded && this.currentAttack.elapsedMs >= cancelWindowStartMs) {
+      if (input.downDiagonalJustPressed) {
+        const relMove = input.moveX * this.facing;
+        if (relMove < -0.32) {
+          this.startRoll();
+          this.integratePhysics(dt);
+          return;
+        }
+        if (relMove > 0.32 && currentKind !== 'slide_attack') {
+          this.startAttack('slide_attack');
+          this.integratePhysics(dt);
+          return;
+        }
+      }
+
+      if (input.dodgeJustPressed && this.stamina >= DODGE_STAMINA_COST) {
+        this.startDodge(input);
+        this.integratePhysics(dt);
+        return;
+      }
+
+      if (this.currentAttack.queuedNext !== null) {
+        const nextKind = this.currentAttack.queuedNext;
+        this.startAttack(nextKind);
+        this.integratePhysics(dt);
+        return;
+      }
     }
 
-    // Execute buffered Jab -> Cross transition smoothly right after active frames
-    if (
-      this.currentAttack.kind === 'jab' &&
-      this.currentAttack.queuedCross &&
-      this.currentAttack.elapsedMs >= spec.startupMs + spec.activeMs + 25
-    ) {
-      this.startAttack('cross');
-      this.integratePhysics(dt);
-      return;
+    if (currentKind === 'slide_attack' && this.currentAttack.elapsedMs < spec.startupMs + spec.activeMs) {
+      this.ghostSampleTimerMs -= dtMs;
+      if (this.ghostSampleTimerMs <= 0) {
+        this.ghostSampleTimerMs = 70;
+        this.dodgeGhosts.push({
+          joints: this.computeWorldPose(),
+          facing: this.facing,
+          ageMs: 0,
+        });
+        while (this.dodgeGhosts.length > 2) {
+          this.dodgeGhosts.shift();
+        }
+      }
     }
 
     if (this.isGrounded) {
-      const friction =
-        this.currentAttack.elapsedMs < spec.startupMs + spec.activeMs
-          ? GROUND_FRICTION * 0.42
-          : GROUND_FRICTION * 1.1;
+      const inActiveWindow = this.currentAttack.elapsedMs < spec.startupMs + spec.activeMs;
+      const friction = inActiveWindow
+        ? currentKind === 'slide_attack'
+          ? GROUND_FRICTION * 0.24
+          : GROUND_FRICTION * 0.42
+        : GROUND_FRICTION * 1.1;
       this.applyGroundFriction(dt, friction);
     } else if (Math.abs(input.moveX) > 0.1) {
       const targetVx = clamp(input.moveX, -1, 1) * MAX_AIR_SPEED;
@@ -1714,12 +2200,23 @@ export class StickFighter {
         this.isGrounded = true;
         this.airAttackUsed = false;
 
-        if (wasAirborne && this.action === 'attack' && this.currentAttack?.kind === 'air_kick') {
+        if (
+          wasAirborne &&
+          this.action === 'attack' &&
+          (this.currentAttack?.kind === 'air_kick' || this.currentAttack?.kind === 'air_punch')
+        ) {
           this.currentAttack = null;
           this.action = 'idle';
           this.vx *= 0.4;
-        } else if (wasAirborne && (this.action === 'jump' || this.action === 'fall')) {
+        } else if (
+          wasAirborne &&
+          (this.action === 'jump' || this.action === 'fall' || this.action === 'backflip')
+        ) {
+          this.stateTimerMs = 0;
           this.action = 'idle';
+          if (Math.abs(this.vx) > WALK_SPEED) {
+            this.vx *= 0.4;
+          }
         }
       }
     }
@@ -1754,12 +2251,12 @@ export class StickFighter {
     const g = this.graphics;
     g.clear();
 
-    const boilSeed = SketchGraphics.getBoilSeed(this.currentTimeMs, 9) + this.fighterSeedOffset;
+    const staticSeed = this.fighterSeedOffset;
 
     // 1. Elliptical cross-hatched ink ground shadow at effective floorY beneath fighter
-    this.drawGroundShadow(g, boilSeed);
+    this.drawGroundShadow(g, staticSeed);
 
-    // 2. Translucent sketched ink afterimage ghosts during dodge / Haymaker Rush
+    // 2. Translucent sketched ink afterimage ghosts during dodge / roll / backflip / Haymaker Rush
     for (let i = 0; i < this.dodgeGhosts.length; i++) {
       const ghost = this.dodgeGhosts[i];
       const lifeRatio = 1 - clamp(ghost.ageMs / GHOST_MAX_AGE_MS, 0, 1);
@@ -1771,7 +2268,7 @@ export class StickFighter {
           ghost.facing,
           this.accentColor,
           this.accentColor,
-          boilSeed + 19.7 * (i + 1),
+          staticSeed + 19.7 * (i + 1),
           ghostAlpha,
           true,
         );
@@ -1791,13 +2288,13 @@ export class StickFighter {
       this.facing,
       mainColor,
       this.accentColor,
-      boilSeed,
+      staticSeed,
       mainAlpha,
       false,
     );
 
     // 4. Motion swooshes, speed streaks, hobbles, stunned stars, frustrated gun toss & special VFX
-    this.drawCombatAccents(g, pose, boilSeed);
+    this.drawCombatAccents(g, pose, staticSeed);
   }
 
   private drawGroundShadow(g: Phaser.GameObjects.Graphics, seed: number): void {
@@ -1806,7 +2303,11 @@ export class StickFighter {
     const scale = Math.max(0.3, 1 / (1 + heightAboveFloor / 175));
 
     const widePoseFactor =
-      this.action === 'ko' || this.action === 'knockdown' ? 1.48 : 1;
+      this.action === 'ko' ||
+      this.action === 'knockdown' ||
+      (this.action === 'attack' && this.currentAttack?.kind === 'slide_attack')
+        ? 1.48
+        : 1;
     const rx = 26 * scale * widePoseFactor;
     const ry = 6.2 * scale;
     const alpha = 0.27 * scale;
@@ -2691,7 +3192,46 @@ export class StickFighter {
       SketchGraphics.sketchBurst(g, orbitX, orbitY - 2, 6, 5, this.accentColor, 1.6, seed + 165, 0.85);
     }
 
-    // 9. Attack & Special Motion Swooshes / Beams
+    // 9. Acrobatic Spin Swooshes for Backflip & Ground Roll
+    if (this.action === 'backflip') {
+      const progress = clamp(1 - this.stateTimerMs / BACKFLIP_DURATION_MS, 0, 1);
+      const spinAlpha = Math.sin(progress * Math.PI) * 0.72;
+      if (spinAlpha > 0.06) {
+        const arcCenter = -progress * Math.PI * 2;
+        SketchGraphics.sketchArc(
+          g,
+          this.x,
+          this.y - 62,
+          44,
+          mirrorAngle(arcCenter - 0.95, this.facing),
+          mirrorAngle(arcCenter + 0.85, this.facing),
+          this.accentColor,
+          2.6,
+          seed + 182,
+          spinAlpha,
+        );
+      }
+    } else if (this.action === 'roll') {
+      const progress = clamp(1 - this.stateTimerMs / ROLL_DURATION_MS, 0, 1);
+      const rollAlpha = Math.sin(progress * Math.PI) * 0.68;
+      if (rollAlpha > 0.06) {
+        const arcCenter = -progress * Math.PI * 2;
+        SketchGraphics.sketchArc(
+          g,
+          this.x,
+          this.y - 34,
+          32,
+          mirrorAngle(arcCenter - 0.9, this.facing),
+          mirrorAngle(arcCenter + 0.8, this.facing),
+          this.accentColor,
+          2.4,
+          seed + 191,
+          rollAlpha,
+        );
+      }
+    }
+
+    // 10. Attack & Special Motion Swooshes / Beams
     if ((this.action === 'attack' || this.action === 'special') && this.currentAttack !== null) {
       const spec = ATTACK_SPECS[this.currentAttack.kind];
       const recoveryMs = this.getEffectiveRecoveryMs(spec);
@@ -2875,9 +3415,9 @@ export class StickFighter {
       case 'jab': {
         SketchGraphics.sketchArc(
           g,
-          this.x + f * 30,
-          this.y - 98,
-          40,
+          this.x + f * 32,
+          this.y - 101,
+          42,
           mirrorAngle(-0.42, f),
           mirrorAngle(0.32, f),
           this.accentColor,
@@ -2902,9 +3442,9 @@ export class StickFighter {
       case 'cross': {
         SketchGraphics.sketchArc(
           g,
-          this.x + f * 28,
-          this.y - 96,
-          52,
+          this.x + f * 30,
+          this.y - 99,
+          54,
           mirrorAngle(-0.56, f),
           mirrorAngle(0.45, f),
           this.accentColor,
@@ -2914,14 +3454,44 @@ export class StickFighter {
         );
         break;
       }
+      case 'hook': {
+        SketchGraphics.sketchArc(
+          g,
+          this.x + f * 20,
+          this.y - 106,
+          52,
+          mirrorAngle(-1.08, f),
+          mirrorAngle(0.44, f),
+          this.accentColor,
+          3.4,
+          seed + 6,
+          alpha,
+        );
+        break;
+      }
+      case 'elbow': {
+        SketchGraphics.sketchArc(
+          g,
+          this.x + f * 18,
+          this.y - 100,
+          38,
+          mirrorAngle(-0.74, f),
+          mirrorAngle(0.52, f),
+          this.accentColor,
+          3.1,
+          seed + 7,
+          alpha,
+        );
+        break;
+      }
       case 'uppercut': {
         SketchGraphics.sketchArc(
           g,
           this.x + f * 10,
-          this.y - 92,
-          54,
+          this.y - 96,
+          56,
           mirrorAngle(0.62, f),
-          mirrorAngle(-1.22, f),
+          mirrorAngle(-1.24, f),
           this.accentColor,
           3.5,
           seed + 9,
@@ -2929,11 +3499,68 @@ export class StickFighter {
         );
         break;
       }
+      case 'body_shot': {
+        SketchGraphics.sketchArc(
+          g,
+          this.x + f * 22,
+          this.y - 78,
+          48,
+          mirrorAngle(0.58, f),
+          mirrorAngle(-0.34, f),
+          this.accentColor,
+          3.1,
+          seed + 10,
+          alpha,
+        );
+        break;
+      }
+      case 'low_punch': {
+        SketchGraphics.sketchArc(
+          g,
+          this.x + f * 24,
+          this.y - 56,
+          44,
+          mirrorAngle(-0.36, f),
+          mirrorAngle(0.38, f),
+          this.accentColor,
+          2.8,
+          seed + 11,
+          alpha,
+        );
+        break;
+      }
+      case 'air_punch': {
+        SketchGraphics.sketchArc(
+          g,
+          this.x + f * 26,
+          this.y - 84,
+          50,
+          mirrorAngle(-0.62, f),
+          mirrorAngle(0.52, f),
+          this.accentColor,
+          3.1,
+          seed + 12,
+          alpha,
+        );
+        SketchGraphics.sketchLine(
+          g,
+          pose.shoulder.x,
+          pose.shoulder.y - 4,
+          pose.frontHand.x,
+          pose.frontHand.y,
+          this.accentColor,
+          2.0,
+          seed + 14,
+          alpha * 0.72,
+          false,
+        );
+        break;
+      }
       case 'front_kick': {
         SketchGraphics.sketchArc(
           g,
-          this.x + f * 32,
-          this.y - 80,
+          this.x + f * 30,
+          this.y - 84,
           60,
           mirrorAngle(0.44, f),
           mirrorAngle(-0.34, f),
@@ -2948,13 +3575,58 @@ export class StickFighter {
         SketchGraphics.sketchArc(
           g,
           this.x + f * 18,
-          this.y - 78,
-          74,
-          mirrorAngle(0.55, f),
+          this.y - 84,
+          72,
+          mirrorAngle(0.48, f),
           mirrorAngle(-0.88, f),
           this.accentColor,
-          3.6,
+          3.5,
           seed + 17,
+          alpha,
+        );
+        break;
+      }
+      case 'higher_kick': {
+        SketchGraphics.sketchArc(
+          g,
+          this.x + f * 12,
+          this.y - 86,
+          78,
+          mirrorAngle(0.42, f),
+          mirrorAngle(-1.34, f),
+          this.accentColor,
+          3.8,
+          seed + 18,
+          alpha,
+        );
+        break;
+      }
+      case 'lower_kick': {
+        SketchGraphics.sketchArc(
+          g,
+          this.x + f * 24,
+          this.y - 72,
+          60,
+          mirrorAngle(0.46, f),
+          mirrorAngle(-0.28, f),
+          this.accentColor,
+          3.1,
+          seed + 19,
+          alpha,
+        );
+        break;
+      }
+      case 'leg_kick': {
+        SketchGraphics.sketchArc(
+          g,
+          this.x + f * 22,
+          this.y - 44,
+          58,
+          mirrorAngle(-0.36, f),
+          mirrorAngle(0.38, f),
+          this.accentColor,
+          3.1,
+          seed + 20,
           alpha,
         );
         break;
@@ -2974,12 +3646,39 @@ export class StickFighter {
         );
         break;
       }
+      case 'stomp': {
+        SketchGraphics.sketchArc(
+          g,
+          this.x + f * 18,
+          this.y - 34,
+          42,
+          mirrorAngle(-0.78, f),
+          mirrorAngle(0.55, f),
+          this.accentColor,
+          3.2,
+          seed + 22,
+          alpha,
+        );
+        SketchGraphics.sketchLine(
+          g,
+          pose.frontFoot.x - 10,
+          this.y - 3,
+          pose.frontFoot.x + 12,
+          this.y - 3,
+          this.accentColor,
+          2.2,
+          seed + 23,
+          alpha * 0.8,
+          false,
+        );
+        break;
+      }
       case 'air_kick': {
         SketchGraphics.sketchArc(
           g,
           this.x + f * 24,
-          this.y - 62,
-          58,
+          this.y - 64,
+          60,
           mirrorAngle(-0.45, f),
           mirrorAngle(0.48, f),
           this.accentColor,
@@ -2990,9 +3689,9 @@ export class StickFighter {
         SketchGraphics.sketchLine(
           g,
           this.x - f * 38,
-          this.y - 78,
+          this.y - 80,
           this.x + f * 18,
-          this.y - 66,
+          this.y - 68,
           this.accentColor,
           2.0,
           seed + 27,
@@ -3001,13 +3700,43 @@ export class StickFighter {
         );
         break;
       }
+      case 'slide_attack': {
+        SketchGraphics.sketchArc(
+          g,
+          this.x + f * 24,
+          this.y - 16,
+          64,
+          mirrorAngle(-0.24, f),
+          mirrorAngle(0.22, f),
+          this.accentColor,
+          3.3,
+          seed + 28,
+          alpha,
+        );
+        for (let i = 0; i < 3; i++) {
+          const sy = this.y - 5 - i * 8;
+          SketchGraphics.sketchLine(
+            g,
+            this.x - f * (34 + i * 10),
+            sy,
+            this.x + f * (48 - i * 10),
+            sy,
+            this.accentColor,
+            2.0,
+            seed + 29 + i,
+            alpha * 0.78,
+            false,
+          );
+        }
+        break;
+      }
       case 'special_rush': {
         const pulse = this.currentAttack?.pulseIndex ?? 0;
         // Dramatic multi-arc Haymaker Rush ink trails + forward wind streaks
         SketchGraphics.sketchArc(
           g,
           this.x + f * 34,
-          this.y - 96,
+          this.y - 98,
           56 + pulse * 8,
           mirrorAngle(-0.78, f),
           mirrorAngle(0.66, f),
@@ -3019,7 +3748,7 @@ export class StickFighter {
         SketchGraphics.sketchArc(
           g,
           this.x + f * 26,
-          this.y - 88,
+          this.y - 90,
           44 + pulse * 6,
           mirrorAngle(0.62, f),
           mirrorAngle(-0.72, f),
@@ -3029,7 +3758,7 @@ export class StickFighter {
           alpha * 0.85,
         );
         for (let i = 0; i < 3; i++) {
-          const sy = this.y - 112 + i * 24;
+          const sy = this.y - 114 + i * 24;
           SketchGraphics.sketchLine(
             g,
             this.x - f * (44 + i * 10),
@@ -3129,23 +3858,24 @@ export class StickFighter {
 
   /**
    * Computes all 11+ articulated joints in facing-local coordinates (+X = forward, +Y = down from feet)
-   * using 2-segment analytic IK so limbs preserve crisp anatomical proportions, then mirrors to world space.
+   * using 2-segment analytic IK with shortened torso (~38px spine) and lengthened limbs (29/29 arms, 33/33 legs),
+   * then mirrors to world space.
    */
   private computeWorldPose(): SkeletonJoints {
     const t = this.currentTimeMs * 0.001;
     let hipX = 0;
-    let hipY = -53;
+    let hipY = -62;
     let shoulderX = 3;
-    let shoulderY = -97;
+    let shoulderY = -100;
     let headOffsetX = 2;
-    let headOffsetY = -22;
+    let headOffsetY = -20;
 
     const armJitter =
       this.hobbles.armHurtMs > 0 ? Math.sin(this.currentTimeMs * 0.045) * 2.2 : 0;
 
-    let frontHandTarget: Vec2 = { x: 25, y: -98 + armJitter };
-    let backHandTarget: Vec2 = { x: 10, y: -104 };
-    let frontFootTarget: Vec2 = { x: 16, y: 0 };
+    let frontHandTarget: Vec2 = { x: 27, y: -101 + armJitter };
+    let backHandTarget: Vec2 = { x: 11, y: -107 };
+    let frontFootTarget: Vec2 = { x: 17, y: 0 };
     let backFootTarget: Vec2 = { x: -16, y: 0 };
 
     // Positive elbowBend = natural downward/backward elbow; negative kneeBend = natural forward knee
@@ -3154,17 +3884,21 @@ export class StickFighter {
     let frontKneeBend: 1 | -1 = -1;
     let backKneeBend: 1 | -1 = -1;
 
+    let spinAngleRad = 0;
+    let spinPivot: Vec2 = { x: 0, y: -62 };
+    let clampAboveFloor = false;
+
     switch (this.action) {
       case 'idle': {
-        const bounce = Math.sin(t * 6.4 + this.fighterSeedOffset) * 2.4;
-        const sway = Math.cos(t * 3.2 + this.fighterSeedOffset) * 1.6;
+        const bounce = Math.sin(t * 6.4 + this.fighterSeedOffset) * 2.0;
+        const sway = Math.cos(t * 3.2 + this.fighterSeedOffset) * 1.5;
         const limpDip = this.hobbles.limpMs > 0 ? 3.5 : 0;
         hipX = sway;
-        hipY = -52 + bounce + limpDip;
+        hipY = -61 + bounce + limpDip;
         shoulderX = 4 + sway * 1.1;
-        shoulderY = -96 + bounce * 1.15 + limpDip;
-        frontHandTarget = { x: 26 + sway, y: -99 + bounce * 1.3 + armJitter + limpDip };
-        backHandTarget = { x: 11 + sway, y: -105 + bounce * 1.1 + limpDip };
+        shoulderY = -99 + bounce * 1.1 + limpDip;
+        frontHandTarget = { x: 28 + sway, y: -101 + bounce * 1.2 + armJitter + limpDip };
+        backHandTarget = { x: 12 + sway, y: -107 + bounce + limpDip };
         frontFootTarget = { x: 17, y: this.hobbles.limpMs > 0 ? -2 : 0 };
         backFootTarget = { x: -16, y: 0 };
         break;
@@ -3180,34 +3914,34 @@ export class StickFighter {
         const liftBack =
           Math.max(0, -Math.cos(this.walkPhase)) * (isLimping ? 12.5 : 11);
         const bob = isLimping
-          ? Math.max(0, rawSin) * 7.8 + 1.5
-          : Math.abs(rawSin) * 3.2;
+          ? Math.max(0, rawSin) * 7.2 + 1.5
+          : Math.abs(rawSin) * 3.0;
 
         hipX = localDir * 2;
-        hipY = -52 + bob;
-        shoulderX = localDir * (isLimping ? 11 : 8);
-        shoulderY = -95 + bob;
+        hipY = -61 + bob;
+        shoulderX = localDir * (isLimping ? 10 : 7);
+        shoulderY = -99 + bob;
         headOffsetX = localDir * 3;
 
-        frontFootTarget = { x: 4 + stride * 21, y: -liftFront };
-        backFootTarget = { x: -4 - stride * 21, y: -liftBack };
-        frontHandTarget = { x: 24 - stride * 6 + localDir * 3, y: -97 + bob + armJitter };
-        backHandTarget = { x: 10 + stride * 6 + localDir * 2, y: -103 + bob };
+        frontFootTarget = { x: 3 + stride * 19, y: -liftFront };
+        backFootTarget = { x: -3 - stride * 19, y: -liftBack };
+        frontHandTarget = { x: 26 - stride * 6 + localDir * 3, y: -100 + bob + armJitter };
+        backHandTarget = { x: 11 + stride * 6 + localDir * 2, y: -106 + bob };
         break;
       }
 
       case 'crouch': {
-        const breathe = Math.sin(t * 6) * 1.2;
+        const breathe = Math.sin(t * 6) * 1.1;
         hipX = -3;
-        hipY = -28 + breathe;
-        shoulderX = 8;
-        shoulderY = -48 + breathe;
+        hipY = -34 + breathe;
+        shoulderX = 7;
+        shoulderY = -55 + breathe;
         headOffsetX = 5;
-        headOffsetY = -14;
-        frontFootTarget = { x: 21, y: 0 };
-        backFootTarget = { x: -18, y: 0 };
-        frontHandTarget = { x: 27, y: -52 + breathe };
-        backHandTarget = { x: 14, y: -56 + breathe };
+        headOffsetY = -15;
+        frontFootTarget = { x: 22, y: 0 };
+        backFootTarget = { x: -19, y: 0 };
+        frontHandTarget = { x: 28, y: -58 + breathe };
+        backHandTarget = { x: 15, y: -62 + breathe };
         break;
       }
 
@@ -3215,83 +3949,118 @@ export class StickFighter {
         const recoil = this.blockFlashMs > 0 ? -4 : 0;
         if (this.isCrouching) {
           hipX = -4 + recoil;
-          hipY = -29;
+          hipY = -35;
           shoulderX = 5 + recoil;
-          shoulderY = -50;
+          shoulderY = -56;
           headOffsetX = 3;
-          headOffsetY = -14;
-          frontFootTarget = { x: 20, y: 0 };
+          headOffsetY = -15;
+          frontFootTarget = { x: 21, y: 0 };
           backFootTarget = { x: -19, y: 0 };
-          frontHandTarget = { x: 20 + recoil, y: -62 };
-          backHandTarget = { x: 16 + recoil, y: -55 };
+          frontHandTarget = { x: 21 + recoil, y: -67 };
+          backHandTarget = { x: 16 + recoil, y: -60 };
         } else {
           hipX = -2 + recoil;
-          hipY = -51;
+          hipY = -60;
           shoulderX = 2 + recoil;
-          shoulderY = -94;
+          shoulderY = -98;
           headOffsetX = 0;
-          headOffsetY = -20;
+          headOffsetY = -19;
           frontFootTarget = { x: 19, y: 0 };
           backFootTarget = { x: -18, y: 0 };
-          frontHandTarget = { x: 19 + recoil, y: -110 };
-          backHandTarget = { x: 15 + recoil, y: -102 };
+          frontHandTarget = { x: 20 + recoil, y: -114 };
+          backHandTarget = { x: 16 + recoil, y: -106 };
         }
         break;
       }
 
       case 'jump': {
         hipX = 0;
-        hipY = -54;
+        hipY = -63;
         shoulderX = 6;
-        shoulderY = -97;
+        shoulderY = -101;
         headOffsetX = 3;
-        frontFootTarget = { x: 16, y: -14 };
-        backFootTarget = { x: -14, y: -8 };
-        frontHandTarget = { x: 26, y: -106 };
-        backHandTarget = { x: -8, y: -102 };
+        frontFootTarget = { x: 17, y: -15 };
+        backFootTarget = { x: -15, y: -8 };
+        frontHandTarget = { x: 28, y: -109 };
+        backHandTarget = { x: -9, y: -105 };
         break;
       }
 
       case 'fall': {
         hipX = -1;
-        hipY = -54;
+        hipY = -63;
         shoulderX = 4;
-        shoulderY = -96;
-        frontFootTarget = { x: 20, y: -4 };
-        backFootTarget = { x: -18, y: -10 };
-        frontHandTarget = { x: 24, y: -112 };
-        backHandTarget = { x: -16, y: -110 };
+        shoulderY = -100;
+        frontFootTarget = { x: 21, y: -4 };
+        backFootTarget = { x: -19, y: -11 };
+        frontHandTarget = { x: 26, y: -115 };
+        backHandTarget = { x: -17, y: -113 };
+        break;
+      }
+
+      case 'backflip': {
+        const progress = clamp(1 - this.stateTimerMs / BACKFLIP_DURATION_MS, 0, 1);
+        hipX = -2;
+        hipY = -48;
+        shoulderX = 4;
+        shoulderY = -78;
+        headOffsetX = 5;
+        headOffsetY = -15;
+        frontFootTarget = { x: 16, y: -28 };
+        backFootTarget = { x: 8, y: -24 };
+        frontHandTarget = { x: 20, y: -56 };
+        backHandTarget = { x: 13, y: -60 };
+        spinAngleRad = -progress * Math.PI * 2;
+        spinPivot = { x: 2, y: -62 };
+        break;
+      }
+
+      case 'roll': {
+        const progress = clamp(1 - this.stateTimerMs / ROLL_DURATION_MS, 0, 1);
+        hipX = -2;
+        hipY = -23;
+        shoulderX = 4;
+        shoulderY = -47;
+        headOffsetX = 6;
+        headOffsetY = -11;
+        frontFootTarget = { x: 15, y: -10 };
+        backFootTarget = { x: 7, y: -8 };
+        frontHandTarget = { x: 18, y: -34 };
+        backHandTarget = { x: 11, y: -38 };
+        spinAngleRad = -progress * Math.PI * 2;
+        spinPivot = { x: 3, y: -36 };
+        clampAboveFloor = true;
         break;
       }
 
       case 'dodge': {
         const localDodge = this.dodgeDir * this.facing;
         hipX = localDodge * 6;
-        hipY = -43;
-        shoulderX = localDodge * 19;
-        shoulderY = -80;
+        hipY = -51;
+        shoulderX = localDodge * 18;
+        shoulderY = -86;
         headOffsetX = localDodge * 6;
         headOffsetY = -18;
-        frontFootTarget = { x: 20 - localDodge * 4, y: 0 };
-        backFootTarget = { x: -20 - localDodge * 6, y: -3 };
-        frontHandTarget = { x: localDodge > 0 ? 30 : 12, y: -84 };
-        backHandTarget = { x: localDodge > 0 ? 8 : -10, y: -88 };
+        frontFootTarget = { x: 21 - localDodge * 4, y: 0 };
+        backFootTarget = { x: -21 - localDodge * 5, y: -3 };
+        frontHandTarget = { x: localDodge > 0 ? 32 : 12, y: -89 };
+        backHandTarget = { x: localDodge > 0 ? 9 : -11, y: -93 };
         break;
       }
 
       case 'stunned': {
         const wobble = Math.sin(t * 7.4) * 8.5;
-        const dip = Math.cos(t * 14.8) * 2.5;
+        const dip = Math.cos(t * 14.8) * 2.2;
         hipX = -wobble * 0.35;
-        hipY = -47 + dip;
+        hipY = -57 + dip;
         shoulderX = wobble;
-        shoulderY = -89 + dip;
+        shoulderY = -95 + dip;
         headOffsetX = wobble * 0.48;
-        headOffsetY = -20;
-        frontFootTarget = { x: 15, y: 0 };
-        backFootTarget = { x: -15, y: 0 };
-        frontHandTarget = { x: 14 + wobble * 0.7, y: -64 };
-        backHandTarget = { x: -12 + wobble * 0.6, y: -66 };
+        headOffsetY = -19;
+        frontFootTarget = { x: 16, y: 0 };
+        backFootTarget = { x: -16, y: 0 };
+        frontHandTarget = { x: 15 + wobble * 0.7, y: -68 };
+        backHandTarget = { x: -13 + wobble * 0.6, y: -70 };
         break;
       }
 
@@ -3300,31 +4069,31 @@ export class StickFighter {
         if (progress < 0.52) {
           const shake = Math.sin(progress * Math.PI * 14) * 9;
           hipX = -2;
-          hipY = -51;
+          hipY = -60;
           shoulderX = -5;
-          shoulderY = -95;
+          shoulderY = -98;
           headOffsetX = -3;
-          headOffsetY = -21;
-          frontHandTarget = { x: 26, y: -112 + shake };
-          backHandTarget = { x: -12, y: -114 - shake * 0.5 };
+          headOffsetY = -20;
+          frontHandTarget = { x: 28, y: -115 + shake };
+          backHandTarget = { x: -13, y: -117 - shake * 0.5 };
           frontFootTarget = { x: 17, y: 0 };
           backFootTarget = { x: -16, y: 0 };
         } else {
           // Whip arm down-forward to hurl the unusable cyber gun onto the floor!
           const slam = clamp((progress - 0.52) / 0.3, 0, 1);
           hipX = lerp(-2, 7, slam);
-          hipY = -49;
+          hipY = -58;
           shoulderX = lerp(-5, 16, slam);
-          shoulderY = -91;
+          shoulderY = -95;
           headOffsetX = 4;
-          headOffsetY = -20;
+          headOffsetY = -19;
           frontHandTarget = {
-            x: lerp(26, 36, slam),
-            y: lerp(-112, -56, slam),
+            x: lerp(28, 38, slam),
+            y: lerp(-115, -58, slam),
           };
-          backHandTarget = { x: -14, y: -104 };
+          backHandTarget = { x: -15, y: -107 };
           frontFootTarget = { x: 21, y: 0 };
-          backFootTarget = { x: -17, y: 0 };
+          backFootTarget = { x: -16, y: 0 };
         }
         break;
       }
@@ -3332,15 +4101,15 @@ export class StickFighter {
       case 'hitstun': {
         const snap = this.hitFlashMs > 0 ? 1 : 0.65;
         hipX = -3 * snap;
-        hipY = -50;
-        shoulderX = -13 * snap;
-        shoulderY = -92;
-        headOffsetX = -8 * snap;
-        headOffsetY = -20;
+        hipY = -59;
+        shoulderX = -12 * snap;
+        shoulderY = -96;
+        headOffsetX = -7 * snap;
+        headOffsetY = -19;
         frontFootTarget = { x: 18, y: this.isGrounded ? 0 : -6 };
-        backFootTarget = { x: -14, y: this.isGrounded ? 0 : -10 };
-        frontHandTarget = { x: 14, y: -112 };
-        backHandTarget = { x: -24, y: -106 };
+        backFootTarget = { x: -15, y: this.isGrounded ? 0 : -10 };
+        frontHandTarget = { x: 15, y: -115 };
+        backHandTarget = { x: -25, y: -109 };
         break;
       }
 
@@ -3349,26 +4118,26 @@ export class StickFighter {
         if (gettingUp) {
           const rise = 1 - this.stateTimerMs / 180;
           hipX = -4;
-          hipY = lerp(-14, -42, rise);
+          hipY = lerp(-14, -52, rise);
           shoulderX = lerp(-16, 4, rise);
-          shoulderY = lerp(-24, -76, rise);
+          shoulderY = lerp(-24, -86, rise);
           headOffsetX = 2;
           headOffsetY = -17;
           frontFootTarget = { x: 18, y: 0 };
           backFootTarget = { x: -12, y: 0 };
-          frontHandTarget = { x: 14, y: lerp(-4, -78, rise) };
-          backHandTarget = { x: -8, y: lerp(-12, -82, rise) };
+          frontHandTarget = { x: 15, y: lerp(-4, -84, rise) };
+          backHandTarget = { x: -8, y: lerp(-12, -88, rise) };
         } else {
           hipX = -4;
-          hipY = -15;
-          shoulderX = -28;
-          shoulderY = -22;
+          hipY = -16;
+          shoulderX = -34;
+          shoulderY = -23;
           headOffsetX = -15;
           headOffsetY = -6;
-          frontFootTarget = { x: 24, y: this.isGrounded ? -3 : -14 };
-          backFootTarget = { x: 14, y: this.isGrounded ? -2 : -22 };
+          frontFootTarget = { x: 28, y: this.isGrounded ? -3 : -14 };
+          backFootTarget = { x: 16, y: this.isGrounded ? -2 : -22 };
           frontHandTarget = { x: -14, y: -4 };
-          backHandTarget = { x: -38, y: -6 };
+          backHandTarget = { x: -42, y: -6 };
         }
         break;
       }
@@ -3376,26 +4145,26 @@ export class StickFighter {
       case 'ko': {
         if (!this.isGrounded) {
           hipX = -2;
-          hipY = -36;
-          shoulderX = -24;
-          shoulderY = -52;
+          hipY = -42;
+          shoulderX = -28;
+          shoulderY = -56;
           headOffsetX = -15;
           headOffsetY = -10;
-          frontFootTarget = { x: 24, y: -16 };
-          backFootTarget = { x: 10, y: -24 };
-          frontHandTarget = { x: -10, y: -72 };
-          backHandTarget = { x: -38, y: -66 };
+          frontFootTarget = { x: 26, y: -16 };
+          backFootTarget = { x: 12, y: -24 };
+          frontHandTarget = { x: -10, y: -76 };
+          backHandTarget = { x: -40, y: -70 };
         } else {
           hipX = 2;
           hipY = -8;
-          shoulderX = -32;
+          shoulderX = -34;
           shoulderY = -10;
           headOffsetX = -17;
           headOffsetY = -4;
-          frontFootTarget = { x: 38, y: -3 };
-          backFootTarget = { x: 26, y: -2 };
+          frontFootTarget = { x: 42, y: -3 };
+          backFootTarget = { x: 28, y: -2 };
           frontHandTarget = { x: -18, y: -2 };
-          backHandTarget = { x: -46, y: -3 };
+          backHandTarget = { x: -48, y: -3 };
           frontKneeBend = 1;
         }
         break;
@@ -3404,15 +4173,15 @@ export class StickFighter {
       case 'victory': {
         const pump = Math.sin(t * 9.5) * 7;
         hipX = 0;
-        hipY = -54;
+        hipY = -62;
         shoulderX = 2;
-        shoulderY = -99;
+        shoulderY = -100;
         headOffsetX = 2;
-        headOffsetY = -22;
+        headOffsetY = -20;
         frontFootTarget = { x: 18, y: 0 };
         backFootTarget = { x: -18, y: 0 };
-        frontHandTarget = { x: 16, y: -140 + pump };
-        backHandTarget = { x: -14, y: -136 - pump };
+        frontHandTarget = { x: 18, y: -146 + pump };
+        backHandTarget = { x: -16, y: -142 - pump };
         frontElbowBend = 1;
         backElbowBend = -1;
         break;
@@ -3439,13 +4208,13 @@ export class StickFighter {
       }
     }
 
-    const hip: Vec2 = { x: hipX, y: hipY };
-    const shoulder: Vec2 = { x: shoulderX, y: shoulderY };
-    const neck: Vec2 = {
+    let hip: Vec2 = { x: hipX, y: hipY };
+    let shoulder: Vec2 = { x: shoulderX, y: shoulderY };
+    let neck: Vec2 = {
       x: shoulderX + headOffsetX * 0.36,
       y: shoulderY + headOffsetY * 0.36,
     };
-    const head: Vec2 = {
+    let head: Vec2 = {
       x: shoulderX + headOffsetX,
       y: shoulderY + headOffsetY,
     };
@@ -3479,6 +4248,61 @@ export class StickFighter {
       backKneeBend,
     );
 
+    let frontElbow = frontArm.joint;
+    let frontHand = frontArm.end;
+    let backElbow = backArm.joint;
+    let backHand = backArm.end;
+    let frontKnee = frontLeg.joint;
+    let frontFoot = frontLeg.end;
+    let backKnee = backLeg.joint;
+    let backFoot = backLeg.end;
+
+    if (spinAngleRad !== 0) {
+      head = rotatePoint(head, spinPivot, spinAngleRad);
+      neck = rotatePoint(neck, spinPivot, spinAngleRad);
+      shoulder = rotatePoint(shoulder, spinPivot, spinAngleRad);
+      hip = rotatePoint(hip, spinPivot, spinAngleRad);
+      frontElbow = rotatePoint(frontElbow, spinPivot, spinAngleRad);
+      frontHand = rotatePoint(frontHand, spinPivot, spinAngleRad);
+      backElbow = rotatePoint(backElbow, spinPivot, spinAngleRad);
+      backHand = rotatePoint(backHand, spinPivot, spinAngleRad);
+      frontKnee = rotatePoint(frontKnee, spinPivot, spinAngleRad);
+      frontFoot = rotatePoint(frontFoot, spinPivot, spinAngleRad);
+      backKnee = rotatePoint(backKnee, spinPivot, spinAngleRad);
+      backFoot = rotatePoint(backFoot, spinPivot, spinAngleRad);
+
+      if (clampAboveFloor) {
+        const lowestY = Math.max(
+          head.y + HEAD_RADIUS,
+          shoulder.y + 2,
+          hip.y + 2,
+          frontElbow.y,
+          frontHand.y,
+          backElbow.y,
+          backHand.y,
+          frontKnee.y,
+          frontFoot.y,
+          backKnee.y,
+          backFoot.y,
+        );
+        if (lowestY > -1) {
+          const liftY = -1 - lowestY;
+          head = { x: head.x, y: head.y + liftY };
+          neck = { x: neck.x, y: neck.y + liftY };
+          shoulder = { x: shoulder.x, y: shoulder.y + liftY };
+          hip = { x: hip.x, y: hip.y + liftY };
+          frontElbow = { x: frontElbow.x, y: frontElbow.y + liftY };
+          frontHand = { x: frontHand.x, y: frontHand.y + liftY };
+          backElbow = { x: backElbow.x, y: backElbow.y + liftY };
+          backHand = { x: backHand.x, y: backHand.y + liftY };
+          frontKnee = { x: frontKnee.x, y: frontKnee.y + liftY };
+          frontFoot = { x: frontFoot.x, y: frontFoot.y + liftY };
+          backKnee = { x: backKnee.x, y: backKnee.y + liftY };
+          backFoot = { x: backFoot.x, y: backFoot.y + liftY };
+        }
+      }
+    }
+
     const toWorld = (pt: Vec2): Vec2 => ({
       x: this.x + pt.x * this.facing,
       y: this.y + pt.y,
@@ -3489,14 +4313,14 @@ export class StickFighter {
       neck: toWorld(neck),
       shoulder: toWorld(shoulder),
       hip: toWorld(hip),
-      frontElbow: toWorld(frontArm.joint),
-      frontHand: toWorld(frontArm.end),
-      backElbow: toWorld(backArm.joint),
-      backHand: toWorld(backArm.end),
-      frontKnee: toWorld(frontLeg.joint),
-      frontFoot: toWorld(frontLeg.end),
-      backKnee: toWorld(backLeg.joint),
-      backFoot: toWorld(backLeg.end),
+      frontElbow: toWorld(frontElbow),
+      frontHand: toWorld(frontHand),
+      backElbow: toWorld(backElbow),
+      backHand: toWorld(backHand),
+      frontKnee: toWorld(frontKnee),
+      frontFoot: toWorld(frontFoot),
+      backKnee: toWorld(backKnee),
+      backFoot: toWorld(backFoot),
     };
   }
 
@@ -3540,18 +4364,18 @@ export class StickFighter {
       case 'jab': {
         return {
           hipX: lerp(0, 6, ext) - windup * 3,
-          hipY: -52,
-          shoulderX: lerp(4, 18, ext) - windup * 5,
-          shoulderY: -96,
+          hipY: -61,
+          shoulderX: lerp(4, 17, ext) - windup * 5,
+          shoulderY: -99,
           headOffsetX: 3,
-          headOffsetY: -21,
+          headOffsetY: -20,
           frontHandTarget: {
-            x: lerp(22 - windup * 10, 68, ext),
-            y: lerp(-98, -100, ext),
+            x: lerp(24 - windup * 10, 73, ext),
+            y: lerp(-101, -102, ext),
           },
-          backHandTarget: { x: 8, y: -104 },
+          backHandTarget: { x: 10, y: -107 },
           frontFootTarget: { x: lerp(17, 23, ext), y: 0 },
-          backFootTarget: { x: -17, y: 0 },
+          backFootTarget: { x: -16, y: 0 },
           frontElbowBend: 1,
           backElbowBend: 1,
           frontKneeBend: -1,
@@ -3561,19 +4385,19 @@ export class StickFighter {
 
       case 'cross': {
         return {
-          hipX: lerp(0, 11, ext) - windup * 5,
-          hipY: -50,
-          shoulderX: lerp(4, 26, ext) - windup * 8,
-          shoulderY: -94,
+          hipX: lerp(0, 10, ext) - windup * 5,
+          hipY: -60,
+          shoulderX: lerp(4, 25, ext) - windup * 8,
+          shoulderY: -97,
           headOffsetX: 5,
           headOffsetY: -20,
-          frontHandTarget: { x: lerp(22, 8, ext), y: -98 },
+          frontHandTarget: { x: lerp(24, 9, ext), y: -101 },
           backHandTarget: {
-            x: lerp(6 - windup * 16, 76, ext),
-            y: lerp(-102, -98, ext),
+            x: lerp(8 - windup * 16, 82, ext),
+            y: lerp(-105, -100, ext),
           },
           frontFootTarget: { x: lerp(18, 27, ext), y: 0 },
-          backFootTarget: { x: -19, y: 0 },
+          backFootTarget: { x: -15, y: 0 },
           frontElbowBend: 1,
           backElbowBend: 1,
           frontKneeBend: -1,
@@ -3581,22 +4405,133 @@ export class StickFighter {
         };
       }
 
+      case 'hook': {
+        return {
+          hipX: lerp(0, 9, ext) - windup * 4,
+          hipY: -60,
+          shoulderX: lerp(4, 22, ext) - windup * 8,
+          shoulderY: -98,
+          headOffsetX: 4,
+          headOffsetY: -20,
+          frontHandTarget: { x: lerp(24, 12, ext), y: -102 },
+          backHandTarget: {
+            x: windup > 0 ? lerp(8, -14, windup) : lerp(10, 68, ext),
+            y: windup > 0 ? lerp(-105, -112, windup) : lerp(-112, -108, ext),
+          },
+          frontFootTarget: { x: lerp(18, 25, ext), y: 0 },
+          backFootTarget: { x: -15, y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: -1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'elbow': {
+        return {
+          hipX: lerp(0, 9, ext) - windup * 3,
+          hipY: -60,
+          shoulderX: lerp(4, 24, ext) - windup * 5,
+          shoulderY: -98,
+          headOffsetX: 5,
+          headOffsetY: -19,
+          frontHandTarget: {
+            x: windup > 0 ? lerp(24, 6, windup) : lerp(16, 26, ext),
+            y: lerp(-100, -87, ext),
+          },
+          backHandTarget: { x: 10, y: -105 },
+          frontFootTarget: { x: lerp(18, 25, ext), y: 0 },
+          backFootTarget: { x: -15, y: 0 },
+          frontElbowBend: -1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
       case 'uppercut': {
-        const crouchCoil = windup * 16;
+        const crouchCoil = windup * 15;
         return {
           hipX: lerp(-2, 10, ext),
-          hipY: -52 + crouchCoil - ext * 5,
+          hipY: -61 + crouchCoil - ext * 4,
           shoulderX: lerp(4, 17, ext) - windup * 6,
-          shoulderY: -95 + crouchCoil - ext * 7,
+          shoulderY: -99 + crouchCoil - ext * 6,
           headOffsetX: 3,
-          headOffsetY: -21,
+          headOffsetY: -20,
           frontHandTarget: {
-            x: lerp(18, 52, ext),
-            y: lerp(-72 + crouchCoil, -142, ext),
+            x: lerp(20, 54, ext),
+            y: lerp(-76 + crouchCoil, -148, ext),
           },
-          backHandTarget: { x: 8, y: -100 + crouchCoil * 0.6 },
+          backHandTarget: { x: 10, y: -104 + crouchCoil * 0.6 },
           frontFootTarget: { x: 22, y: 0 },
+          backFootTarget: { x: -16, y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'body_shot': {
+        const dip = Math.max(windup * 0.85, ext);
+        return {
+          hipX: lerp(-2, 11, ext) - windup * 4,
+          hipY: lerp(-60, -45, dip),
+          shoulderX: lerp(5, 23, ext) - windup * 6,
+          shoulderY: lerp(-98, -76, dip),
+          headOffsetX: 5,
+          headOffsetY: -18,
+          frontHandTarget: { x: 18, y: lerp(-102, -88, dip) },
+          backHandTarget: {
+            x: lerp(6 - windup * 14, 68, ext),
+            y: lerp(-88, -78, ext),
+          },
+          frontFootTarget: { x: lerp(19, 26, ext), y: 0 },
+          backFootTarget: { x: -17, y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'low_punch': {
+        return {
+          hipX: lerp(-2, 8, ext),
+          hipY: -35,
+          shoulderX: lerp(7, 20, ext) - windup * 4,
+          shoulderY: -57,
+          headOffsetX: 5,
+          headOffsetY: -15,
+          frontHandTarget: {
+            x: lerp(22 - windup * 10, 66, ext),
+            y: -55,
+          },
+          backHandTarget: { x: 11, y: -63 },
+          frontFootTarget: { x: 23, y: 0 },
           backFootTarget: { x: -18, y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'air_punch': {
+        return {
+          hipX: lerp(0, -6, ext),
+          hipY: -62,
+          shoulderX: lerp(6, 22, ext),
+          shoulderY: lerp(-100, -94, ext),
+          headOffsetX: 5,
+          headOffsetY: -19,
+          frontHandTarget: {
+            x: lerp(26 - windup * 10, 74, ext),
+            y: lerp(-106, -78, ext),
+          },
+          backHandTarget: { x: lerp(-6, -16, ext), y: -104 },
+          frontFootTarget: { x: lerp(16, -6, ext), y: -14 },
+          backFootTarget: { x: lerp(-15, -26, ext), y: -22 },
           frontElbowBend: 1,
           backElbowBend: 1,
           frontKneeBend: -1,
@@ -3607,17 +4542,17 @@ export class StickFighter {
       case 'front_kick': {
         const chamber = windup;
         return {
-          hipX: lerp(0, 26, ext),
-          hipY: -53,
-          shoulderX: lerp(3, 6, ext),
-          shoulderY: -95,
+          hipX: lerp(0, 22, ext),
+          hipY: -61,
+          shoulderX: lerp(3, 4, ext),
+          shoulderY: -99,
           headOffsetX: 0,
-          headOffsetY: -21,
-          frontHandTarget: { x: 24, y: -98 },
-          backHandTarget: { x: -6, y: -102 },
+          headOffsetY: -20,
+          frontHandTarget: { x: 26, y: -101 },
+          backHandTarget: { x: -6, y: -105 },
           frontFootTarget: {
-            x: chamber > 0 ? lerp(16, 22, chamber) : lerp(22, 82, ext),
-            y: chamber > 0 ? lerp(0, -34, chamber) : lerp(-10, -80, ext),
+            x: chamber > 0 ? lerp(17, 22, chamber) : lerp(22, 84, ext),
+            y: chamber > 0 ? lerp(0, -38, chamber) : lerp(-14, -82, ext),
           },
           backFootTarget: { x: lerp(-14, 2, ext), y: 0 },
           frontElbowBend: 1,
@@ -3630,19 +4565,88 @@ export class StickFighter {
       case 'high_kick': {
         const chamber = windup;
         return {
-          hipX: lerp(0, 26, ext),
-          hipY: -55,
-          shoulderX: lerp(3, -2, ext),
-          shoulderY: -93,
+          hipX: lerp(0, 24, ext),
+          hipY: -62,
+          shoulderX: lerp(3, -3, ext),
+          shoulderY: -97,
           headOffsetX: -2,
-          headOffsetY: -20,
-          frontHandTarget: { x: 22, y: -96 },
-          backHandTarget: { x: -14, y: -98 },
+          headOffsetY: -19,
+          frontHandTarget: { x: 24, y: -99 },
+          backHandTarget: { x: -14, y: -101 },
           frontFootTarget: {
-            x: chamber > 0 ? lerp(16, 24, chamber) : lerp(22, 76, ext),
-            y: chamber > 0 ? lerp(0, -44, chamber) : lerp(-14, -114, ext),
+            x: chamber > 0 ? lerp(17, 24, chamber) : lerp(22, 78, ext),
+            y: chamber > 0 ? lerp(0, -48, chamber) : lerp(-16, -112, ext),
           },
-          backFootTarget: { x: lerp(-14, 4, ext), y: 0 },
+          backFootTarget: { x: lerp(-14, 5, ext), y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'higher_kick': {
+        const chamber = windup;
+        return {
+          hipX: lerp(0, 24, ext),
+          hipY: -63,
+          shoulderX: lerp(3, -12, ext),
+          shoulderY: -95,
+          headOffsetX: -4,
+          headOffsetY: -19,
+          frontHandTarget: { x: 20, y: -98 },
+          backHandTarget: { x: -20, y: -96 },
+          frontFootTarget: {
+            x: chamber > 0 ? lerp(17, 26, chamber) : lerp(24, 64, ext),
+            y: chamber > 0 ? lerp(0, -60, chamber) : lerp(-28, -125, ext),
+          },
+          backFootTarget: { x: lerp(-14, 7, ext), y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'lower_kick': {
+        const chamber = windup;
+        return {
+          hipX: lerp(0, 20, ext),
+          hipY: -61,
+          shoulderX: lerp(3, 1, ext),
+          shoulderY: -98,
+          headOffsetX: 1,
+          headOffsetY: -20,
+          frontHandTarget: { x: 26, y: -100 },
+          backHandTarget: { x: -8, y: -104 },
+          frontFootTarget: {
+            x: chamber > 0 ? lerp(17, 20, chamber) : lerp(20, 82, ext),
+            y: chamber > 0 ? lerp(0, -32, chamber) : lerp(-12, -68, ext),
+          },
+          backFootTarget: { x: lerp(-14, 2, ext), y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'leg_kick': {
+        const chamber = windup;
+        return {
+          hipX: lerp(0, 18, ext),
+          hipY: -60,
+          shoulderX: lerp(4, 10, ext),
+          shoulderY: -97,
+          headOffsetX: 2,
+          headOffsetY: -20,
+          frontHandTarget: { x: 26, y: -100 },
+          backHandTarget: { x: -8, y: -103 },
+          frontFootTarget: {
+            x: chamber > 0 ? lerp(17, 16, chamber) : lerp(18, 78, ext),
+            y: chamber > 0 ? lerp(0, -30, chamber) : lerp(-26, -34, ext),
+          },
+          backFootTarget: { x: lerp(-14, 0, ext), y: 0 },
           frontElbowBend: 1,
           backElbowBend: 1,
           frontKneeBend: -1,
@@ -3652,16 +4656,16 @@ export class StickFighter {
 
       case 'low_sweep': {
         return {
-          hipX: lerp(-2, 24, ext),
-          hipY: -24,
-          shoulderX: lerp(4, -4, ext),
-          shoulderY: -46,
+          hipX: lerp(-2, 22, ext),
+          hipY: -26,
+          shoulderX: lerp(4, -5, ext),
+          shoulderY: -48,
           headOffsetX: 2,
           headOffsetY: -14,
           frontHandTarget: { x: 8, y: -6 },
-          backHandTarget: { x: -16, y: -44 },
+          backHandTarget: { x: -16, y: -46 },
           frontFootTarget: {
-            x: windup > 0 ? lerp(18, -8, windup) : lerp(18, 80, ext),
+            x: windup > 0 ? lerp(18, -8, windup) : lerp(18, 84, ext),
             y: -5,
           },
           backFootTarget: { x: lerp(-16, -2, ext), y: 0 },
@@ -3672,24 +4676,69 @@ export class StickFighter {
         };
       }
 
+      case 'stomp': {
+        return {
+          hipX: lerp(0, 13, ext),
+          hipY: -60,
+          shoulderX: lerp(4, 12, ext),
+          shoulderY: -98,
+          headOffsetX: 3,
+          headOffsetY: -20,
+          frontHandTarget: { x: 26, y: -100 },
+          backHandTarget: { x: -4, y: -104 },
+          frontFootTarget: {
+            x: windup > 0 ? lerp(17, 25, windup) : lerp(25, 56, ext),
+            y: windup > 0 ? lerp(0, -44, windup) : lerp(-42, -8, ext),
+          },
+          backFootTarget: { x: -12, y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
       case 'air_kick': {
         return {
           hipX: lerp(0, 18, ext),
-          hipY: -52,
-          shoulderX: lerp(4, -18, ext),
-          shoulderY: lerp(-96, -74, ext),
+          hipY: -58,
+          shoulderX: lerp(4, -16, ext),
+          shoulderY: lerp(-98, -76, ext),
           headOffsetX: -8 * ext,
           headOffsetY: -18,
-          frontHandTarget: { x: lerp(24, 6, ext), y: -88 },
-          backHandTarget: { x: lerp(-8, -32, ext), y: -86 },
+          frontHandTarget: { x: lerp(26, 6, ext), y: -90 },
+          backHandTarget: { x: lerp(-8, -32, ext), y: -88 },
           frontFootTarget: {
-            x: lerp(18, 74, ext),
-            y: lerp(-14, -56, ext),
+            x: lerp(18, 80, ext),
+            y: lerp(-16, -58, ext),
           },
           backFootTarget: {
-            x: lerp(-14, 42, ext),
-            y: lerp(-10, -44, ext),
+            x: lerp(-14, 44, ext),
+            y: lerp(-12, -44, ext),
           },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'slide_attack': {
+        const slideT = Math.max(windup * 0.72, ext);
+        return {
+          hipX: lerp(0, 20, ext),
+          hipY: lerp(-46, -18, slideT),
+          shoulderX: lerp(2, -16, ext),
+          shoulderY: lerp(-82, -38, slideT),
+          headOffsetX: -4,
+          headOffsetY: -16,
+          frontHandTarget: { x: 14, y: lerp(-84, -46, slideT) },
+          backHandTarget: { x: -24, y: -4 },
+          frontFootTarget: {
+            x: windup > 0 ? lerp(18, 30, windup) : lerp(30, 84, ext),
+            y: -5,
+          },
+          backFootTarget: { x: lerp(-12, 32, ext), y: -3 },
           frontElbowBend: 1,
           backElbowBend: 1,
           frontKneeBend: -1,
@@ -3704,15 +4753,15 @@ export class StickFighter {
           // Pulse 1: rapid driving front-hand hook
           return {
             hipX: lerp(0, 12, ext) - windup * 6,
-            hipY: -48,
+            hipY: -57,
             shoulderX: lerp(6, 26, ext) - windup * 10,
-            shoulderY: -90,
+            shoulderY: -94,
             headOffsetX: 6,
             headOffsetY: -19,
-            frontHandTarget: { x: lerp(16, 74, ext), y: -96 },
-            backHandTarget: { x: -8, y: -100 },
+            frontHandTarget: { x: lerp(18, 78, ext), y: -99 },
+            backHandTarget: { x: -8, y: -103 },
             frontFootTarget: { x: 18 + rushStride, y: -4 },
-            backFootTarget: { x: -18 - rushStride, y: -2 },
+            backFootTarget: { x: -17 - rushStride, y: -2 },
             frontElbowBend: 1,
             backElbowBend: 1,
             frontKneeBend: -1,
@@ -3723,15 +4772,15 @@ export class StickFighter {
           // Pulse 2: fierce body-driving cross
           return {
             hipX: 14,
-            hipY: -47,
+            hipY: -56,
             shoulderX: 28,
-            shoulderY: -88,
+            shoulderY: -93,
             headOffsetX: 7,
             headOffsetY: -19,
-            frontHandTarget: { x: 10, y: -95 },
-            backHandTarget: { x: 78, y: -92 },
+            frontHandTarget: { x: 10, y: -98 },
+            backHandTarget: { x: 82, y: -96 },
             frontFootTarget: { x: 20 - rushStride, y: -3 },
-            backFootTarget: { x: -16 + rushStride, y: -3 },
+            backFootTarget: { x: -15 + rushStride, y: -3 },
             frontElbowBend: 1,
             backElbowBend: 1,
             frontKneeBend: -1,
@@ -3740,19 +4789,19 @@ export class StickFighter {
         }
         // Pulse 3: massive full-body Final Haymaker!
         return {
-          hipX: lerp(8, 18, ext),
-          hipY: -46,
-          shoulderX: lerp(14, 34, ext),
-          shoulderY: -87,
+          hipX: lerp(8, 17, ext),
+          hipY: -56,
+          shoulderX: lerp(14, 33, ext),
+          shoulderY: -92,
           headOffsetX: 8,
           headOffsetY: -18,
-          frontHandTarget: { x: -6, y: -96 },
+          frontHandTarget: { x: -6, y: -99 },
           backHandTarget: {
-            x: lerp(24, 84, ext),
-            y: lerp(-84, -108, ext),
+            x: lerp(24, 88, ext),
+            y: lerp(-88, -110, ext),
           },
-          frontFootTarget: { x: 28, y: 0 },
-          backFootTarget: { x: -22, y: 0 },
+          frontFootTarget: { x: 27, y: 0 },
+          backFootTarget: { x: -15, y: 0 },
           frontElbowBend: 1,
           backElbowBend: 1,
           frontKneeBend: -1,
@@ -3764,21 +4813,21 @@ export class StickFighter {
         const recoil = elapsed >= spec.startupMs ? -6 * ext : 0;
         return {
           hipX: -2 + recoil * 0.5,
-          hipY: -52,
+          hipY: -61,
           shoulderX: 6 + recoil,
-          shoulderY: -96,
+          shoulderY: -99,
           headOffsetX: 4,
-          headOffsetY: -21,
+          headOffsetY: -20,
           frontHandTarget: {
-            x: lerp(24, 52, Math.max(windup, ext)) + recoil,
-            y: -101,
+            x: lerp(26, 56, Math.max(windup, ext)) + recoil,
+            y: -103,
           },
           backHandTarget: {
-            x: lerp(12, 30, Math.max(windup, ext)) + recoil,
-            y: -99,
+            x: lerp(14, 34, Math.max(windup, ext)) + recoil,
+            y: -101,
           },
           frontFootTarget: { x: 19, y: 0 },
-          backFootTarget: { x: -18, y: 0 },
+          backFootTarget: { x: -17, y: 0 },
           frontElbowBend: 1,
           backElbowBend: 1,
           frontKneeBend: -1,
@@ -3787,6 +4836,40 @@ export class StickFighter {
       }
     }
   }
+}
+
+function isRightStickHitSector(sector: RightStickSector): boolean {
+  return (
+    sector === 'uppercut' ||
+    sector === 'hook' ||
+    sector === 'elbow' ||
+    sector === 'straight_punch' ||
+    sector === 'body_shot' ||
+    sector === 'low_punch'
+  );
+}
+
+function isChainableAttack(kind: AttackKind): boolean {
+  return (
+    kind === 'jab' ||
+    kind === 'elbow' ||
+    kind === 'body_shot' ||
+    kind === 'low_punch' ||
+    kind === 'lower_kick' ||
+    kind === 'leg_kick' ||
+    kind === 'stomp'
+  );
+}
+
+function rotatePoint(pt: Vec2, pivot: Vec2, angleRad: number): Vec2 {
+  const cos = Math.cos(angleRad);
+  const sin = Math.sin(angleRad);
+  const dx = pt.x - pivot.x;
+  const dy = pt.y - pivot.y;
+  return {
+    x: pivot.x + dx * cos - dy * sin,
+    y: pivot.y + dx * sin + dy * cos,
+  };
 }
 
 function solveTwoBoneIK(

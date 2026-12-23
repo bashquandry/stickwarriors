@@ -4,11 +4,21 @@ import { POINTS_PER_SKILL_POINT } from '../data/gameDesign';
 const BASE_HIT_POINTS: Record<Exclude<AttackKind, 'special_rush' | 'cyber_shot'>, number> = {
   jab: 6,
   cross: 8,
-  front_kick: 9,
-  low_sweep: 9,
-  air_kick: 10,
+  hook: 8,
+  elbow: 7,
   uppercut: 11,
+  body_shot: 7,
+  low_punch: 6,
+  air_punch: 9,
+  front_kick: 9,
   high_kick: 11,
+  higher_kick: 12,
+  lower_kick: 8,
+  leg_kick: 8,
+  low_sweep: 9,
+  stomp: 8,
+  air_kick: 10,
+  slide_attack: 9,
 };
 
 /**

@@ -5,6 +5,7 @@ import type {
   GameMode,
   HeadAccessory,
   InputState,
+  RightStickSector,
   SkillStat,
   SkillStats,
 } from '../types';
@@ -59,40 +60,28 @@ export interface SkillAllocationPrompt {
   onConfirm: (added: SkillStats) => void;
 }
 
-interface DodgePressRecord {
-  downAt: number;
-  dodgedOnPress: boolean;
-}
-
 interface HudDomRefs {
-  p1Name: HTMLElement | null;
-  p1SkillLevel: HTMLElement | null;
+  p1CircleHud: HTMLElement | null;
+  p1HpRing: SVGCircleElement | null;
+  p1CpRing: SVGCircleElement | null;
   p1HpText: HTMLElement | null;
-  p1HpTrack: HTMLElement | null;
-  p1HpGhost: HTMLElement | null;
-  p1HpFill: HTMLElement | null;
-  p1StaminaFill: HTMLElement | null;
-  p1XpValue: HTMLElement | null;
-  p1CpTrack: HTMLElement | null;
-  p1CpFill: HTMLElement | null;
-  p1CpText: HTMLElement | null;
   p1SpecialsStars: HTMLElement | null;
-  p1PathChip: HTMLElement | null;
   p1StatusRow: HTMLElement | null;
   p1Combo: HTMLElement | null;
 
-  p2Name: HTMLElement | null;
+  p1Name: HTMLElement | null;
+  p1SkillLevel: HTMLElement | null;
+  p1XpValue: HTMLElement | null;
+  p1PathChip: HTMLElement | null;
+
+  p2CircleHud: HTMLElement | null;
+  p2HpRing: SVGCircleElement | null;
+  p2CpRing: SVGCircleElement | null;
   p2HpText: HTMLElement | null;
-  p2HpTrack: HTMLElement | null;
-  p2HpGhost: HTMLElement | null;
-  p2HpFill: HTMLElement | null;
-  p2StaminaFill: HTMLElement | null;
-  p2CpTrack: HTMLElement | null;
-  p2CpFill: HTMLElement | null;
-  p2CpText: HTMLElement | null;
   p2SpecialsStars: HTMLElement | null;
   p2StatusRow: HTMLElement | null;
   p2Combo: HTMLElement | null;
+  p2Name: HTMLElement | null;
 
   hudRound: HTMLElement | null;
   hudZoom: HTMLElement | null;
@@ -103,8 +92,7 @@ interface HudDomRefs {
   notebookToast: HTMLElement | null;
   notebookToastText: HTMLElement | null;
 
-  btnMenu: HTMLButtonElement | null;
-  btnAvatar: HTMLButtonElement | null;
+  btnBottomMenu: HTMLButtonElement | null;
   btnAiMode: HTMLButtonElement | null;
   btnRematch: HTMLButtonElement | null;
   btnToggleTouch: HTMLButtonElement | null;
@@ -112,11 +100,12 @@ interface HudDomRefs {
   touchControls: HTMLElement | null;
   leftThumbPad: HTMLElement | null;
   leftThumbNub: HTMLElement | null;
-  btnTouchJump: HTMLButtonElement | null;
-  btnTouchPunch: HTMLButtonElement | null;
-  btnTouchKick: HTMLButtonElement | null;
-  btnTouchDodge: HTMLButtonElement | null;
-  btnTouchSpecial: HTMLButtonElement | null;
+
+  rightCombatStick: HTMLElement | null;
+  rightStickNub: HTMLElement | null;
+  rightStickActiveWedge: SVGPathElement | null;
+  rightSpecialHoldArc: SVGPathElement | null;
+  rightStickSectorLabel: HTMLElement | null;
 
   menuModal: HTMLElement | null;
   btnCloseMenu: HTMLButtonElement | null;
@@ -137,16 +126,13 @@ interface HudRenderCache {
   p1Name: string;
   p1SkillLevel: string;
   p1HpText: string;
-  p1HpWidth: string;
+  p1HpOffset: string;
   p1LowHp: boolean;
-  p1StaminaWidth: string;
   p1XpValue: string;
-  p1CpWidth: string;
-  p1CpText: string;
-  p1CpReady: boolean;
+  p1CpOffset: string;
+  p1SpecialReady: boolean;
   p1SpecialsText: string;
   p1HasSpecials: boolean;
-  p1SpecialBtnReady: boolean;
   p1PathText: string;
   p1StatusKey: string;
   p1ComboText: string;
@@ -154,12 +140,10 @@ interface HudRenderCache {
 
   p2Name: string;
   p2HpText: string;
-  p2HpWidth: string;
+  p2HpOffset: string;
   p2LowHp: boolean;
-  p2StaminaWidth: string;
-  p2CpWidth: string;
-  p2CpText: string;
-  p2CpReady: boolean;
+  p2CpOffset: string;
+  p2SpecialReady: boolean;
   p2SpecialsText: string;
   p2HasSpecials: boolean;
   p2StatusKey: string;
@@ -174,13 +158,36 @@ interface HudRenderCache {
   aiModeLabel: string;
 }
 
+interface WedgeSpec {
+  startDeg: number;
+  endDeg: number;
+  label: string;
+  tone: 'hit' | 'kick' | 'special' | 'block';
+}
+
+const HP_RING_CIRCUMFERENCE = 2 * Math.PI * 22;
+const CP_RING_CIRCUMFERENCE = 2 * Math.PI * 16.5;
+
 const QUICK_DODGE_TAP_MS = 180;
 const TOAST_DURATION_MS = 2450;
-const PAD_DEADZONE_X = 0.18;
-const PAD_AIM_UP_THRESHOLD = -0.28;
-const PAD_AIM_DOWN_THRESHOLD = 0.3;
-const PAD_JUMP_FLICK_THRESHOLD = -0.62;
-const PAD_JUMP_FLICK_RELEASE = -0.42;
+
+// Left control stick thresholds
+const LEFT_STICK_DEADZONE_X = 0.14;
+const LEFT_STICK_JUMP_THRESHOLD = -0.48;
+const LEFT_STICK_JUMP_REARM = -0.25;
+const LEFT_STICK_AIM_UP_THRESHOLD = -0.28;
+const LEFT_STICK_CROUCH_THRESHOLD = 0.44;
+const LEFT_STICK_DIAG_Y_THRESHOLD = 0.42;
+const LEFT_STICK_DIAG_X_THRESHOLD = 0.38;
+const LEFT_STICK_DIAG_REARM_Y = 0.28;
+
+// Right control stick thresholds
+const RIGHT_STICK_CENTER_BLOCK_MAX = 0.36;
+const RIGHT_STICK_REARM_INNER_DIST = 0.38;
+const RIGHT_STICK_SECTOR_MIN_DIST = 0.4;
+const RIGHT_STICK_SWEEP_MIN_DIST = 0.44;
+const RIGHT_STICK_SWEEP_CADENCE_MS = 140;
+const RIGHT_SPECIAL_HOLD_MS = 320;
 
 const SKILL_STAT_KEYS: ReadonlyArray<SkillStat> = [
   'speed',
@@ -214,6 +221,36 @@ const PREVENT_DEFAULT_CODES = new Set<string>([
   'ArrowRight',
 ]);
 
+const SECTOR_WEDGE_SPECS: Record<RightStickSector, WedgeSpec> = {
+  uppercut: { startDeg: -132, endDeg: -108, label: 'Uppercut', tone: 'hit' },
+  hook: { startDeg: -154, endDeg: -132, label: 'Hook', tone: 'hit' },
+  elbow: { startDeg: -170, endDeg: -154, label: 'Elbow', tone: 'hit' },
+  straight_punch: { startDeg: 166, endDeg: 190, label: 'Punch', tone: 'hit' },
+  body_shot: { startDeg: 136, endDeg: 166, label: 'Body Shot', tone: 'hit' },
+  low_punch: { startDeg: 106, endDeg: 136, label: 'Low Hit', tone: 'hit' },
+  high_kick: { startDeg: -72, endDeg: -46, label: 'High Kick', tone: 'kick' },
+  higher_kick: { startDeg: -46, endDeg: -16, label: 'Higher Kick', tone: 'kick' },
+  straight_kick: { startDeg: -16, endDeg: 14, label: 'Kick', tone: 'kick' },
+  lower_kick: { startDeg: 14, endDeg: 34, label: 'Lower Kick', tone: 'kick' },
+  leg_kick: { startDeg: 34, endDeg: 50, label: 'Leg Kick', tone: 'kick' },
+  low_sweep: { startDeg: 50, endDeg: 63, label: 'Low Sweep', tone: 'kick' },
+  stomp: { startDeg: 63, endDeg: 74, label: 'Stomp', tone: 'kick' },
+};
+
+const TOP_SPECIAL_WEDGE: WedgeSpec = {
+  startDeg: -108,
+  endDeg: -72,
+  label: 'Hold Special',
+  tone: 'special',
+};
+
+const BOTTOM_BLOCK_WEDGE: WedgeSpec = {
+  startDeg: 74,
+  endDeg: 106,
+  label: 'Block',
+  tone: 'block',
+};
+
 function createNeutralInputState(): InputState {
   return {
     moveX: 0,
@@ -225,7 +262,97 @@ function createNeutralInputState(): InputState {
     dodgeJustPressed: false,
     specialJustPressed: false,
     blockHeld: false,
+    rightStickAttack: null,
+    downDiagonalJustPressed: false,
+    specialHoldProgress: 0,
   };
+}
+
+function classifyRightStickSector(angleDeg: number): RightStickSector | null {
+  if (angleDeg >= -108 && angleDeg <= -72) {
+    return null;
+  }
+  if (angleDeg >= 74 && angleDeg <= 106) {
+    return null;
+  }
+
+  // Left ("Hit") half
+  if (angleDeg >= -132 && angleDeg < -108) {
+    return 'uppercut';
+  }
+  if (angleDeg >= -154 && angleDeg < -132) {
+    return 'hook';
+  }
+  if (angleDeg >= -170 && angleDeg < -154) {
+    return 'elbow';
+  }
+  if ((angleDeg >= -180 && angleDeg < -170) || (angleDeg > 166 && angleDeg <= 180)) {
+    return 'straight_punch';
+  }
+  if (angleDeg > 136 && angleDeg <= 166) {
+    return 'body_shot';
+  }
+  if (angleDeg > 106 && angleDeg <= 136) {
+    return 'low_punch';
+  }
+
+  // Right ("Kick") half
+  if (angleDeg > -72 && angleDeg <= -46) {
+    return 'high_kick';
+  }
+  if (angleDeg > -46 && angleDeg <= -16) {
+    return 'higher_kick';
+  }
+  if (angleDeg > -16 && angleDeg <= 14) {
+    return 'straight_kick';
+  }
+  if (angleDeg > 14 && angleDeg <= 34) {
+    return 'lower_kick';
+  }
+  if (angleDeg > 34 && angleDeg <= 50) {
+    return 'leg_kick';
+  }
+  if (angleDeg > 50 && angleDeg <= 63) {
+    return 'low_sweep';
+  }
+  if (angleDeg > 63 && angleDeg < 74) {
+    return 'stomp';
+  }
+
+  return null;
+}
+
+function isLeftHitSector(sector: RightStickSector): boolean {
+  return (
+    sector === 'uppercut' ||
+    sector === 'hook' ||
+    sector === 'elbow' ||
+    sector === 'straight_punch' ||
+    sector === 'body_shot' ||
+    sector === 'low_punch'
+  );
+}
+
+function describeAnnularWedge(
+  rIn: number,
+  rOut: number,
+  startDeg: number,
+  endDeg: number,
+): string {
+  const rad0 = (startDeg * Math.PI) / 180;
+  const rad1 = (endDeg * Math.PI) / 180;
+
+  const x0Out = (rOut * Math.cos(rad0)).toFixed(2);
+  const y0Out = (rOut * Math.sin(rad0)).toFixed(2);
+  const x1Out = (rOut * Math.cos(rad1)).toFixed(2);
+  const y1Out = (rOut * Math.sin(rad1)).toFixed(2);
+
+  const x1In = (rIn * Math.cos(rad1)).toFixed(2);
+  const y1In = (rIn * Math.sin(rad1)).toFixed(2);
+  const x0In = (rIn * Math.cos(rad0)).toFixed(2);
+  const y0In = (rIn * Math.sin(rad0)).toFixed(2);
+
+  return `M ${x0Out} ${y0Out} A ${rOut} ${rOut} 0 0 1 ${x1Out} ${y1Out} L ${x1In} ${y1In} A ${rIn} ${rIn} 0 0 0 ${x0In} ${y0In} Z`;
 }
 
 function resolveKeyCode(e: KeyboardEvent): string {
@@ -248,9 +375,24 @@ function resolveKeyCode(e: KeyboardEvent): string {
     case 'j':
     case 'J':
       return 'KeyJ';
+    case 'u':
+    case 'U':
+      return 'KeyU';
+    case 'y':
+    case 'Y':
+      return 'KeyY';
     case 'k':
     case 'K':
       return 'KeyK';
+    case 'o':
+    case 'O':
+      return 'KeyO';
+    case 'm':
+    case 'M':
+      return 'KeyM';
+    case 'n':
+    case 'N':
+      return 'KeyN';
     case 'l':
     case 'L':
       return 'KeyL';
@@ -297,8 +439,8 @@ function normalizeStatusBadgeLabel(raw: string): string {
 }
 
 /**
- * Unified 2D street-fighting input controller, notebook DOM HUD bridge,
- * mode/avatar/path lab overlays, and between-round skill allocation drawer.
+ * Dual-stick radial input controller, compact top circular gauges bridge,
+ * consolidated bottom-center menu/settings modal, and end-of-round skill drawer.
  */
 export class InputController {
   private readonly scene: Phaser.Scene;
@@ -347,13 +489,10 @@ export class InputController {
   private readonly ctrlKeysHeld = new Set<string>();
   private lastHorizontalDir: -1 | 1 = 1;
 
-  private spaceHeld = false;
-  private keyJHeld = false;
-  private keyKHeld = false;
   private keyLHeld = false;
-  private keyIHeld = false;
   private keyLDownAt = 0;
   private keyLDodgedOnPress = false;
+  private kbDownDiagLatchedSign: -1 | 0 | 1 = 0;
 
   // Keyboard one-frame edge triggers
   private kbJumpQueued = false;
@@ -361,29 +500,38 @@ export class InputController {
   private kbKickQueued = false;
   private kbDodgeQueued = false;
   private kbSpecialQueued = false;
+  private kbSectorQueued: RightStickSector | null = null;
+  private kbDownDiagQueued = false;
 
-  // Mobile Left-Thumb Pad state (isolated by pointerId)
+  // Left Control Stick state (isolated by pointerId)
   private leftPadPointerId: number | null = null;
   private touchMoveX = 0;
   private touchAimY = 0;
   private touchCrouchHeld = false;
   private touchUpFlickLatched = false;
+  private touchDownDiagLatchedSign: -1 | 0 | 1 = 0;
 
-  // Mobile Action Buttons state (isolated by pointerId sets/maps)
-  private readonly jumpTouchPointers = new Set<number>();
-  private readonly punchTouchPointers = new Set<number>();
-  private readonly kickTouchPointers = new Set<number>();
-  private readonly specialTouchPointers = new Set<number>();
-  private readonly dodgeTouchPointers = new Map<number, DodgePressRecord>();
+  // Right Control Stick state (isolated by pointerId)
+  private rightStickPointerId: number | null = null;
+  private rightBlockHeld = false;
+  private rightStickArmedFromInner = true;
+  private rightStickCurrentSector: RightStickSector | null = null;
+  private rightStickCurrentDist = 0;
+  private rightStickLastFiredSector: RightStickSector | null = null;
+  private rightStickLastFireAtMs = 0;
+  private rightInSpecialWedge = false;
+  private rightSpecialHoldMs = 0;
+  private rightSpecialLastTickMs = 0;
+  private rightSpecialFiredThisHold = false;
 
-  private lastPointerStamp = 0;
-
-  // Mobile one-frame edge triggers
+  // Touch one-frame edge triggers
   private touchJumpQueued = false;
   private touchPunchQueued = false;
   private touchKickQueued = false;
   private touchDodgeQueued = false;
   private touchSpecialQueued = false;
+  private touchSectorQueued: RightStickSector | null = null;
+  private touchDownDiagQueued = false;
 
   // Bound DOM listeners for clean teardown
   private readonly onKeyDownBound: (e: KeyboardEvent) => void;
@@ -395,20 +543,9 @@ export class InputController {
   private readonly onContextMenuBound: (e: MouseEvent) => void;
 
   private readonly onLeftPadPointerDownBound: (e: PointerEvent) => void;
-  private readonly onJumpPointerDownBound: (e: PointerEvent) => void;
-  private readonly onPunchPointerDownBound: (e: PointerEvent) => void;
-  private readonly onKickPointerDownBound: (e: PointerEvent) => void;
-  private readonly onDodgePointerDownBound: (e: PointerEvent) => void;
-  private readonly onSpecialPointerDownBound: (e: PointerEvent) => void;
-
-  private readonly onJumpClickFallbackBound: (e: MouseEvent) => void;
-  private readonly onPunchClickFallbackBound: (e: MouseEvent) => void;
-  private readonly onKickClickFallbackBound: (e: MouseEvent) => void;
-  private readonly onDodgeClickFallbackBound: (e: MouseEvent) => void;
-  private readonly onSpecialClickFallbackBound: (e: MouseEvent) => void;
+  private readonly onRightStickPointerDownBound: (e: PointerEvent) => void;
 
   private readonly onMenuBtnClickBound: (e: MouseEvent) => void;
-  private readonly onAvatarBtnClickBound: (e: MouseEvent) => void;
   private readonly onAiModeClickBound: (e: MouseEvent) => void;
   private readonly onRematchClickBound: (e: MouseEvent) => void;
   private readonly onToggleTouchClickBound: (e: MouseEvent) => void;
@@ -430,34 +567,27 @@ export class InputController {
     this.callbacks = callbacks;
 
     this.dom = {
-      p1Name: document.getElementById('p1-name'),
-      p1SkillLevel: document.getElementById('p1-skill-level'),
+      p1CircleHud: document.getElementById('p1-circle-hud'),
+      p1HpRing: document.getElementById('p1-hp-ring') as SVGCircleElement | null,
+      p1CpRing: document.getElementById('p1-cp-ring') as SVGCircleElement | null,
       p1HpText: document.getElementById('p1-hp-text'),
-      p1HpTrack: document.getElementById('p1-hp-track'),
-      p1HpGhost: document.getElementById('p1-hp-ghost'),
-      p1HpFill: document.getElementById('p1-hp-fill'),
-      p1StaminaFill: document.getElementById('p1-stamina-fill'),
-      p1XpValue: document.getElementById('p1-xp-value'),
-      p1CpTrack: document.getElementById('p1-cp-track'),
-      p1CpFill: document.getElementById('p1-cp-fill'),
-      p1CpText: document.getElementById('p1-cp-text'),
       p1SpecialsStars: document.getElementById('p1-specials-stars'),
-      p1PathChip: document.getElementById('p1-path-chip'),
       p1StatusRow: document.getElementById('p1-status-row'),
       p1Combo: document.getElementById('p1-combo'),
 
-      p2Name: document.getElementById('p2-name'),
+      p1Name: document.getElementById('p1-name'),
+      p1SkillLevel: document.getElementById('p1-skill-level'),
+      p1XpValue: document.getElementById('p1-xp-value'),
+      p1PathChip: document.getElementById('p1-path-chip'),
+
+      p2CircleHud: document.getElementById('p2-circle-hud'),
+      p2HpRing: document.getElementById('p2-hp-ring') as SVGCircleElement | null,
+      p2CpRing: document.getElementById('p2-cp-ring') as SVGCircleElement | null,
       p2HpText: document.getElementById('p2-hp-text'),
-      p2HpTrack: document.getElementById('p2-hp-track'),
-      p2HpGhost: document.getElementById('p2-hp-ghost'),
-      p2HpFill: document.getElementById('p2-hp-fill'),
-      p2StaminaFill: document.getElementById('p2-stamina-fill'),
-      p2CpTrack: document.getElementById('p2-cp-track'),
-      p2CpFill: document.getElementById('p2-cp-fill'),
-      p2CpText: document.getElementById('p2-cp-text'),
       p2SpecialsStars: document.getElementById('p2-specials-stars'),
       p2StatusRow: document.getElementById('p2-status-row'),
       p2Combo: document.getElementById('p2-combo'),
+      p2Name: document.getElementById('p2-name'),
 
       hudRound: document.getElementById('hud-round'),
       hudZoom: document.getElementById('hud-zoom'),
@@ -468,8 +598,7 @@ export class InputController {
       notebookToast: document.getElementById('notebook-toast'),
       notebookToastText: document.getElementById('notebook-toast-text'),
 
-      btnMenu: document.getElementById('btn-menu') as HTMLButtonElement | null,
-      btnAvatar: document.getElementById('btn-avatar') as HTMLButtonElement | null,
+      btnBottomMenu: document.getElementById('btn-bottom-menu') as HTMLButtonElement | null,
       btnAiMode: document.getElementById('btn-ai-mode') as HTMLButtonElement | null,
       btnRematch: document.getElementById('btn-rematch') as HTMLButtonElement | null,
       btnToggleTouch: document.getElementById('btn-toggle-touch') as HTMLButtonElement | null,
@@ -477,11 +606,16 @@ export class InputController {
       touchControls: document.getElementById('touch-controls'),
       leftThumbPad: document.getElementById('left-thumb-pad'),
       leftThumbNub: document.getElementById('left-thumb-nub'),
-      btnTouchJump: document.getElementById('btn-touch-jump') as HTMLButtonElement | null,
-      btnTouchPunch: document.getElementById('btn-touch-punch') as HTMLButtonElement | null,
-      btnTouchKick: document.getElementById('btn-touch-kick') as HTMLButtonElement | null,
-      btnTouchDodge: document.getElementById('btn-touch-dodge') as HTMLButtonElement | null,
-      btnTouchSpecial: document.getElementById('btn-touch-special') as HTMLButtonElement | null,
+
+      rightCombatStick: document.getElementById('right-combat-stick'),
+      rightStickNub: document.getElementById('right-stick-nub'),
+      rightStickActiveWedge: document.getElementById(
+        'right-stick-active-wedge',
+      ) as SVGPathElement | null,
+      rightSpecialHoldArc: document.getElementById(
+        'right-special-hold-arc',
+      ) as SVGPathElement | null,
+      rightStickSectorLabel: document.getElementById('right-stick-sector-label'),
 
       menuModal: document.getElementById('notebook-menu-modal'),
       btnCloseMenu: document.getElementById('btn-close-menu') as HTMLButtonElement | null,
@@ -502,16 +636,13 @@ export class InputController {
       p1Name: '',
       p1SkillLevel: '',
       p1HpText: '',
-      p1HpWidth: '',
+      p1HpOffset: '',
       p1LowHp: false,
-      p1StaminaWidth: '',
       p1XpValue: '',
-      p1CpWidth: '',
-      p1CpText: '',
-      p1CpReady: false,
+      p1CpOffset: '',
+      p1SpecialReady: false,
       p1SpecialsText: '',
       p1HasSpecials: false,
-      p1SpecialBtnReady: false,
       p1PathText: '',
       p1StatusKey: '',
       p1ComboText: '',
@@ -519,12 +650,10 @@ export class InputController {
 
       p2Name: '',
       p2HpText: '',
-      p2HpWidth: '',
+      p2HpOffset: '',
       p2LowHp: false,
-      p2StaminaWidth: '',
-      p2CpWidth: '',
-      p2CpText: '',
-      p2CpReady: false,
+      p2CpOffset: '',
+      p2SpecialReady: false,
       p2SpecialsText: '',
       p2HasSpecials: false,
       p2StatusKey: '',
@@ -548,37 +677,8 @@ export class InputController {
     this.onContextMenuBound = (e: MouseEvent): void => e.preventDefault();
 
     this.onLeftPadPointerDownBound = (e: PointerEvent): void => this.handleLeftPadPointerDown(e);
-    this.onJumpPointerDownBound = (e: PointerEvent): void => this.handleJumpPointerDown(e);
-    this.onPunchPointerDownBound = (e: PointerEvent): void => this.handlePunchPointerDown(e);
-    this.onKickPointerDownBound = (e: PointerEvent): void => this.handleKickPointerDown(e);
-    this.onDodgePointerDownBound = (e: PointerEvent): void => this.handleDodgePointerDown(e);
-    this.onSpecialPointerDownBound = (e: PointerEvent): void => this.handleSpecialPointerDown(e);
-
-    this.onJumpClickFallbackBound = (): void => {
-      if (!this.isModalOpen() && performance.now() - this.lastPointerStamp > 350) {
-        this.touchJumpQueued = true;
-      }
-    };
-    this.onPunchClickFallbackBound = (): void => {
-      if (!this.isModalOpen() && performance.now() - this.lastPointerStamp > 350) {
-        this.touchPunchQueued = true;
-      }
-    };
-    this.onKickClickFallbackBound = (): void => {
-      if (!this.isModalOpen() && performance.now() - this.lastPointerStamp > 350) {
-        this.touchKickQueued = true;
-      }
-    };
-    this.onDodgeClickFallbackBound = (): void => {
-      if (!this.isModalOpen() && performance.now() - this.lastPointerStamp > 350) {
-        this.touchDodgeQueued = true;
-      }
-    };
-    this.onSpecialClickFallbackBound = (): void => {
-      if (!this.isModalOpen() && performance.now() - this.lastPointerStamp > 350) {
-        this.touchSpecialQueued = true;
-      }
-    };
+    this.onRightStickPointerDownBound = (e: PointerEvent): void =>
+      this.handleRightStickPointerDown(e);
 
     this.onMenuBtnClickBound = (e: MouseEvent): void => {
       (e.currentTarget as HTMLElement | null)?.blur();
@@ -589,15 +689,6 @@ export class InputController {
       }
     };
 
-    this.onAvatarBtnClickBound = (e: MouseEvent): void => {
-      (e.currentTarget as HTMLElement | null)?.blur();
-      if (this.avatarModalOpen) {
-        this.hideAvatarDrawer();
-      } else {
-        this.showAvatarDrawer();
-      }
-    };
-
     this.onAiModeClickBound = (e: MouseEvent): void => {
       (e.currentTarget as HTMLElement | null)?.blur();
       this.callbacks?.onCycleAiMode();
@@ -605,6 +696,7 @@ export class InputController {
 
     this.onRematchClickBound = (e: MouseEvent): void => {
       (e.currentTarget as HTMLElement | null)?.blur();
+      this.hideMainMenu();
       this.callbacks?.onResetMatch();
     };
 
@@ -689,9 +781,8 @@ export class InputController {
   }
 
   /**
-   * Polls the merged keyboard + mobile touch input snapshot for the current frame,
-   * then clears one-frame `*JustPressed` flags.
-   * When any modal is open, returns a neutral InputState so UI interactions never punch in the background.
+   * Polls the merged keyboard + dual radial control stick snapshot for the current frame,
+   * advances the right-stick top Special hold timer and sweep cadence, then clears one-frame flags.
    */
   public poll(): InputState {
     if (this.isModalOpen()) {
@@ -699,10 +790,40 @@ export class InputController {
       return createNeutralInputState();
     }
 
+    const now = performance.now();
+
+    // Advance Top Special hold timer (~320ms to reach 1.0)
+    let specialHoldProgress = 0;
+    if (this.rightStickPointerId !== null && this.rightInSpecialWedge) {
+      const dtMs = Math.max(0, now - this.rightSpecialLastTickMs);
+      this.rightSpecialLastTickMs = now;
+      this.rightSpecialHoldMs += dtMs;
+      specialHoldProgress = Math.min(1, this.rightSpecialHoldMs / RIGHT_SPECIAL_HOLD_MS);
+
+      if (specialHoldProgress >= 1 && !this.rightSpecialFiredThisHold) {
+        this.rightSpecialFiredThisHold = true;
+        this.touchSpecialQueued = true;
+      }
+      this.syncRightSpecialArcDom(specialHoldProgress);
+    }
+
+    // Allow rolled thumb resting in a new attack sector to chain smoothly once 140ms cadence elapses
+    if (
+      this.rightStickPointerId !== null &&
+      !this.rightStickArmedFromInner &&
+      this.rightStickCurrentDist >= RIGHT_STICK_SWEEP_MIN_DIST &&
+      this.rightStickCurrentSector !== null &&
+      this.rightStickCurrentSector !== this.rightStickLastFiredSector &&
+      now - this.rightStickLastFireAtMs >= RIGHT_STICK_SWEEP_CADENCE_MS
+    ) {
+      this.fireRightStickSector(this.rightStickCurrentSector, now);
+    }
+
     const moveX = this.computeEffectiveMoveX();
     const kbAimY = this.computeKeyboardAimY();
     const aimY = kbAimY !== 0 ? kbAimY : this.touchAimY;
     const kbCrouch = this.downKeysHeld.size > 0 || this.ctrlKeysHeld.size > 0;
+    const rightStickAttack = this.touchSectorQueued ?? this.kbSectorQueued ?? null;
 
     const state: InputState = {
       moveX,
@@ -713,7 +834,10 @@ export class InputController {
       kickJustPressed: this.kbKickQueued || this.touchKickQueued,
       dodgeJustPressed: this.kbDodgeQueued || this.touchDodgeQueued,
       specialJustPressed: this.kbSpecialQueued || this.touchSpecialQueued,
-      blockHeld: this.keyLHeld || this.dodgeTouchPointers.size > 0,
+      blockHeld: this.keyLHeld || this.rightBlockHeld,
+      rightStickAttack,
+      downDiagonalJustPressed: this.kbDownDiagQueued || this.touchDownDiagQueued,
+      specialHoldProgress,
     };
 
     this.clearQueuedEdgeTriggers();
@@ -736,7 +860,7 @@ export class InputController {
   }
 
   /**
-   * Opens the Notebook Mode Selector & Fighter Lab modal (`#notebook-menu-modal`).
+   * Opens the consolidated Notebook Menu, Settings & Fighter Lab modal (`#notebook-menu-modal`).
    */
   public showMainMenu(onSelectArena?: (mode: GameMode) => void): void {
     if (this.skillModalOpen) {
@@ -760,7 +884,7 @@ export class InputController {
   }
 
   /**
-   * Closes the Notebook Mode Selector modal.
+   * Closes the Notebook Menu & Settings modal.
    */
   public hideMainMenu(): void {
     this.menuModalOpen = false;
@@ -832,7 +956,7 @@ export class InputController {
   }
 
   /**
-   * Displays a non-blocking sketched notebook toast banner below the HUD for ~2.4s.
+   * Displays a non-blocking sketched notebook toast banner near the top-center for ~2.4s.
    */
   public showToast(text: string): void {
     if (this.toastTimerId !== null) {
@@ -855,11 +979,11 @@ export class InputController {
   }
 
   /**
-   * Diffs and updates top notebook HUD bars, Combat Points meters, Path/Hobble badges,
-   * callouts, and transient banners without layout thrashing.
+   * Diffs and updates top-left & top-right 54x54 circular SVG gauges, micro-pills,
+   * right-stick Special-ready pulse, menu readouts, and transient round banners.
    */
   public updateHud(snapshot: HudSnapshot): void {
-    // Player 1 Name & Skill Level
+    // Player 1 Name, Skill Level, XP & Path (inside consolidated menu modal)
     if (snapshot.p1Name !== this.cache.p1Name) {
       this.cache.p1Name = snapshot.p1Name;
       if (this.dom.p1Name) {
@@ -875,48 +999,6 @@ export class InputController {
       }
     }
 
-    // Player 1 HP
-    const p1ClampedHp = Math.max(0, Math.ceil(snapshot.p1Hp));
-    const p1Max = Math.max(1, Math.round(snapshot.p1MaxHp));
-    const p1HpText = `${p1ClampedHp}/${p1Max}`;
-    if (p1HpText !== this.cache.p1HpText) {
-      this.cache.p1HpText = p1HpText;
-      if (this.dom.p1HpText) {
-        this.dom.p1HpText.textContent = p1HpText;
-      }
-    }
-
-    const p1HpPct = Math.max(0, Math.min(100, (snapshot.p1Hp / p1Max) * 100));
-    const p1HpWidth = `${p1HpPct.toFixed(1)}%`;
-    if (p1HpWidth !== this.cache.p1HpWidth) {
-      this.cache.p1HpWidth = p1HpWidth;
-      if (this.dom.p1HpFill) {
-        this.dom.p1HpFill.style.width = p1HpWidth;
-      }
-      if (this.dom.p1HpGhost) {
-        this.dom.p1HpGhost.style.width = p1HpWidth;
-      }
-      if (this.dom.p1HpTrack) {
-        this.dom.p1HpTrack.setAttribute('aria-valuenow', String(Math.round(p1HpPct)));
-      }
-    }
-
-    const p1LowHp = p1HpPct > 0 && p1HpPct <= 25;
-    if (p1LowHp !== this.cache.p1LowHp) {
-      this.cache.p1LowHp = p1LowHp;
-      this.dom.p1HpTrack?.classList.toggle('is-low-hp', p1LowHp);
-    }
-
-    // Player 1 Stamina & XP
-    const p1StamPct = Math.max(0, Math.min(100, snapshot.p1Stamina));
-    const p1StamWidth = `${p1StamPct.toFixed(1)}%`;
-    if (p1StamWidth !== this.cache.p1StaminaWidth) {
-      this.cache.p1StaminaWidth = p1StamWidth;
-      if (this.dom.p1StaminaFill) {
-        this.dom.p1StaminaFill.style.width = p1StamWidth;
-      }
-    }
-
     const p1XpStr = String(Math.floor(snapshot.p1Xp));
     if (p1XpStr !== this.cache.p1XpValue) {
       this.cache.p1XpValue = p1XpStr;
@@ -925,64 +1007,92 @@ export class InputController {
       }
     }
 
-    // Player 1 Combat Points & Stored Specials
-    const p1CpInt = Math.max(0, Math.floor(snapshot.p1CombatPoints));
-    const p1CpPct = Math.max(0, Math.min(100, (snapshot.p1CombatPoints / SPECIAL_COST) * 100));
-    const p1CpWidth = `${p1CpPct.toFixed(1)}%`;
-    if (p1CpWidth !== this.cache.p1CpWidth) {
-      this.cache.p1CpWidth = p1CpWidth;
-      if (this.dom.p1CpFill) {
-        this.dom.p1CpFill.style.width = p1CpWidth;
-      }
-      if (this.dom.p1CpTrack) {
-        this.dom.p1CpTrack.setAttribute('aria-valuenow', String(Math.round(p1CpPct)));
+    const p1PathText = `Path: ${snapshot.p1PathLabel || 'Lv1 Brawler'}`;
+    if (p1PathText !== this.cache.p1PathText) {
+      this.cache.p1PathText = p1PathText;
+      if (this.dom.p1PathChip) {
+        this.dom.p1PathChip.textContent = p1PathText;
       }
     }
 
-    const p1CpReady = p1CpInt >= SPECIAL_COST || snapshot.p1SpecialReady;
-    const p1CpText =
-      p1CpInt >= SPECIAL_COST
-        ? `SPECIAL READY! (${p1CpInt}/${SPECIAL_COST})`
-        : snapshot.p1SpecialReady
-          ? `CP ${p1CpInt}/${SPECIAL_COST} \u2022 SPECIAL READY!`
-          : `CP ${p1CpInt}/${SPECIAL_COST}`;
-    if (p1CpText !== this.cache.p1CpText) {
-      this.cache.p1CpText = p1CpText;
-      if (this.dom.p1CpText) {
-        this.dom.p1CpText.textContent = p1CpText;
+    // Player 1 Circular Gauge: Outer HP Ring (r=22) + Center Remaining HP Numeral
+    const p1ClampedHp = Math.max(0, Math.ceil(snapshot.p1Hp));
+    const p1Max = Math.max(1, Math.round(snapshot.p1MaxHp));
+    const p1HpNumStr = String(p1ClampedHp);
+    if (p1HpNumStr !== this.cache.p1HpText) {
+      this.cache.p1HpText = p1HpNumStr;
+      if (this.dom.p1HpText) {
+        this.dom.p1HpText.textContent = p1HpNumStr;
       }
     }
-    if (p1CpReady !== this.cache.p1CpReady) {
-      this.cache.p1CpReady = p1CpReady;
-      this.dom.p1CpTrack?.classList.toggle('is-ready', p1CpReady);
-      this.dom.p1CpText?.classList.toggle('is-ready', p1CpReady);
+
+    const p1HpPct = Math.max(0, Math.min(100, (snapshot.p1Hp / p1Max) * 100));
+    const p1HpOffset = (HP_RING_CIRCUMFERENCE * (1 - p1HpPct / 100)).toFixed(2);
+    if (p1HpOffset !== this.cache.p1HpOffset) {
+      this.cache.p1HpOffset = p1HpOffset;
+      if (this.dom.p1HpRing) {
+        this.dom.p1HpRing.style.strokeDashoffset = p1HpOffset;
+      }
+    }
+
+    const p1LowHp = p1HpPct > 0 && p1HpPct <= 25;
+    if (p1LowHp !== this.cache.p1LowHp) {
+      this.cache.p1LowHp = p1LowHp;
+      this.dom.p1CircleHud?.classList.toggle('is-low-hp', p1LowHp);
+    }
+
+    // Player 1 Circular Gauge: Middle CP / Special Ring (r=16.5) & Stored ★ Badge
+    const p1CpPct = Math.max(0, Math.min(100, (snapshot.p1CombatPoints / SPECIAL_COST) * 100));
+    const p1EffectiveCpPct = snapshot.p1SpecialReady && p1CpPct < 10 ? 100 : p1CpPct;
+    const p1CpOffset = (CP_RING_CIRCUMFERENCE * (1 - p1EffectiveCpPct / 100)).toFixed(2);
+    if (p1CpOffset !== this.cache.p1CpOffset) {
+      this.cache.p1CpOffset = p1CpOffset;
+      if (this.dom.p1CpRing) {
+        this.dom.p1CpRing.style.strokeDashoffset = p1CpOffset;
+      }
+    }
+
+    if (snapshot.p1SpecialReady !== this.cache.p1SpecialReady) {
+      this.cache.p1SpecialReady = snapshot.p1SpecialReady;
+      this.dom.p1CircleHud?.classList.toggle('is-special-ready', snapshot.p1SpecialReady);
+      this.dom.rightCombatStick?.classList.toggle('is-special-ready', snapshot.p1SpecialReady);
+      this.dom.rightSpecialHoldArc?.classList.toggle('is-ready', snapshot.p1SpecialReady);
+      if (!this.rightInSpecialWedge) {
+        this.syncRightSpecialArcDom(0);
+      }
     }
 
     const p1StarsCount = Math.max(0, Math.floor(snapshot.p1StoredSpecials));
-    const p1SpecialsText = `\u2605\u00d7${p1StarsCount}`;
+    const p1HasSpecials = p1StarsCount > 0;
+    const p1SpecialsText = p1StarsCount > 1 ? `\u2605${p1StarsCount}` : '\u2605';
     if (p1SpecialsText !== this.cache.p1SpecialsText) {
       this.cache.p1SpecialsText = p1SpecialsText;
       if (this.dom.p1SpecialsStars) {
         this.dom.p1SpecialsStars.textContent = p1SpecialsText;
       }
     }
-    const p1HasSpecials = p1StarsCount > 0;
     if (p1HasSpecials !== this.cache.p1HasSpecials) {
       this.cache.p1HasSpecials = p1HasSpecials;
-      this.dom.p1SpecialsStars?.classList.toggle('has-stars', p1HasSpecials);
+      if (this.dom.p1SpecialsStars) {
+        this.dom.p1SpecialsStars.hidden = !p1HasSpecials;
+      }
     }
 
-    if (snapshot.p1SpecialReady !== this.cache.p1SpecialBtnReady) {
-      this.cache.p1SpecialBtnReady = snapshot.p1SpecialReady;
-      this.dom.btnTouchSpecial?.classList.toggle('is-ready', snapshot.p1SpecialReady);
+    // Player 1 Active Micro-Pills (Combo & Hobbles only when active)
+    const p1ComboVisible = snapshot.p1Combo >= 2;
+    if (p1ComboVisible) {
+      const p1ComboText = `${snapshot.p1Combo}x`;
+      if (p1ComboText !== this.cache.p1ComboText) {
+        this.cache.p1ComboText = p1ComboText;
+        if (this.dom.p1Combo) {
+          this.dom.p1Combo.textContent = p1ComboText;
+        }
+      }
     }
-
-    // Player 1 Active Path & Hobble / Status Chips
-    const p1PathText = `Path: ${snapshot.p1PathLabel || 'Lv1 Brawler'}`;
-    if (p1PathText !== this.cache.p1PathText) {
-      this.cache.p1PathText = p1PathText;
-      if (this.dom.p1PathChip) {
-        this.dom.p1PathChip.textContent = p1PathText;
+    if (p1ComboVisible !== this.cache.p1ComboVisible) {
+      this.cache.p1ComboVisible = p1ComboVisible;
+      if (this.dom.p1Combo) {
+        this.dom.p1Combo.hidden = !p1ComboVisible;
       }
     }
 
@@ -993,23 +1103,7 @@ export class InputController {
       this.renderStatusRow(this.dom.p1StatusRow, p1Statuses);
     }
 
-    // Player 1 Combo Callout
-    const p1ComboVisible = snapshot.p1Combo >= 2;
-    if (p1ComboVisible) {
-      const p1ComboText = `${snapshot.p1Combo}x COMBO!`;
-      if (p1ComboText !== this.cache.p1ComboText) {
-        this.cache.p1ComboText = p1ComboText;
-        if (this.dom.p1Combo) {
-          this.dom.p1Combo.textContent = p1ComboText;
-        }
-      }
-    }
-    if (p1ComboVisible !== this.cache.p1ComboVisible) {
-      this.cache.p1ComboVisible = p1ComboVisible;
-      this.dom.p1Combo?.classList.toggle('is-visible', p1ComboVisible);
-    }
-
-    // Player 2 Name & HP
+    // Player 2 Name & Circular Gauge
     if (snapshot.p2Name !== this.cache.p2Name) {
       this.cache.p2Name = snapshot.p2Name;
       if (this.dom.p2Name) {
@@ -1019,101 +1113,64 @@ export class InputController {
 
     const p2ClampedHp = Math.max(0, Math.ceil(snapshot.p2Hp));
     const p2Max = Math.max(1, Math.round(snapshot.p2MaxHp));
-    const p2HpText = `${p2ClampedHp}/${p2Max}`;
-    if (p2HpText !== this.cache.p2HpText) {
-      this.cache.p2HpText = p2HpText;
+    const p2HpNumStr = String(p2ClampedHp);
+    if (p2HpNumStr !== this.cache.p2HpText) {
+      this.cache.p2HpText = p2HpNumStr;
       if (this.dom.p2HpText) {
-        this.dom.p2HpText.textContent = p2HpText;
+        this.dom.p2HpText.textContent = p2HpNumStr;
       }
     }
 
     const p2HpPct = Math.max(0, Math.min(100, (snapshot.p2Hp / p2Max) * 100));
-    const p2HpWidth = `${p2HpPct.toFixed(1)}%`;
-    if (p2HpWidth !== this.cache.p2HpWidth) {
-      this.cache.p2HpWidth = p2HpWidth;
-      if (this.dom.p2HpFill) {
-        this.dom.p2HpFill.style.width = p2HpWidth;
-      }
-      if (this.dom.p2HpGhost) {
-        this.dom.p2HpGhost.style.width = p2HpWidth;
-      }
-      if (this.dom.p2HpTrack) {
-        this.dom.p2HpTrack.setAttribute('aria-valuenow', String(Math.round(p2HpPct)));
+    const p2HpOffset = (HP_RING_CIRCUMFERENCE * (1 - p2HpPct / 100)).toFixed(2);
+    if (p2HpOffset !== this.cache.p2HpOffset) {
+      this.cache.p2HpOffset = p2HpOffset;
+      if (this.dom.p2HpRing) {
+        this.dom.p2HpRing.style.strokeDashoffset = p2HpOffset;
       }
     }
 
     const p2LowHp = p2HpPct > 0 && p2HpPct <= 25;
     if (p2LowHp !== this.cache.p2LowHp) {
       this.cache.p2LowHp = p2LowHp;
-      this.dom.p2HpTrack?.classList.toggle('is-low-hp', p2LowHp);
-    }
-
-    // Player 2 Stamina
-    const p2StamPct = Math.max(0, Math.min(100, snapshot.p2Stamina));
-    const p2StamWidth = `${p2StamPct.toFixed(1)}%`;
-    if (p2StamWidth !== this.cache.p2StaminaWidth) {
-      this.cache.p2StaminaWidth = p2StamWidth;
-      if (this.dom.p2StaminaFill) {
-        this.dom.p2StaminaFill.style.width = p2StamWidth;
-      }
-    }
-
-    // Player 2 Combat Points & Status Chips
-    const p2CpInt = Math.max(0, Math.floor(snapshot.p2CombatPoints));
-    const p2CpPct = Math.max(0, Math.min(100, (snapshot.p2CombatPoints / SPECIAL_COST) * 100));
-    const p2CpWidth = `${p2CpPct.toFixed(1)}%`;
-    if (p2CpWidth !== this.cache.p2CpWidth) {
-      this.cache.p2CpWidth = p2CpWidth;
-      if (this.dom.p2CpFill) {
-        this.dom.p2CpFill.style.width = p2CpWidth;
-      }
-      if (this.dom.p2CpTrack) {
-        this.dom.p2CpTrack.setAttribute('aria-valuenow', String(Math.round(p2CpPct)));
-      }
+      this.dom.p2CircleHud?.classList.toggle('is-low-hp', p2LowHp);
     }
 
     const p2StarsCount = Math.max(0, Math.floor(snapshot.p2StoredSpecials));
-    const p2CpReady = p2CpInt >= SPECIAL_COST || p2StarsCount > 0;
-    const p2CpText =
-      p2CpInt >= SPECIAL_COST
-        ? `SPECIAL READY! (${p2CpInt}/${SPECIAL_COST})`
-        : `CP ${p2CpInt}/${SPECIAL_COST}`;
-    if (p2CpText !== this.cache.p2CpText) {
-      this.cache.p2CpText = p2CpText;
-      if (this.dom.p2CpText) {
-        this.dom.p2CpText.textContent = p2CpText;
+    const p2SpecialReady = snapshot.p2CombatPoints >= SPECIAL_COST || p2StarsCount > 0;
+    const p2CpPct = Math.max(0, Math.min(100, (snapshot.p2CombatPoints / SPECIAL_COST) * 100));
+    const p2EffectiveCpPct = p2SpecialReady && p2CpPct < 10 ? 100 : p2CpPct;
+    const p2CpOffset = (CP_RING_CIRCUMFERENCE * (1 - p2EffectiveCpPct / 100)).toFixed(2);
+    if (p2CpOffset !== this.cache.p2CpOffset) {
+      this.cache.p2CpOffset = p2CpOffset;
+      if (this.dom.p2CpRing) {
+        this.dom.p2CpRing.style.strokeDashoffset = p2CpOffset;
       }
     }
-    if (p2CpReady !== this.cache.p2CpReady) {
-      this.cache.p2CpReady = p2CpReady;
-      this.dom.p2CpTrack?.classList.toggle('is-ready', p2CpReady);
-      this.dom.p2CpText?.classList.toggle('is-ready', p2CpReady);
+
+    if (p2SpecialReady !== this.cache.p2SpecialReady) {
+      this.cache.p2SpecialReady = p2SpecialReady;
+      this.dom.p2CircleHud?.classList.toggle('is-special-ready', p2SpecialReady);
     }
 
-    const p2SpecialsText = `\u2605\u00d7${p2StarsCount}`;
+    const p2HasSpecials = p2StarsCount > 0;
+    const p2SpecialsText = p2StarsCount > 1 ? `\u2605${p2StarsCount}` : '\u2605';
     if (p2SpecialsText !== this.cache.p2SpecialsText) {
       this.cache.p2SpecialsText = p2SpecialsText;
       if (this.dom.p2SpecialsStars) {
         this.dom.p2SpecialsStars.textContent = p2SpecialsText;
       }
     }
-    const p2HasSpecials = p2StarsCount > 0;
     if (p2HasSpecials !== this.cache.p2HasSpecials) {
       this.cache.p2HasSpecials = p2HasSpecials;
-      this.dom.p2SpecialsStars?.classList.toggle('has-stars', p2HasSpecials);
+      if (this.dom.p2SpecialsStars) {
+        this.dom.p2SpecialsStars.hidden = !p2HasSpecials;
+      }
     }
 
-    const p2Statuses = this.collectStatusBadges(snapshot.p2Hobbles, 0);
-    const p2StatusKey = p2Statuses.join('|');
-    if (p2StatusKey !== this.cache.p2StatusKey) {
-      this.cache.p2StatusKey = p2StatusKey;
-      this.renderStatusRow(this.dom.p2StatusRow, p2Statuses);
-    }
-
-    // Player 2 Combo Callout
     const p2ComboVisible = snapshot.p2Combo >= 2;
     if (p2ComboVisible) {
-      const p2ComboText = `${snapshot.p2Combo}x COMBO!`;
+      const p2ComboText = `${snapshot.p2Combo}x`;
       if (p2ComboText !== this.cache.p2ComboText) {
         this.cache.p2ComboText = p2ComboText;
         if (this.dom.p2Combo) {
@@ -1123,10 +1180,19 @@ export class InputController {
     }
     if (p2ComboVisible !== this.cache.p2ComboVisible) {
       this.cache.p2ComboVisible = p2ComboVisible;
-      this.dom.p2Combo?.classList.toggle('is-visible', p2ComboVisible);
+      if (this.dom.p2Combo) {
+        this.dom.p2Combo.hidden = !p2ComboVisible;
+      }
     }
 
-    // Center Round, Zoom, Distance, AI Mode & Transient Banner
+    const p2Statuses = this.collectStatusBadges(snapshot.p2Hobbles, 0);
+    const p2StatusKey = p2Statuses.join('|');
+    if (p2StatusKey !== this.cache.p2StatusKey) {
+      this.cache.p2StatusKey = p2StatusKey;
+      this.renderStatusRow(this.dom.p2StatusRow, p2Statuses);
+    }
+
+    // Menu Modal Match Status Readouts & Center Transient Round Banner
     if (snapshot.roundText !== this.cache.roundText) {
       this.cache.roundText = snapshot.roundText;
       if (this.dom.hudRound) {
@@ -1199,24 +1265,12 @@ export class InputController {
 
     this.dom.touchControls?.removeEventListener('contextmenu', this.onContextMenuBound);
     this.dom.leftThumbPad?.removeEventListener('pointerdown', this.onLeftPadPointerDownBound);
+    this.dom.rightCombatStick?.removeEventListener(
+      'pointerdown',
+      this.onRightStickPointerDownBound,
+    );
 
-    this.dom.btnTouchJump?.removeEventListener('pointerdown', this.onJumpPointerDownBound);
-    this.dom.btnTouchJump?.removeEventListener('click', this.onJumpClickFallbackBound);
-
-    this.dom.btnTouchPunch?.removeEventListener('pointerdown', this.onPunchPointerDownBound);
-    this.dom.btnTouchPunch?.removeEventListener('click', this.onPunchClickFallbackBound);
-
-    this.dom.btnTouchKick?.removeEventListener('pointerdown', this.onKickPointerDownBound);
-    this.dom.btnTouchKick?.removeEventListener('click', this.onKickClickFallbackBound);
-
-    this.dom.btnTouchDodge?.removeEventListener('pointerdown', this.onDodgePointerDownBound);
-    this.dom.btnTouchDodge?.removeEventListener('click', this.onDodgeClickFallbackBound);
-
-    this.dom.btnTouchSpecial?.removeEventListener('pointerdown', this.onSpecialPointerDownBound);
-    this.dom.btnTouchSpecial?.removeEventListener('click', this.onSpecialClickFallbackBound);
-
-    this.dom.btnMenu?.removeEventListener('click', this.onMenuBtnClickBound);
-    this.dom.btnAvatar?.removeEventListener('click', this.onAvatarBtnClickBound);
+    this.dom.btnBottomMenu?.removeEventListener('click', this.onMenuBtnClickBound);
     this.dom.btnAiMode?.removeEventListener('click', this.onAiModeClickBound);
     this.dom.btnRematch?.removeEventListener('click', this.onRematchClickBound);
     this.dom.btnToggleTouch?.removeEventListener('click', this.onToggleTouchClickBound);
@@ -1249,34 +1303,11 @@ export class InputController {
     this.dom.leftThumbPad?.addEventListener('pointerdown', this.onLeftPadPointerDownBound, {
       passive: false,
     });
-
-    this.dom.btnTouchJump?.addEventListener('pointerdown', this.onJumpPointerDownBound, {
+    this.dom.rightCombatStick?.addEventListener('pointerdown', this.onRightStickPointerDownBound, {
       passive: false,
     });
-    this.dom.btnTouchJump?.addEventListener('click', this.onJumpClickFallbackBound);
 
-    this.dom.btnTouchPunch?.addEventListener('pointerdown', this.onPunchPointerDownBound, {
-      passive: false,
-    });
-    this.dom.btnTouchPunch?.addEventListener('click', this.onPunchClickFallbackBound);
-
-    this.dom.btnTouchKick?.addEventListener('pointerdown', this.onKickPointerDownBound, {
-      passive: false,
-    });
-    this.dom.btnTouchKick?.addEventListener('click', this.onKickClickFallbackBound);
-
-    this.dom.btnTouchDodge?.addEventListener('pointerdown', this.onDodgePointerDownBound, {
-      passive: false,
-    });
-    this.dom.btnTouchDodge?.addEventListener('click', this.onDodgeClickFallbackBound);
-
-    this.dom.btnTouchSpecial?.addEventListener('pointerdown', this.onSpecialPointerDownBound, {
-      passive: false,
-    });
-    this.dom.btnTouchSpecial?.addEventListener('click', this.onSpecialClickFallbackBound);
-
-    this.dom.btnMenu?.addEventListener('click', this.onMenuBtnClickBound);
-    this.dom.btnAvatar?.addEventListener('click', this.onAvatarBtnClickBound);
+    this.dom.btnBottomMenu?.addEventListener('click', this.onMenuBtnClickBound);
     this.dom.btnAiMode?.addEventListener('click', this.onAiModeClickBound);
     this.dom.btnRematch?.addEventListener('click', this.onRematchClickBound);
     this.dom.btnToggleTouch?.addEventListener('click', this.onToggleTouchClickBound);
@@ -1557,6 +1588,10 @@ export class InputController {
     prompt?.onConfirm(added);
   }
 
+  // =========================================================================
+  // KEYBOARD HANDLERS WITH FULL RIGHT-STICK SECTOR & DOWN-DIAGONAL PARITY
+  // =========================================================================
+
   private handleKeyDown(e: KeyboardEvent): void {
     if (isEditableElement(e.target)) {
       return;
@@ -1585,12 +1620,18 @@ export class InputController {
       case 'ArrowLeft':
         this.leftKeysHeld.add(code);
         this.lastHorizontalDir = -1;
+        if (!e.repeat) {
+          this.syncKeyboardDownDiagonalEdge();
+        }
         break;
 
       case 'KeyD':
       case 'ArrowRight':
         this.rightKeysHeld.add(code);
         this.lastHorizontalDir = 1;
+        if (!e.repeat) {
+          this.syncKeyboardDownDiagonalEdge();
+        }
         break;
 
       case 'KeyW':
@@ -1601,43 +1642,92 @@ export class InputController {
       case 'KeyS':
       case 'ArrowDown':
         this.downKeysHeld.add(code);
+        if (!e.repeat) {
+          this.syncKeyboardDownDiagonalEdge();
+        }
         break;
 
       case 'ControlLeft':
       case 'ControlRight':
         this.ctrlKeysHeld.add(code);
+        if (!e.repeat) {
+          this.syncKeyboardDownDiagonalEdge();
+        }
         break;
 
       case 'Space':
         if (!e.repeat) {
           this.kbJumpQueued = true;
         }
-        this.spaceHeld = true;
-        this.syncButtonPressedStates();
         break;
 
       case 'KeyJ':
         if (!e.repeat) {
           this.kbPunchQueued = true;
+          if (this.upKeysHeld.size > 0) {
+            this.kbSectorQueued = 'uppercut';
+          } else if (this.ctrlKeysHeld.size > 0) {
+            this.kbSectorQueued = 'low_punch';
+          } else if (this.downKeysHeld.size > 0) {
+            this.kbSectorQueued = 'body_shot';
+          } else {
+            this.kbSectorQueued = 'straight_punch';
+          }
         }
-        this.keyJHeld = true;
-        this.syncButtonPressedStates();
+        break;
+
+      case 'KeyU':
+        if (!e.repeat) {
+          this.kbPunchQueued = true;
+          this.kbSectorQueued = 'hook';
+        }
+        break;
+
+      case 'KeyY':
+        if (!e.repeat) {
+          this.kbPunchQueued = true;
+          this.kbSectorQueued = 'elbow';
+        }
         break;
 
       case 'KeyK':
         if (!e.repeat) {
           this.kbKickQueued = true;
+          if (this.upKeysHeld.size > 0) {
+            this.kbSectorQueued = 'high_kick';
+          } else if (this.downKeysHeld.size > 0 || this.ctrlKeysHeld.size > 0) {
+            this.kbSectorQueued = 'low_sweep';
+          } else {
+            this.kbSectorQueued = 'straight_kick';
+          }
         }
-        this.keyKHeld = true;
-        this.syncButtonPressedStates();
+        break;
+
+      case 'KeyO':
+        if (!e.repeat) {
+          this.kbKickQueued = true;
+          this.kbSectorQueued = 'higher_kick';
+        }
+        break;
+
+      case 'KeyM':
+        if (!e.repeat) {
+          this.kbKickQueued = true;
+          this.kbSectorQueued = 'leg_kick';
+        }
+        break;
+
+      case 'KeyN':
+        if (!e.repeat) {
+          this.kbKickQueued = true;
+          this.kbSectorQueued = 'stomp';
+        }
         break;
 
       case 'KeyI':
         if (!e.repeat) {
           this.kbSpecialQueued = true;
         }
-        this.keyIHeld = true;
-        this.syncButtonPressedStates();
         break;
 
       case 'KeyL':
@@ -1650,7 +1740,6 @@ export class InputController {
           } else {
             this.keyLDodgedOnPress = false;
           }
-          this.syncButtonPressedStates();
         }
         break;
 
@@ -1672,11 +1761,13 @@ export class InputController {
       case 'KeyA':
       case 'ArrowLeft':
         this.leftKeysHeld.delete(code);
+        this.syncKeyboardDownDiagonalEdge();
         break;
 
       case 'KeyD':
       case 'ArrowRight':
         this.rightKeysHeld.delete(code);
+        this.syncKeyboardDownDiagonalEdge();
         break;
 
       case 'KeyW':
@@ -1687,31 +1778,13 @@ export class InputController {
       case 'KeyS':
       case 'ArrowDown':
         this.downKeysHeld.delete(code);
+        this.syncKeyboardDownDiagonalEdge();
         break;
 
       case 'ControlLeft':
       case 'ControlRight':
         this.ctrlKeysHeld.delete(code);
-        break;
-
-      case 'Space':
-        this.spaceHeld = false;
-        this.syncButtonPressedStates();
-        break;
-
-      case 'KeyJ':
-        this.keyJHeld = false;
-        this.syncButtonPressedStates();
-        break;
-
-      case 'KeyK':
-        this.keyKHeld = false;
-        this.syncButtonPressedStates();
-        break;
-
-      case 'KeyI':
-        this.keyIHeld = false;
-        this.syncButtonPressedStates();
+        this.syncKeyboardDownDiagonalEdge();
         break;
 
       case 'KeyL':
@@ -1723,11 +1796,26 @@ export class InputController {
         }
         this.keyLHeld = false;
         this.keyLDodgedOnPress = false;
-        this.syncButtonPressedStates();
         break;
 
       default:
         break;
+    }
+  }
+
+  private syncKeyboardDownDiagonalEdge(): void {
+    const downHeld = this.downKeysHeld.size > 0 || this.ctrlKeysHeld.size > 0;
+    const horiz = this.computeKeyboardMoveX();
+    const sign: -1 | 0 | 1 = horiz > 0 ? 1 : horiz < 0 ? -1 : 0;
+
+    if (!downHeld || sign === 0) {
+      this.kbDownDiagLatchedSign = 0;
+      return;
+    }
+
+    if (this.kbDownDiagLatchedSign !== sign) {
+      this.kbDownDiagQueued = true;
+      this.kbDownDiagLatchedSign = sign;
     }
   }
 
@@ -1772,7 +1860,7 @@ export class InputController {
   }
 
   // =========================================================================
-  // MULTI-TOUCH POINTER HANDLERS (ISOLATED BY pointerId)
+  // DUAL RADIAL CONTROL STICKS (MULTI-TOUCH ISOLATED BY pointerId)
   // =========================================================================
 
   private handleLeftPadPointerDown(e: PointerEvent): void {
@@ -1780,7 +1868,6 @@ export class InputController {
       return;
     }
     e.preventDefault();
-    this.lastPointerStamp = performance.now();
     this.leftPadPointerId = e.pointerId;
 
     if (this.dom.leftThumbPad) {
@@ -1795,10 +1882,35 @@ export class InputController {
     this.updateLeftPadVector(e.clientX, e.clientY);
   }
 
+  private handleRightStickPointerDown(e: PointerEvent): void {
+    if (this.isModalOpen() || this.rightStickPointerId !== null) {
+      return;
+    }
+    e.preventDefault();
+    this.rightStickPointerId = e.pointerId;
+    this.rightStickArmedFromInner = true;
+    this.rightStickLastFiredSector = null;
+
+    if (this.dom.rightCombatStick) {
+      try {
+        this.dom.rightCombatStick.setPointerCapture(e.pointerId);
+      } catch {
+        // Synthetic test PointerEvents may not correspond to an active hardware pointer
+      }
+      this.dom.rightCombatStick.classList.add('is-active');
+    }
+
+    this.updateRightStickVector(e.clientX, e.clientY);
+  }
+
   private handleWindowPointerMove(e: PointerEvent): void {
     if (this.leftPadPointerId !== null && e.pointerId === this.leftPadPointerId) {
       e.preventDefault();
       this.updateLeftPadVector(e.clientX, e.clientY);
+    }
+    if (this.rightStickPointerId !== null && e.pointerId === this.rightStickPointerId) {
+      e.preventDefault();
+      this.updateRightStickVector(e.clientX, e.clientY);
     }
   }
 
@@ -1806,34 +1918,8 @@ export class InputController {
     if (this.leftPadPointerId !== null && e.pointerId === this.leftPadPointerId) {
       this.resetLeftPad();
     }
-
-    let changed = false;
-    if (this.jumpTouchPointers.delete(e.pointerId)) {
-      changed = true;
-    }
-    if (this.punchTouchPointers.delete(e.pointerId)) {
-      changed = true;
-    }
-    if (this.kickTouchPointers.delete(e.pointerId)) {
-      changed = true;
-    }
-    if (this.specialTouchPointers.delete(e.pointerId)) {
-      changed = true;
-    }
-
-    const dodgeRecord = this.dodgeTouchPointers.get(e.pointerId);
-    if (dodgeRecord) {
-      this.dodgeTouchPointers.delete(e.pointerId);
-      const heldDuration = performance.now() - dodgeRecord.downAt;
-      if (!this.isModalOpen() && !dodgeRecord.dodgedOnPress && heldDuration <= QUICK_DODGE_TAP_MS) {
-        this.touchDodgeQueued = true;
-      }
-      changed = true;
-    }
-
-    if (changed) {
-      this.lastPointerStamp = performance.now();
-      this.syncButtonPressedStates();
+    if (this.rightStickPointerId !== null && e.pointerId === this.rightStickPointerId) {
+      this.resetRightStick();
     }
   }
 
@@ -1841,26 +1927,8 @@ export class InputController {
     if (this.leftPadPointerId !== null && e.pointerId === this.leftPadPointerId) {
       this.resetLeftPad();
     }
-
-    let changed = false;
-    if (this.jumpTouchPointers.delete(e.pointerId)) {
-      changed = true;
-    }
-    if (this.punchTouchPointers.delete(e.pointerId)) {
-      changed = true;
-    }
-    if (this.kickTouchPointers.delete(e.pointerId)) {
-      changed = true;
-    }
-    if (this.specialTouchPointers.delete(e.pointerId)) {
-      changed = true;
-    }
-    if (this.dodgeTouchPointers.delete(e.pointerId)) {
-      changed = true;
-    }
-
-    if (changed) {
-      this.syncButtonPressedStates();
+    if (this.rightStickPointerId !== null && e.pointerId === this.rightStickPointerId) {
+      this.resetRightStick();
     }
   }
 
@@ -1880,49 +1948,68 @@ export class InputController {
     const halfW = rect.width * 0.5;
     const halfH = rect.height * 0.5;
 
-    const dx = (clientX - cx) / halfW;
-    const dy = (clientY - cy) / halfH;
+    const rawLx = (clientX - cx) / halfW;
+    const rawLy = (clientY - cy) / halfH;
+    const rawDist = Math.hypot(rawLx, rawLy);
+    const clampScale = rawDist > 1 ? 1 / rawDist : 1;
 
-    const dist = Math.hypot(dx, dy);
-    const clampScale = dist > 1 ? 1 / dist : 1;
-    const maxNubRadius = Math.max(18, halfW - 26);
-    const nubX = dx * clampScale * maxNubRadius;
-    const nubY = dy * clampScale * maxNubRadius;
+    const lx = rawLx * clampScale;
+    const ly = rawLy * clampScale;
+
+    const maxNubRadius = Math.max(18, halfW - 22);
+    const nubX = lx * maxNubRadius;
+    const nubY = ly * maxNubRadius;
 
     if (this.dom.leftThumbNub) {
       this.dom.leftThumbNub.style.transform = `translate3d(${nubX.toFixed(1)}px, ${nubY.toFixed(1)}px, 0)`;
     }
 
-    const absDx = Math.abs(dx);
-    if (absDx < PAD_DEADZONE_X) {
-      this.touchMoveX = 0;
-    } else {
-      const scaled = Math.min(1, (absDx - PAD_DEADZONE_X) / 0.54);
-      this.touchMoveX = Math.sign(dx) * Number(scaled.toFixed(3));
-    }
+    this.touchMoveX = Math.abs(lx) > LEFT_STICK_DEADZONE_X ? Number(lx.toFixed(3)) : 0;
 
-    if (dy < PAD_JUMP_FLICK_THRESHOLD) {
+    // Upward Jump / Leap Forward / Backflip
+    if (ly < LEFT_STICK_JUMP_THRESHOLD) {
       if (!this.touchUpFlickLatched) {
         this.touchJumpQueued = true;
         this.touchUpFlickLatched = true;
       }
-    } else if (dy > PAD_JUMP_FLICK_RELEASE) {
+    } else if (ly > LEFT_STICK_JUMP_REARM) {
       this.touchUpFlickLatched = false;
     }
 
-    if (dy < PAD_AIM_UP_THRESHOLD) {
-      this.touchAimY = -1;
-      this.touchCrouchHeld = false;
-    } else if (dy > PAD_AIM_DOWN_THRESHOLD) {
-      this.touchAimY = 1;
+    // Vertical Aim & Downward Crouch
+    if (ly > LEFT_STICK_CROUCH_THRESHOLD) {
       this.touchCrouchHeld = true;
-    } else {
-      this.touchAimY = 0;
+      this.touchAimY = 1;
+    } else if (ly < LEFT_STICK_AIM_UP_THRESHOLD) {
       this.touchCrouchHeld = false;
+      this.touchAimY = -1;
+    } else {
+      this.touchCrouchHeld = false;
+      this.touchAimY = 0;
     }
 
-    pad.classList.toggle('is-aim-up', this.touchAimY < 0);
-    pad.classList.toggle('is-aim-down', this.touchAimY > 0);
+    // Down-Diagonal Roll (Down+Back) / Low Slide Attack (Down+Forward)
+    const signX: -1 | 0 | 1 = lx > 0 ? 1 : lx < 0 ? -1 : 0;
+    if (
+      this.touchDownDiagLatchedSign !== 0 &&
+      (ly < LEFT_STICK_DIAG_REARM_Y ||
+        (signX !== 0 && signX !== this.touchDownDiagLatchedSign))
+    ) {
+      this.touchDownDiagLatchedSign = 0;
+    }
+
+    if (
+      ly > LEFT_STICK_DIAG_Y_THRESHOLD &&
+      Math.abs(lx) > LEFT_STICK_DIAG_X_THRESHOLD &&
+      signX !== 0 &&
+      this.touchDownDiagLatchedSign !== signX
+    ) {
+      this.touchDownDiagQueued = true;
+      this.touchDownDiagLatchedSign = signX;
+    }
+
+    pad.classList.toggle('is-aim-up', ly < LEFT_STICK_AIM_UP_THRESHOLD);
+    pad.classList.toggle('is-aim-down', ly > LEFT_STICK_DIAG_Y_THRESHOLD);
     pad.classList.toggle('is-move-left', this.touchMoveX < -0.1);
     pad.classList.toggle('is-move-right', this.touchMoveX > 0.1);
   }
@@ -1933,6 +2020,7 @@ export class InputController {
     this.touchAimY = 0;
     this.touchCrouchHeld = false;
     this.touchUpFlickLatched = false;
+    this.touchDownDiagLatchedSign = 0;
 
     if (this.dom.leftThumbNub) {
       this.dom.leftThumbNub.style.transform = 'translate3d(0px, 0px, 0)';
@@ -1948,105 +2036,201 @@ export class InputController {
     }
   }
 
-  private handleJumpPointerDown(e: PointerEvent): void {
-    if (this.isModalOpen()) {
+  private updateRightStickVector(clientX: number, clientY: number): void {
+    const stick = this.dom.rightCombatStick;
+    if (!stick) {
       return;
     }
-    e.preventDefault();
-    e.stopPropagation();
-    this.lastPointerStamp = performance.now();
-    this.jumpTouchPointers.add(e.pointerId);
-    this.touchJumpQueued = true;
-    this.syncButtonPressedStates();
-  }
 
-  private handlePunchPointerDown(e: PointerEvent): void {
-    if (this.isModalOpen()) {
+    const rect = stick.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
       return;
     }
-    e.preventDefault();
-    e.stopPropagation();
-    this.lastPointerStamp = performance.now();
-    this.punchTouchPointers.add(e.pointerId);
-    this.touchPunchQueued = true;
-    this.syncButtonPressedStates();
-  }
 
-  private handleKickPointerDown(e: PointerEvent): void {
-    if (this.isModalOpen()) {
+    const cx = rect.left + rect.width * 0.5;
+    const cy = rect.top + rect.height * 0.5;
+    const halfW = rect.width * 0.5;
+    const halfH = rect.height * 0.5;
+
+    const rawRx = (clientX - cx) / halfW;
+    const rawRy = (clientY - cy) / halfH;
+    const rawDist = Math.hypot(rawRx, rawRy);
+    const dist = Math.min(1, rawDist);
+    const clampScale = rawDist > 1 ? 1 / rawDist : 1;
+
+    const rx = rawRx * clampScale;
+    const ry = rawRy * clampScale;
+    const angleDeg = (Math.atan2(rawRy, rawRx) * 180) / Math.PI;
+
+    const maxNubRadius = Math.max(20, halfW - 20);
+    const nubX = rx * maxNubRadius;
+    const nubY = ry * maxNubRadius;
+    if (this.dom.rightStickNub) {
+      this.dom.rightStickNub.style.transform = `translate3d(${nubX.toFixed(1)}px, ${nubY.toFixed(1)}px, 0)`;
+    }
+
+    // Re-arm inner threshold (< 0.38)
+    if (dist < RIGHT_STICK_REARM_INNER_DIST) {
+      this.rightStickArmedFromInner = true;
+      this.rightStickLastFiredSector = null;
+    }
+
+    // Center Circle (< 0.36) OR Bottom Block Wedge (dist >= 0.36 && 74°..106°)
+    const inCenterBlock = dist < RIGHT_STICK_CENTER_BLOCK_MAX;
+    const inBottomBlock =
+      dist >= RIGHT_STICK_CENTER_BLOCK_MAX && angleDeg >= 74 && angleDeg <= 106;
+    this.rightBlockHeld = inCenterBlock || inBottomBlock;
+    stick.classList.toggle('is-blocking', this.rightBlockHeld);
+
+    // Top Special Hold Wedge (dist >= 0.40 && -108°..-72°)
+    const inTopSpecial =
+      dist >= RIGHT_STICK_SECTOR_MIN_DIST && angleDeg >= -108 && angleDeg <= -72;
+    if (inTopSpecial) {
+      if (!this.rightInSpecialWedge) {
+        this.rightInSpecialWedge = true;
+        this.rightSpecialHoldMs = 0;
+        this.rightSpecialFiredThisHold = false;
+        this.rightSpecialLastTickMs = performance.now();
+      }
+      this.rightStickCurrentSector = null;
+      this.rightStickCurrentDist = dist;
+      this.rightStickLastFiredSector = null;
+      this.renderRightStickHighlight(TOP_SPECIAL_WEDGE, 'Hold Special');
       return;
     }
-    e.preventDefault();
-    e.stopPropagation();
-    this.lastPointerStamp = performance.now();
-    this.kickTouchPointers.add(e.pointerId);
-    this.touchKickQueued = true;
-    this.syncButtonPressedStates();
-  }
 
-  private handleSpecialPointerDown(e: PointerEvent): void {
-    if (this.isModalOpen()) {
+    if (this.rightInSpecialWedge) {
+      this.rightInSpecialWedge = false;
+      this.rightSpecialHoldMs = 0;
+      this.rightSpecialFiredThisHold = false;
+      this.syncRightSpecialArcDom(0);
+    }
+
+    if (inCenterBlock) {
+      this.rightStickCurrentSector = null;
+      this.rightStickCurrentDist = dist;
+      this.renderRightStickHighlight(null, 'Block');
       return;
     }
-    e.preventDefault();
-    e.stopPropagation();
-    this.lastPointerStamp = performance.now();
-    this.specialTouchPointers.add(e.pointerId);
-    this.touchSpecialQueued = true;
-    this.syncButtonPressedStates();
-  }
 
-  private handleDodgePointerDown(e: PointerEvent): void {
-    if (this.isModalOpen()) {
+    if (inBottomBlock) {
+      this.rightStickCurrentSector = null;
+      this.rightStickCurrentDist = dist;
+      this.rightStickLastFiredSector = null;
+      this.renderRightStickHighlight(BOTTOM_BLOCK_WEDGE, 'Block');
       return;
     }
-    e.preventDefault();
-    e.stopPropagation();
-    this.lastPointerStamp = performance.now();
-    const moving = this.computeEffectiveMoveX() !== 0;
-    if (moving) {
-      this.touchDodgeQueued = true;
+
+    if (dist < RIGHT_STICK_SECTOR_MIN_DIST) {
+      this.rightStickCurrentSector = null;
+      this.rightStickCurrentDist = dist;
+      this.renderRightStickHighlight(null, null);
+      return;
     }
-    this.dodgeTouchPointers.set(e.pointerId, {
-      downAt: performance.now(),
-      dodgedOnPress: moving,
-    });
-    this.syncButtonPressedStates();
+
+    const sector = classifyRightStickSector(angleDeg);
+    this.rightStickCurrentSector = sector;
+    this.rightStickCurrentDist = dist;
+
+    if (!sector) {
+      this.renderRightStickHighlight(null, null);
+      return;
+    }
+
+    const spec = SECTOR_WEDGE_SPECS[sector];
+    this.renderRightStickHighlight(spec, spec.label);
+
+    const now = performance.now();
+    if (this.rightStickArmedFromInner) {
+      this.fireRightStickSector(sector, now);
+    } else if (
+      dist >= RIGHT_STICK_SWEEP_MIN_DIST &&
+      sector !== this.rightStickLastFiredSector &&
+      now - this.rightStickLastFireAtMs >= RIGHT_STICK_SWEEP_CADENCE_MS
+    ) {
+      this.fireRightStickSector(sector, now);
+    }
   }
 
-  private syncButtonPressedStates(): void {
-    this.dom.btnTouchJump?.classList.toggle(
-      'is-pressed',
-      this.spaceHeld || this.jumpTouchPointers.size > 0,
-    );
-    this.dom.btnTouchPunch?.classList.toggle(
-      'is-pressed',
-      this.keyJHeld || this.punchTouchPointers.size > 0,
-    );
-    this.dom.btnTouchKick?.classList.toggle(
-      'is-pressed',
-      this.keyKHeld || this.kickTouchPointers.size > 0,
-    );
-    this.dom.btnTouchDodge?.classList.toggle(
-      'is-pressed',
-      this.keyLHeld || this.dodgeTouchPointers.size > 0,
-    );
-    this.dom.btnTouchSpecial?.classList.toggle(
-      'is-pressed',
-      this.keyIHeld || this.specialTouchPointers.size > 0,
-    );
+  private fireRightStickSector(sector: RightStickSector, now: number): void {
+    this.touchSectorQueued = sector;
+    if (isLeftHitSector(sector)) {
+      this.touchPunchQueued = true;
+    } else {
+      this.touchKickQueued = true;
+    }
+    this.rightStickArmedFromInner = false;
+    this.rightStickLastFiredSector = sector;
+    this.rightStickLastFireAtMs = now;
+  }
+
+  private renderRightStickHighlight(spec: WedgeSpec | null, label: string | null): void {
+    const wedgeEl = this.dom.rightStickActiveWedge;
+    if (wedgeEl) {
+      if (spec) {
+        wedgeEl.setAttribute('d', describeAnnularWedge(34, 95, spec.startDeg, spec.endDeg));
+        wedgeEl.setAttribute(
+          'class',
+          `right-stick__active-wedge is-${spec.tone}`,
+        );
+      } else {
+        wedgeEl.setAttribute('d', '');
+        wedgeEl.setAttribute('class', 'right-stick__active-wedge');
+      }
+    }
+
+    const calloutEl = this.dom.rightStickSectorLabel;
+    if (calloutEl) {
+      if (label) {
+        calloutEl.textContent = label;
+        calloutEl.hidden = false;
+      } else {
+        calloutEl.hidden = true;
+      }
+    }
+  }
+
+  private syncRightSpecialArcDom(progress: number): void {
+    const arc = this.dom.rightSpecialHoldArc;
+    if (!arc) {
+      return;
+    }
+    if (progress > 0) {
+      arc.classList.add('is-holding');
+      const offset = Math.max(0, Math.min(100, 100 * (1 - progress)));
+      arc.style.strokeDashoffset = offset.toFixed(1);
+    } else {
+      arc.classList.remove('is-holding');
+      arc.style.strokeDashoffset = '';
+    }
+  }
+
+  private resetRightStick(): void {
+    this.rightStickPointerId = null;
+    this.rightBlockHeld = false;
+    this.rightStickArmedFromInner = true;
+    this.rightStickCurrentSector = null;
+    this.rightStickCurrentDist = 0;
+    this.rightStickLastFiredSector = null;
+    this.rightInSpecialWedge = false;
+    this.rightSpecialHoldMs = 0;
+    this.rightSpecialFiredThisHold = false;
+
+    if (this.dom.rightStickNub) {
+      this.dom.rightStickNub.style.transform = 'translate3d(0px, 0px, 0)';
+    }
+    if (this.dom.rightCombatStick) {
+      this.dom.rightCombatStick.classList.remove('is-active', 'is-blocking');
+    }
+    this.renderRightStickHighlight(null, null);
+    this.syncRightSpecialArcDom(0);
   }
 
   private toggleTouchControls(): void {
     this.touchControlsVisible = !this.touchControlsVisible;
     if (!this.touchControlsVisible) {
       this.resetLeftPad();
-      this.jumpTouchPointers.clear();
-      this.punchTouchPointers.clear();
-      this.kickTouchPointers.clear();
-      this.specialTouchPointers.clear();
-      this.dodgeTouchPointers.clear();
-      this.syncButtonPressedStates();
+      this.resetRightStick();
     }
     this.syncTouchVisibilityDom();
   }
@@ -2066,12 +2250,16 @@ export class InputController {
     this.kbKickQueued = false;
     this.kbDodgeQueued = false;
     this.kbSpecialQueued = false;
+    this.kbSectorQueued = null;
+    this.kbDownDiagQueued = false;
 
     this.touchJumpQueued = false;
     this.touchPunchQueued = false;
     this.touchKickQueued = false;
     this.touchDodgeQueued = false;
     this.touchSpecialQueued = false;
+    this.touchSectorQueued = null;
+    this.touchDownDiagQueued = false;
   }
 
   private resetAllInputs(): void {
@@ -2080,20 +2268,12 @@ export class InputController {
     this.upKeysHeld.clear();
     this.downKeysHeld.clear();
     this.ctrlKeysHeld.clear();
-    this.spaceHeld = false;
-    this.keyJHeld = false;
-    this.keyKHeld = false;
     this.keyLHeld = false;
-    this.keyIHeld = false;
     this.keyLDodgedOnPress = false;
+    this.kbDownDiagLatchedSign = 0;
 
     this.clearQueuedEdgeTriggers();
     this.resetLeftPad();
-    this.jumpTouchPointers.clear();
-    this.punchTouchPointers.clear();
-    this.kickTouchPointers.clear();
-    this.specialTouchPointers.clear();
-    this.dodgeTouchPointers.clear();
-    this.syncButtonPressedStates();
+    this.resetRightStick();
   }
 }

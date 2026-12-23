@@ -23,170 +23,96 @@
     <div id="game-root" aria-label="Stick Warriors Battle Arena"></div>
 
     <div id="ui-overlay">
-      <!-- Top Hand-Inked Notebook HUD -->
-      <header id="notebook-hud" class="notebook-hud" aria-label="Match Status HUD">
-        <!-- Left: Player 1 ("YOU") -->
-        <section id="hud-p1-card" class="fighter-card fighter-card--p1">
-          <div class="fighter-header">
-            <div class="fighter-title-group">
-              <span id="p1-name" class="fighter-name">YOU</span>
-              <span id="p1-skill-badge" class="skill-badge" title="Street Fighting Skill Level">
-                STAGE 1 &bull; LV <span id="p1-skill-level">1</span>
-              </span>
-            </div>
-            <span id="p1-hp-text" class="hp-readout">100/100</span>
+      <!-- Minimal Out-of-the-Way Top Circular Gauges (54x54 SVG Rings, 10px from edges) -->
+      <header id="notebook-hud" class="circle-hud-bar" aria-label="Match Status Gauges">
+        <!-- Top-Left: Player 1 Circular Gauge + Active Micro-Pills -->
+        <div class="circle-hud-slot circle-hud-slot--p1">
+          <div
+            id="p1-circle-hud"
+            class="circle-hud circle-hud--p1"
+            role="region"
+            aria-label="Player 1 Health and Special Gauge"
+          >
+            <svg class="circle-hud__svg" width="54" height="54" viewBox="0 0 54 54" aria-hidden="true">
+              <circle cx="27" cy="27" r="25" class="circle-hud__disc" />
+              <circle cx="27" cy="27" r="22" class="circle-hud__hp-track circle-hud__hp-track--p1" />
+              <circle
+                id="p1-hp-ring"
+                cx="27"
+                cy="27"
+                r="22"
+                class="circle-hud__hp-fill circle-hud__hp-fill--p1"
+                transform="rotate(-90 27 27)"
+              />
+              <circle cx="27" cy="27" r="16.5" class="circle-hud__cp-track" />
+              <circle
+                id="p1-cp-ring"
+                cx="27"
+                cy="27"
+                r="16.5"
+                class="circle-hud__cp-fill"
+                transform="rotate(-90 27 27)"
+              />
+            </svg>
+            <span id="p1-hp-text" class="circle-hud__hp-num">100</span>
+            <span
+              id="p1-specials-stars"
+              class="circle-hud__star-badge"
+              title="Stored Specials"
+              hidden
+            >&#9733;</span>
+          </div>
+
+          <div class="circle-hud__pills">
+            <span id="p1-combo" class="micro-pill micro-pill--combo-p1" aria-live="polite" hidden></span>
+            <div id="p1-status-row" class="micro-status-row" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <!-- Top-Right: Player 2 Circular Gauge + Active Micro-Pills -->
+        <div class="circle-hud-slot circle-hud-slot--p2">
+          <div class="circle-hud__pills circle-hud__pills--p2">
+            <div id="p2-status-row" class="micro-status-row micro-status-row--p2" aria-live="polite"></div>
+            <span id="p2-combo" class="micro-pill micro-pill--combo-p2" aria-live="polite" hidden></span>
           </div>
 
           <div
-            id="p1-hp-track"
-            class="sketch-bar sketch-bar--hp-p1"
-            role="progressbar"
-            aria-label="Player 1 Health"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow="100"
+            id="p2-circle-hud"
+            class="circle-hud circle-hud--p2"
+            role="region"
+            aria-label="Player 2 Health and Special Gauge"
           >
-            <div id="p1-hp-ghost" class="sketch-bar__ghost"></div>
-            <div id="p1-hp-fill" class="sketch-bar__fill"></div>
+            <svg class="circle-hud__svg" width="54" height="54" viewBox="0 0 54 54" aria-hidden="true">
+              <circle cx="27" cy="27" r="25" class="circle-hud__disc" />
+              <circle cx="27" cy="27" r="22" class="circle-hud__hp-track circle-hud__hp-track--p2" />
+              <circle
+                id="p2-hp-ring"
+                cx="27"
+                cy="27"
+                r="22"
+                class="circle-hud__hp-fill circle-hud__hp-fill--p2"
+                transform="rotate(-90 27 27)"
+              />
+              <circle cx="27" cy="27" r="16.5" class="circle-hud__cp-track" />
+              <circle
+                id="p2-cp-ring"
+                cx="27"
+                cy="27"
+                r="16.5"
+                class="circle-hud__cp-fill"
+                transform="rotate(-90 27 27)"
+              />
+            </svg>
+            <span id="p2-hp-text" class="circle-hud__hp-num circle-hud__hp-num--p2">100</span>
+            <span
+              id="p2-specials-stars"
+              class="circle-hud__star-badge circle-hud__star-badge--p2"
+              title="Rival Stored Specials"
+              hidden
+            >&#9733;</span>
           </div>
-
-          <div class="subbar-row">
-            <div id="p1-stamina-track" class="sketch-bar sketch-bar--stamina" aria-label="Player 1 Stamina">
-              <div id="p1-stamina-fill" class="sketch-bar__fill sketch-bar__fill--stamina-p1"></div>
-            </div>
-            <span id="p1-xp-chip" class="xp-chip">XP <span id="p1-xp-value">0</span></span>
-          </div>
-
-          <!-- Combat Points Meter & Stored Specials -->
-          <div class="cp-row">
-            <div
-              id="p1-cp-track"
-              class="sketch-bar sketch-bar--cp"
-              role="progressbar"
-              aria-label="Player 1 Combat Points"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow="0"
-            >
-              <div id="p1-cp-fill" class="sketch-bar__fill sketch-bar__fill--cp-p1"></div>
-            </div>
-            <span id="p1-cp-text" class="cp-readout">CP 0/100</span>
-            <span id="p1-specials-stars" class="specials-stars" title="Stored Special Items (Carry Across Rounds)">
-              &#9733;&times;0
-            </span>
-          </div>
-
-          <!-- Active Combat Path & Hobble / Status Chips -->
-          <div class="meta-status-bar">
-            <span id="p1-path-chip" class="path-chip">Path: Street Brawler</span>
-            <div id="p1-status-row" class="status-row" aria-live="polite"></div>
-          </div>
-
-          <div id="p1-combo" class="combo-callout combo-callout--p1" aria-live="polite"></div>
-        </section>
-
-        <!-- Center: Round Indicator, Camera Auto-Zoom Chip, and Margin Controls -->
-        <section id="hud-center" class="hud-center">
-          <div class="hud-center__top">
-            <span id="hud-round" class="round-pill">ROUND 1</span>
-            <span id="hud-camera-chip" class="camera-chip" title="1v1 Auto-Zoom and Fighter Separation">
-              <span id="hud-zoom">1.00x</span>
-              <span class="chip-sep">&bull;</span>
-              <span id="hud-distance">360px</span>
-            </span>
-          </div>
-
-          <div id="hud-margin-buttons" class="margin-buttons">
-            <button id="btn-menu" type="button" class="sketch-btn sketch-btn--menu" title="Open Game Modes &amp; Lab Menu">
-              MODES
-            </button>
-            <button id="btn-avatar" type="button" class="sketch-btn sketch-btn--avatar" title="Customize Avatar &amp; Combat Path">
-              AVATAR / PATH
-            </button>
-            <button id="btn-ai-mode" type="button" class="sketch-btn sketch-btn--ai">
-              AI: Street Brawler
-            </button>
-            <button id="btn-rematch" type="button" class="sketch-btn sketch-btn--rematch" title="Reset Match">
-              Rematch &#x21bb;
-            </button>
-            <button
-              id="btn-toggle-touch"
-              type="button"
-              class="sketch-btn sketch-btn--touch is-on"
-              aria-pressed="true"
-              title="Toggle On-Screen Touch Controls"
-            >
-              Touch: ON
-            </button>
-          </div>
-        </section>
-
-        <!-- Right: Player 2 ("RIVAL") -->
-        <section id="hud-p2-card" class="fighter-card fighter-card--p2">
-          <div class="fighter-header fighter-header--p2">
-            <span id="p2-hp-text" class="hp-readout">100/100</span>
-            <div class="fighter-title-group fighter-title-group--p2">
-              <span id="p2-role-badge" class="skill-badge skill-badge--p2">RED PEN</span>
-              <span id="p2-name" class="fighter-name fighter-name--p2">RIVAL</span>
-            </div>
-          </div>
-
-          <div
-            id="p2-hp-track"
-            class="sketch-bar sketch-bar--hp-p2"
-            role="progressbar"
-            aria-label="Player 2 Health"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            aria-valuenow="100"
-          >
-            <div id="p2-hp-ghost" class="sketch-bar__ghost sketch-bar__ghost--p2"></div>
-            <div id="p2-hp-fill" class="sketch-bar__fill sketch-bar__fill--p2"></div>
-          </div>
-
-          <div class="subbar-row subbar-row--p2">
-            <span id="p2-stance-chip" class="xp-chip xp-chip--p2">1V1 DUEL</span>
-            <div
-              id="p2-stamina-track"
-              class="sketch-bar sketch-bar--stamina sketch-bar--stamina-p2"
-              aria-label="Player 2 Stamina"
-            >
-              <div id="p2-stamina-fill" class="sketch-bar__fill sketch-bar__fill--stamina-p2"></div>
-            </div>
-          </div>
-
-          <!-- Player 2 Combat Points Meter -->
-          <div class="cp-row cp-row--p2">
-            <span id="p2-specials-stars" class="specials-stars specials-stars--p2" title="Rival Stored Specials">
-              &#9733;&times;0
-            </span>
-            <span id="p2-cp-text" class="cp-readout cp-readout--p2">CP 0/100</span>
-            <div
-              id="p2-cp-track"
-              class="sketch-bar sketch-bar--cp sketch-bar--cp-p2"
-              role="progressbar"
-              aria-label="Player 2 Combat Points"
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow="0"
-            >
-              <div id="p2-cp-fill" class="sketch-bar__fill sketch-bar__fill--cp-p2"></div>
-            </div>
-          </div>
-
-          <!-- Player 2 Active Hobble / Status Chips -->
-          <div class="meta-status-bar meta-status-bar--p2">
-            <div id="p2-status-row" class="status-row status-row--p2" aria-live="polite"></div>
-          </div>
-
-          <div id="p2-combo" class="combo-callout combo-callout--p2" aria-live="polite"></div>
-        </section>
+        </div>
       </header>
-
-      <!-- Subtle Desktop Keyboard Hint Strip (auto-hides below 720px) -->
-      <div id="keyboard-hint-strip" class="keyboard-hint-strip" aria-hidden="true">
-        WASD Move/Aim &bull; Space Jump &bull; Ctrl Crouch &bull; J Punch &bull; K Kick &bull; L Dodge/Block &bull; I Special
-      </div>
 
       <!-- Non-Blocking Sketched Notebook Toast -->
       <div id="notebook-toast" class="notebook-toast" role="status" aria-live="polite">
@@ -198,73 +124,153 @@
         <span id="round-banner-text" class="round-banner__text"></span>
       </div>
 
-      <!-- Mobile On-Screen Dual-Thumb Touch Controls (Visible by default out of the gate) -->
-      <div id="touch-controls" class="touch-controls" aria-label="On-Screen Touch Controls">
-        <!-- Left Thumb Zone: Sketched Analog/Directional Pad + Arc Jump Button -->
-        <div id="left-thumb-zone" class="left-thumb-zone">
-          <div id="left-thumb-pad" class="left-thumb-pad" role="application" aria-label="Left Thumb Movement and Aim Pad">
-            <span id="pad-label-up" class="pad-rim-label pad-rim-label--up">HIGH / JUMP</span>
-            <span id="pad-label-left" class="pad-dir-tick pad-dir-tick--left">&#9668;</span>
-            <span id="pad-label-right" class="pad-dir-tick pad-dir-tick--right">&#9658;</span>
-            <span id="pad-label-down" class="pad-rim-label pad-rim-label--down">CROUCH / LOW</span>
-            <div class="pad-crosshair" aria-hidden="true"></div>
-            <div id="left-thumb-nub" class="left-thumb-nub" aria-hidden="true">
-              <span class="nub-spiral"></span>
-            </div>
-          </div>
+      <!-- Dual Radial Hand-Drawn Control Sticks -->
+      <div id="touch-controls" class="touch-controls" aria-label="On-Screen Dual Stick Controls">
+        <!-- Left Control Stick: Movement, Jump/Backflip, Crouch, Roll & Low Slide -->
+        <div
+          id="left-thumb-pad"
+          class="radial-stick left-thumb-pad"
+          role="application"
+          aria-label="Left Control Stick: Move, Jump, Flip, Crouch, Roll and Slide"
+        >
+          <svg class="radial-stick__svg" viewBox="-100 -100 200 200" aria-hidden="true">
+            <!-- Hand-sketched double ink outer ring -->
+            <circle cx="0" cy="0" r="95" class="stick-svg__outer" />
+            <circle cx="0.6" cy="-0.5" r="93.5" class="stick-svg__outer-sketch" />
 
-          <button id="btn-touch-jump" type="button" class="touch-jump-arc" aria-label="Jump">
-            <span class="touch-jump-arc__main">&#9650; JUMP</span>
-            <span class="touch-jump-arc__sub">SPACE</span>
-          </button>
+            <!-- Subtle crosshair & threshold arcs -->
+            <line x1="-82" y1="0" x2="82" y2="0" class="stick-svg__guide" />
+            <line x1="0" y1="-82" x2="0" y2="82" class="stick-svg__guide" />
+            <path d="M -66 -48 Q 0 -55 66 -48" class="stick-svg__threshold stick-svg__threshold--up" />
+            <path d="M -68 44 Q 0 51 68 44" class="stick-svg__threshold stick-svg__threshold--down" />
+            <circle cx="0" cy="0" r="21" class="stick-svg__deadzone" />
+
+            <!-- Rim Directional Hints -->
+            <text x="0" y="-73" text-anchor="middle" class="left-stick__hint left-stick__hint--up">&#8593; Jump</text>
+            <text x="-53" y="-51" text-anchor="middle" class="left-stick__hint left-stick__hint--diag">&#8598; Flip</text>
+            <text x="53" y="-51" text-anchor="middle" class="left-stick__hint left-stick__hint--diag">Leap &#8599;</text>
+
+            <text x="-79" y="4" text-anchor="middle" class="left-stick__arrow left-stick__arrow--left">&#9668;</text>
+            <text x="79" y="4" text-anchor="middle" class="left-stick__arrow left-stick__arrow--right">&#9658;</text>
+
+            <text x="-53" y="59" text-anchor="middle" class="left-stick__hint left-stick__hint--diag-low">&#8601; Roll</text>
+            <text x="53" y="59" text-anchor="middle" class="left-stick__hint left-stick__hint--diag-low">Slide &#8600;</text>
+            <text x="0" y="81" text-anchor="middle" class="left-stick__hint left-stick__hint--down">&#8595; Low</text>
+          </svg>
+
+          <div id="left-thumb-nub" class="stick-nub stick-nub--left" aria-hidden="true">
+            <span class="stick-nub__dot"></span>
+          </div>
         </div>
 
-        <!-- Right Thumb Combat Cluster: Ergonomic Fighting Arc -->
-        <div id="right-thumb-cluster" class="right-thumb-cluster">
-          <button
-            id="btn-touch-dodge"
-            type="button"
-            class="combat-btn combat-btn--dodge"
-            aria-label="Dodge or Hold to Block"
-          >
-            <span class="combat-btn__main">DODGE</span>
-            <span class="combat-btn__sub">L / HOLD BLOCK</span>
-          </button>
+        <!-- Right Control Stick: Exact Radial Design from User's Sketch -->
+        <div
+          id="right-combat-stick"
+          class="radial-stick right-combat-stick"
+          role="application"
+          aria-label="Right Combat Stick: Center or Bottom Block, Top Hold Special, Left Hit Sectors, Right Kick Sectors"
+        >
+          <span id="right-stick-sector-label" class="right-stick-callout" aria-hidden="true" hidden></span>
 
-          <button
-            id="btn-touch-punch"
-            type="button"
-            class="combat-btn combat-btn--punch"
-            aria-label="Punch"
-          >
-            <span class="combat-btn__main">PUNCH</span>
-            <span class="combat-btn__sub">J</span>
-          </button>
+          <svg class="radial-stick__svg right-stick__svg" viewBox="-100 -100 200 200" aria-hidden="true">
+            <!-- Hand-sketched outer perimeter ring -->
+            <circle cx="0" cy="0" r="95" class="stick-svg__outer" />
+            <circle cx="-0.6" cy="0.6" r="93.6" class="stick-svg__outer-sketch" />
 
-          <button
-            id="btn-touch-kick"
-            type="button"
-            class="combat-btn combat-btn--kick"
-            aria-label="Kick"
-          >
-            <span class="combat-btn__main">KICK</span>
-            <span class="combat-btn__sub">K</span>
-          </button>
+            <!-- Dynamic active sector highlight wedge -->
+            <path id="right-stick-active-wedge" d="" class="right-stick__active-wedge" />
 
-          <button
-            id="btn-touch-special"
-            type="button"
-            class="combat-btn combat-btn--special"
-            aria-label="Special Attack"
-          >
-            <span class="combat-btn__main">SPEC</span>
-            <span class="combat-btn__sub">I</span>
-          </button>
+            <!-- Vertical split above & below center Block circle (dividing Left Hit vs Right Kick) -->
+            <line x1="0" y1="-34" x2="0" y2="-61" class="right-stick__half-divider" />
+            <line x1="0" y1="-87" x2="0" y2="-95" class="right-stick__half-divider" />
+            <line x1="0" y1="34" x2="0" y2="66" class="right-stick__half-divider" />
+            <line x1="0" y1="87" x2="0" y2="95" class="right-stick__half-divider" />
+
+            <!-- Top Special (-108°..-72°) & Bottom Block (+74°..+106°) wedge boundary lines -->
+            <line x1="-10.5" y1="-32.3" x2="-29.4" y2="-90.4" class="right-stick__zone-ray right-stick__zone-ray--special" />
+            <line x1="10.5" y1="-32.3" x2="29.4" y2="-90.4" class="right-stick__zone-ray right-stick__zone-ray--special" />
+            <line x1="9.4" y1="32.7" x2="26.2" y2="91.3" class="right-stick__zone-ray" />
+            <line x1="-9.4" y1="32.7" x2="-26.2" y2="91.3" class="right-stick__zone-ray" />
+
+            <!-- Outer Perimeter Radial Tick Marks for all 13 Hit & Kick Attack Sectors -->
+            <!-- Left Hit ticks: -132°, -154°, -170°, +166°, +136° -->
+            <line x1="-56.9" y1="-63.2" x2="-63.6" y2="-70.6" class="right-stick__tick" />
+            <line x1="-76.4" y1="-37.3" x2="-85.4" y2="-41.7" class="right-stick__tick" />
+            <line x1="-83.7" y1="-14.8" x2="-93.6" y2="-16.5" class="right-stick__tick" />
+            <line x1="-82.5" y1="20.6" x2="-92.2" y2="23.0" class="right-stick__tick" />
+            <line x1="-61.1" y1="59.1" x2="-68.3" y2="66.0" class="right-stick__tick" />
+
+            <!-- Right Kick ticks: -46°, -16°, +14°, +34°, +50°, +63° -->
+            <line x1="59.1" y1="-61.1" x2="66.0" y2="-68.3" class="right-stick__tick" />
+            <line x1="81.7" y1="-23.4" x2="91.3" y2="-26.2" class="right-stick__tick" />
+            <line x1="82.5" y1="20.6" x2="92.2" y2="23.0" class="right-stick__tick" />
+            <line x1="70.5" y1="47.5" x2="78.8" y2="53.1" class="right-stick__tick" />
+            <line x1="54.6" y1="65.1" x2="61.1" y2="72.8" class="right-stick__tick" />
+            <line x1="38.6" y1="75.7" x2="43.1" y2="84.7" class="right-stick__tick" />
+
+            <!-- Top Hold Special circular progress & ready-pulse arc (-108°..-72°) -->
+            <path
+              d="M -29.36 -90.35 A 95 95 0 0 1 29.36 -90.35"
+              class="right-stick__special-track"
+            />
+            <path
+              id="right-special-hold-arc"
+              d="M -29.36 -90.35 A 95 95 0 0 1 29.36 -90.35"
+              pathLength="100"
+              class="right-stick__special-arc"
+            />
+
+            <!-- Left Half ("Hit") & Right Half ("Kick") Main Ring Labels -->
+            <text x="-47" y="3.5" text-anchor="middle" class="right-stick__half-title right-stick__half-title--hit">Hit</text>
+            <text x="47" y="3.5" text-anchor="middle" class="right-stick__half-title right-stick__half-title--kick">Kick</text>
+
+            <!-- Top (12:00) Hold Special & Bottom (6:00) Block Labels -->
+            <text x="0" y="-76.5" text-anchor="middle" class="right-stick__cap-label right-stick__cap-label--special">Hold</text>
+            <text x="0" y="-68" text-anchor="middle" class="right-stick__cap-label right-stick__cap-label--special">Special</text>
+            <text x="0" y="80" text-anchor="middle" class="right-stick__cap-label right-stick__cap-label--block">Block</text>
+
+            <!-- Left Side ("Hit") Radial Sector Labels -->
+            <text x="-87.5" y="2.1" text-anchor="start" transform="rotate(60)" class="right-stick__sector-txt right-stick__sector-txt--hit">Uppercut</text>
+            <text x="-87.5" y="2.1" text-anchor="start" transform="rotate(37)" class="right-stick__sector-txt right-stick__sector-txt--hit">Hook</text>
+            <text x="-87.5" y="2.1" text-anchor="start" transform="rotate(18)" class="right-stick__sector-txt right-stick__sector-txt--hit">Elbow</text>
+            <text x="-87.5" y="2.1" text-anchor="start" transform="rotate(2)" class="right-stick__sector-txt right-stick__sector-txt--hit">Punch</text>
+            <text x="-87.5" y="2.1" text-anchor="start" transform="rotate(-29)" class="right-stick__sector-txt right-stick__sector-txt--hit">Body</text>
+            <text x="-87.5" y="2.1" text-anchor="start" transform="rotate(-59)" class="right-stick__sector-txt right-stick__sector-txt--hit">Low Hit</text>
+
+            <!-- Right Side ("Kick") Radial Sector Labels -->
+            <text x="87.5" y="2.1" text-anchor="end" transform="rotate(-59)" class="right-stick__sector-txt right-stick__sector-txt--kick">High Kick</text>
+            <text x="87.5" y="2.1" text-anchor="end" transform="rotate(-31)" class="right-stick__sector-txt right-stick__sector-txt--kick">Higher</text>
+            <text x="87.5" y="2.1" text-anchor="end" transform="rotate(-1)" class="right-stick__sector-txt right-stick__sector-txt--kick">Kick</text>
+            <text x="87.5" y="2.1" text-anchor="end" transform="rotate(24)" class="right-stick__sector-txt right-stick__sector-txt--kick">Lower</text>
+            <text x="87.5" y="2.1" text-anchor="end" transform="rotate(42)" class="right-stick__sector-txt right-stick__sector-txt--kick">Leg Kick</text>
+            <text x="87.5" y="2.1" text-anchor="end" transform="rotate(56.5)" class="right-stick__sector-txt right-stick__sector-txt--kick">Sweep</text>
+            <text x="87.5" y="2.1" text-anchor="end" transform="rotate(68.5)" class="right-stick__sector-txt right-stick__sector-txt--kick">Stomp</text>
+
+            <!-- Center Circle (r = 34%): Labeled "Block" -->
+            <circle id="right-stick-center-circle" cx="0" cy="0" r="34" class="right-stick__center-block" />
+            <circle cx="-0.4" cy="0.4" r="32.6" class="right-stick__center-sketch" />
+            <text x="0" y="4" text-anchor="middle" class="right-stick__center-label">Block</text>
+          </svg>
+
+          <div id="right-stick-nub" class="stick-nub stick-nub--right" aria-hidden="true">
+            <span class="stick-nub__dot stick-nub__dot--right"></span>
+          </div>
         </div>
       </div>
 
+      <!-- Single Small Bottom-Center Menu / Settings Button -->
+      <button
+        id="btn-bottom-menu"
+        type="button"
+        class="bottom-menu-pill"
+        aria-label="Open Menu and Settings"
+        title="Open Menu, Settings, Modes &amp; Fighter Lab"
+      >
+        &#9776; Menu
+      </button>
+
       <!-- =====================================================================
-           MODAL 1: NOTEBOOK MODE SELECTOR & AVATAR / PATH OVERLAY
+           MODAL 1: CONSOLIDATED NOTEBOOK MENU, SETTINGS, MODES & FIGHTER LAB
            ===================================================================== -->
       <div
         id="notebook-menu-modal"
@@ -278,12 +284,49 @@
           <div class="notebook-sheet__header">
             <div>
               <span class="sheet-kicker">COLLEGE-RULED COMBAT NOTEBOOK</span>
-              <h2 id="menu-modal-title" class="sheet-title">GAME MODES &amp; FIGHTER LAB</h2>
+              <h2 id="menu-modal-title" class="sheet-title">MENU, SETTINGS &amp; FIGHTER LAB</h2>
             </div>
             <button id="btn-close-menu" type="button" class="sketch-btn sketch-btn--close">
               Resume &#10005;
             </button>
           </div>
+
+          <!-- Consolidated Match Status & Quick Settings -->
+          <section class="sheet-section" aria-label="Match Status and Quick Settings">
+            <div class="menu-status-bar">
+              <div class="menu-status-chips">
+                <span id="hud-round" class="round-pill">Round 1</span>
+                <span id="hud-camera-chip" class="camera-chip" title="1v1 Auto-Zoom and Fighter Separation">
+                  <span id="hud-zoom">1.00x</span>
+                  <span class="chip-sep">&bull;</span>
+                  <span id="hud-distance">360px</span>
+                </span>
+                <span id="p1-path-chip" class="path-chip">Path: Street Brawler</span>
+                <span class="xp-chip">
+                  <span id="p1-name">YOU</span> &bull; LV <span id="p1-skill-level">1</span> &bull; XP
+                  <span id="p1-xp-value">0</span> &bull; vs <span id="p2-name">RIVAL</span>
+                </span>
+              </div>
+
+              <div class="menu-quick-actions">
+                <button id="btn-ai-mode" type="button" class="sketch-btn sketch-btn--ai">
+                  AI: Street Brawler
+                </button>
+                <button id="btn-rematch" type="button" class="sketch-btn sketch-btn--rematch" title="Reset Match">
+                  Rematch &#x21bb;
+                </button>
+                <button
+                  id="btn-toggle-touch"
+                  type="button"
+                  class="sketch-btn sketch-btn--touch is-on"
+                  aria-pressed="true"
+                  title="Toggle On-Screen Control Sticks"
+                >
+                  Touch: ON
+                </button>
+              </div>
+            </div>
+          </section>
 
           <!-- Play Modes Section -->
           <section class="sheet-section" aria-label="Play Modes">
@@ -292,7 +335,7 @@
               <!-- Arena Mode (1v1 — Active Test Level) -->
               <div class="mode-card mode-card--active">
                 <div class="mode-card__top">
-                  <span class="mode-card__title">Arena Mode (1v1 &mdash; Active Test Level)</span>
+                  <span class="mode-card__title">Arena Mode (1v1 &mdash; Active)</span>
                   <span class="roadmap-badge roadmap-badge--live">LIVE SANDBOX</span>
                 </div>
                 <p class="mode-card__desc">
@@ -335,7 +378,7 @@
           <!-- Embedded Avatar & Combat Path Test Bench -->
           <section class="sheet-section" aria-label="Avatar and Combat Path Test Bench">
             <div class="section-heading-row">
-              <h3 class="section-heading">2. AVATAR &amp; COMBAT PATH TEST BENCH</h3>
+              <h3 class="section-heading">2. AVATAR &amp; COMBAT PATH LAB</h3>
               <span class="stats-inline-pill js-profile-stats-summary">
                 SPD 0/10 &bull; STR 0/10 &bull; END 0/10 &bull; INT 0/10
               </span>
@@ -424,6 +467,41 @@
                     <em>Try breaking the stage crate to test path-locked Cyber Gun pickups!</em>
                   </p>
                 </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Compact Controls Cheat-Sheet -->
+          <section class="sheet-section" aria-label="Controls Cheat Sheet">
+            <h3 class="section-heading">3. CONTROLS CHEAT-SHEET</h3>
+            <div class="controls-cheatsheet">
+              <div class="cheat-card">
+                <strong class="cheat-card__title">Left Stick (Movement &amp; Evasion)</strong>
+                <p class="cheat-card__body">
+                  Drag left/right to walk &bull; Pull <strong>&#8593;</strong> to Jump, <strong>&#8599;</strong> Leap
+                  Forward, <strong>&#8598;</strong> Backflip &bull; Pull <strong>&#8595;</strong> to Crouch,
+                  <strong>&#8601;</strong> Down+Back to Roll, <strong>&#8600;</strong> Down+Forward for Low Slide Attack!
+                </p>
+              </div>
+              <div class="cheat-card">
+                <strong class="cheat-card__title">Right Stick (Radial Hit / Kick / Block)</strong>
+                <p class="cheat-card__body">
+                  Hold <strong>Center</strong> or <strong>6:00</strong> to Block &bull; Hold <strong>12:00</strong> for
+                  Special &bull; Left <strong>Hit</strong> arc: Uppercut, Hook, Elbow, Punch, Body, Low Hit &bull; Right
+                  <strong>Kick</strong> arc: High Kick, Higher, Kick, Lower, Leg Kick, Sweep, Stomp (roll thumb to chain!).
+                </p>
+              </div>
+              <div class="cheat-card cheat-card--full">
+                <strong class="cheat-card__title">Desktop Keyboard Parity</strong>
+                <p class="cheat-card__body">
+                  <strong>WASD / Arrows</strong> Move &amp; Aim &bull; <strong>Space</strong> Jump &bull;
+                  <strong>Ctrl / S</strong> Crouch (+ <strong>A/D</strong> Roll / Low Slide) &bull;
+                  <strong>J</strong> Punch (<strong>W+J</strong> Uppercut, <strong>S+J</strong> Body,
+                  <strong>Ctrl+J</strong> Low, <strong>U</strong> Hook, <strong>Y</strong> Elbow) &bull;
+                  <strong>K</strong> Kick (<strong>W+K</strong> High, <strong>O</strong> Higher,
+                  <strong>S/Ctrl+K</strong> Sweep, <strong>M</strong> Leg Kick, <strong>N</strong> Stomp) &bull;
+                  <strong>L</strong> Block / Tap Dodge &bull; <strong>I</strong> Special
+                </p>
               </div>
             </div>
           </section>

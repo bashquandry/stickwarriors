@@ -58,7 +58,7 @@ export class ObstacleField {
   private splinters: InkSplinter[];
   private splinterSalt: number;
 
-  private lastBoilSeed: number;
+  private wasShuddering: boolean;
   private dirty: boolean;
   private destroyed: boolean;
 
@@ -80,7 +80,7 @@ export class ObstacleField {
     this.splinters = [];
     this.splinterSalt = 1;
 
-    this.lastBoilSeed = -1;
+    this.wasShuddering = false;
     this.dirty = true;
     this.destroyed = false;
 
@@ -88,8 +88,8 @@ export class ObstacleField {
   }
 
   /**
-   * Updates splinter animations and redraws structures on ~9fps boil ticks
-   * (or at 60fps while hit-shudder / splinter bursts are active).
+   * Updates splinter animations and redraws structures only when state changes
+   * (or while hit-shudder / splinter bursts are active), with static non-boiling seeds.
    */
   public update(timeMs: number): void {
     if (this.destroyed) {
@@ -134,14 +134,17 @@ export class ObstacleField {
       this.lastCrateHitMs >= 0 &&
       timeMs - this.lastCrateHitMs < CRATE_SHUDDER_MS;
 
-    const boilSeed = SketchGraphics.getBoilSeed(timeMs, 9);
-    if (!this.dirty && !activeSplinters && !shudderActive && boilSeed === this.lastBoilSeed) {
+    if (this.wasShuddering && !shudderActive) {
+      this.dirty = true;
+    }
+    this.wasShuddering = shudderActive;
+
+    if (!this.dirty && !activeSplinters && !shudderActive) {
       return;
     }
 
-    this.lastBoilSeed = boilSeed;
     this.dirty = false;
-    this.render(boilSeed, timeMs);
+    this.render(timeMs);
   }
 
   /**
@@ -297,9 +300,10 @@ export class ObstacleField {
     this.crateHp = CRATE_MAX_HP;
     this.lastCrateHitMs = -1000;
     this.splinters = [];
+    this.wasShuddering = false;
     this.dirty = true;
     if (!this.destroyed) {
-      this.render(SketchGraphics.getBoilSeed(this.currentTimeMs, 9), this.currentTimeMs);
+      this.render(this.currentTimeMs);
       this.dirty = false;
     }
   }
@@ -353,11 +357,11 @@ export class ObstacleField {
     }
   }
 
-  private render(boilSeed: number, timeMs: number): void {
+  private render(timeMs: number): void {
     const g = this.graphics;
     g.clear();
 
-    this.drawPassThroughBench(g, boilSeed + 31);
+    this.drawPassThroughBench(g, 31);
 
     if (this.crateHp > 0) {
       let shudderX = 0;
@@ -368,13 +372,13 @@ export class ObstacleField {
           shudderX = Math.sin(sinceHit * 0.14) * 4.5 * decay;
         }
       }
-      this.drawDestructibleCrate(g, boilSeed + 137, shudderX);
+      this.drawDestructibleCrate(g, 137, shudderX);
     } else {
-      this.drawBrokenCrateRemnants(g, boilSeed + 193);
+      this.drawBrokenCrateRemnants(g, 193);
     }
 
     if (this.splinters.length > 0) {
-      this.drawSplinters(g, boilSeed, timeMs);
+      this.drawSplinters(g, timeMs);
     }
   }
 
@@ -878,7 +882,6 @@ export class ObstacleField {
 
   private drawSplinters(
     g: Phaser.GameObjects.Graphics,
-    boilSeed: number,
     timeMs: number,
   ): void {
     for (let i = 0; i < this.splinters.length; i++) {
@@ -896,7 +899,7 @@ export class ObstacleField {
         sp.y + dy,
         sp.color,
         sp.thickness,
-        boilSeed + sp.salt * 3.7,
+        sp.salt * 3.7,
         alpha,
         false,
       );
