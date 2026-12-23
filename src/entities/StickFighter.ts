@@ -17,6 +17,7 @@ import type {
 import {
   MAX_COMBAT_POINTS,
   SPECIAL_COST,
+  BLOCK_DAMAGE_TAKEN,
   STAT_EFFECTS,
   defaultAppearance,
   emptyStats,
@@ -96,9 +97,11 @@ interface ActiveAttackState {
   kind: AttackKind;
   elapsedMs: number;
   connected: boolean;
-  queuedNext: AttackKind | null;
   pulseIndex: number;
 }
+
+/** How long a remembered attack press stays valid once the fighter is free to move. */
+const INPUT_BUFFER_MS = 250;
 
 const WALK_SPEED = 340;
 const AIR_ACCEL = 1950;
@@ -581,6 +584,8 @@ export class StickFighter {
   private hitFlashMs = 0;
   private blockFlashMs = 0;
   private blockStunMs = 0;
+  private bufferedInput: InputState | null = null;
+  private bufferedInputMs = 0;
   private staminaRegenDelayMs = 0;
   private comboResetTimerMs = 0;
 
@@ -688,6 +693,18 @@ export class StickFighter {
       this.hp <= 0 ? 0 : clamp(Math.round(hpRatio * nextMaxHp), 1, nextMaxHp);
   }
 
+  /**
+   * Remembers the latest attack press so it plays as soon as the current move allows it.
+   * Also called by the scene during hitstop, when update() is paused.
+   */
+  public rememberAttackInput(input: InputState): void {
+    if (!hasAttackIntent(input)) {
+      return;
+    }
+    this.bufferedInput = { ...input };
+    this.bufferedInputMs = INPUT_BUFFER_MS;
+  }
+
   public canUseSpecial(): boolean {
     return (
       this.combatPoints >= SPECIAL_COST ||
@@ -785,6 +802,19 @@ export class StickFighter {
       this.crouchRiseTimerMs = 185;
     }
     this.wasCrouching = wantsCrouch;
+
+    if (
+      this.action === 'ko' ||
+      this.action === 'victory' ||
+      this.action === 'stunned' ||
+      this.action === 'frustrated' ||
+      this.action === 'hitstun' ||
+      this.action === 'knockdown'
+    ) {
+      this.clearBufferedInput();
+    } else {
+      input = this.resolveBufferedInput(input);
+    }
 
     if (this.action === 'ko') {
       this.updateKoPhysics(dt);
@@ -1150,7 +1180,7 @@ export class StickFighter {
     // 1. Manual guard check
     const canGuard = this.canGuardAttack(attack.aimZone);
     if (canGuard) {
-      const chipDamage = Math.max(1, Math.round(attack.damage * resistMult * 0.2));
+      const chipDamage = Math.max(1, Math.round(attack.damage * resistMult * BLOCK_DAMAGE_TAKEN.manual));
       this.hp = Math.max(0, this.hp - chipDamage);
       this.stamina = Math.max(0, this.stamina - 12);
       this.staminaRegenDelayMs = 450;
@@ -1187,7 +1217,7 @@ export class StickFighter {
       autoBlockChance > 0 &&
       Math.random() < autoBlockChance
     ) {
-      const mitigatedDamage = Math.max(1, Math.round(attack.damage * resistMult * 0.15));
+      const mitigatedDamage = Math.max(1, Math.round(attack.damage * resistMult * BLOCK_DAMAGE_TAKEN.auto));
       this.hp = Math.max(0, this.hp - mitigatedDamage);
       this.isCrouching = attack.aimZone === 'low';
       this.vx = awayDir * Math.max(95, Math.abs(attack.knockbackX) * 0.35);
@@ -1359,6 +1389,7 @@ export class StickFighter {
     this.hitFlashMs = 0;
     this.blockFlashMs = 0;
     this.blockStunMs = 0;
+    this.clearBufferedInput();
     this.staminaRegenDelayMs = 0;
 
     this.render();
@@ -1467,6 +1498,12 @@ export class StickFighter {
     if (this.blockFlashMs > 0) {
       this.blockFlashMs = Math.max(0, this.blockFlashMs - dtMs);
     }
+    if (this.bufferedInput !== null && !this.isCommittedToMove()) {
+      this.bufferedInputMs -= dtMs;
+      if (this.bufferedInputMs <= 0) {
+        this.clearBufferedInput();
+      }
+    }
     if (this.blockStunMs > 0) {
       this.blockStunMs = Math.max(0, this.blockStunMs - dtMs);
     }
@@ -1556,7 +1593,58 @@ export class StickFighter {
     }
   }
 
-  private selectTriggeredAttack(input: InputState): AttackKind | null {
+  private clearBufferedInput(): void {
+    this.bufferedInput = null;
+    this.bufferedInputMs = 0;
+  }
+
+  /** True while the fighter is committed to a move and cannot start a new one yet. */
+  private isCommittedToMove(): boolean {
+    return (
+      this.action === 'attack' ||
+      this.action === 'special' ||
+      this.action === 'dodge' ||
+      this.action === 'roll' ||
+      this.action === 'backflip' ||
+      this.blockStunMs > 0
+    );
+  }
+
+  /**
+   * Stores attack presses the fighter can't act on yet, and hands the stored press back
+   * on the first frame they can. A newer press always replaces an older one.
+   */
+  private resolveBufferedInput(input: InputState): InputState {
+    this.rememberAttackInput(input);
+    const buffered = this.bufferedInput;
+    if (buffered === null || this.isCommittedToMove()) {
+      return input;
+    }
+
+    const canStart = this.isGrounded || (!this.airAttackUsed && !buffered.specialJustPressed);
+    if (!canStart) {
+      return input;
+    }
+
+    this.clearBufferedInput();
+    if (hasAttackIntent(input)) {
+      return input;
+    }
+    return {
+      ...input,
+      aimY: buffered.aimY,
+      crouchHeld: buffered.crouchHeld,
+      punchJustPressed: buffered.punchJustPressed,
+      kickJustPressed: buffered.kickJustPressed,
+      specialJustPressed: buffered.specialJustPressed,
+      rightStickAttack: buffered.rightStickAttack,
+    };
+  }
+
+  private selectTriggeredAttack(
+    input: InputState,
+    crouching = this.isCrouching || input.crouchHeld,
+  ): AttackKind | null {
     const sector: RightStickSector | null = input.rightStickAttack ?? null;
 
     if (!this.isGrounded) {
@@ -1574,8 +1662,6 @@ export class StickFighter {
       }
       return null;
     }
-
-    const crouching = this.isCrouching || input.crouchHeld;
 
     if (sector !== null) {
       if (crouching) {
@@ -1660,7 +1746,6 @@ export class StickFighter {
       kind,
       elapsedMs: 0,
       connected: false,
-      queuedNext: null,
       pulseIndex: 0,
     };
 
@@ -1725,7 +1810,6 @@ export class StickFighter {
       kind,
       elapsedMs: 0,
       connected: false,
-      queuedNext: null,
       pulseIndex: 0,
     };
     this.vx = this.facing * spec.lungeVx;
@@ -1830,8 +1914,9 @@ export class StickFighter {
 
     const elapsedMs = BACKFLIP_DURATION_MS - Math.max(0, this.stateTimerMs);
     if (elapsedMs >= BACKFLIP_CANCEL_AFTER_MS && !this.isGrounded) {
-      const midairAttack = this.selectTriggeredAttack(input);
+      const midairAttack = this.selectTriggeredAttack(this.bufferedInput ?? input);
       if (midairAttack !== null) {
+        this.clearBufferedInput();
         this.stateTimerMs = 0;
         this.dodgeInvulnMs = 0;
         this.startAttack(midairAttack);
@@ -2012,17 +2097,6 @@ export class StickFighter {
     const totalMs = spec.startupMs + spec.activeMs + recoveryMs;
     const cancelWindowStartMs = spec.startupMs + spec.activeMs + 20;
 
-    // Fluid natural combo chaining for light/medium strikes (buffer during active, fire in recovery)
-    if (this.isGrounded && isChainableAttack(currentKind) && this.currentAttack.elapsedMs > 25) {
-      let candidate = this.selectTriggeredAttack(input);
-      if (currentKind === 'jab' && candidate === 'jab') {
-        candidate = 'cross';
-      }
-      if (candidate !== null && candidate !== currentKind) {
-        this.currentAttack.queuedNext = candidate;
-      }
-    }
-
     // Allow dodge or down-diagonal roll/slide canceling during recovery
     if (this.isGrounded && this.currentAttack.elapsedMs >= cancelWindowStartMs) {
       if (input.downDiagonalJustPressed) {
@@ -2045,11 +2119,22 @@ export class StickFighter {
         return;
       }
 
-      if (this.currentAttack.queuedNext !== null) {
-        const nextKind = this.currentAttack.queuedNext;
-        this.startAttack(nextKind);
-        this.integratePhysics(dt);
-        return;
+      // Light strikes chain early into a different remembered strike. Heavier strikes, and
+      // repeats of the same strike, play the remembered press once this one finishes.
+      if (this.bufferedInput !== null && isChainableAttack(currentKind)) {
+        let nextKind = this.selectTriggeredAttack(
+          this.bufferedInput,
+          this.bufferedInput.crouchHeld,
+        );
+        if (currentKind === 'jab' && nextKind === 'jab') {
+          nextKind = 'cross';
+        }
+        if (nextKind !== null && nextKind !== currentKind) {
+          this.clearBufferedInput();
+          this.startAttack(nextKind);
+          this.integratePhysics(dt);
+          return;
+        }
       }
     }
 
@@ -4846,6 +4931,15 @@ function isRightStickHitSector(sector: RightStickSector): boolean {
     sector === 'straight_punch' ||
     sector === 'body_shot' ||
     sector === 'low_punch'
+  );
+}
+
+function hasAttackIntent(input: InputState): boolean {
+  return (
+    input.punchJustPressed ||
+    input.kickJustPressed ||
+    input.specialJustPressed ||
+    (input.rightStickAttack ?? null) !== null
   );
 }
 

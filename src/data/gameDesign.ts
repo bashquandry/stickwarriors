@@ -30,6 +30,15 @@ export const STAT_EFFECTS = {
 } as const;
 
 /**
+ * Share of a hit's damage that still gets through a block.
+ * Manual blocking must always beat Intuition's automatic block.
+ */
+export const BLOCK_DAMAGE_TAKEN = {
+  manual: 0.1,
+  auto: 0.3,
+} as const;
+
+/**
  * Journey Mode Boss Betrayal multiplier:
  * Level 1 = 1.1 (+10%), Level 30 = 4.0 (+300%).
  */

@@ -27,13 +27,15 @@ Persisted in `localStorage` (`stickwarriors.profile.v2`) via `PlayerProfile`, co
 | **Speed** | `+4%` move/dodge speed, `-3%` attack recovery | `+40%` mobility, `-30%` recovery | Footsies spacing, whiff punishment, faster frame recovery |
 | **Strength** | `+6%` physical attack damage | `+60%` physical damage | Heavy combo scaling, faster crate breaking & KO thresholds |
 | **Endurance** | `+6` Max HP, `+3%` damage resist, `+5%` stamina regen | `+60` HP, `30%` mitigation, `+50%` stamina regen | Frontline durability and sustained dodge/block stamina |
-| **Intuition** | `+4.5%` passive **Auto-Guard** chance | `45%` passive Auto-Guard | Reflexively snaps neutral (`idle`/`walk`) fighters into guard, mitigating 85% hit damage (`AUTO-GUARD!`) |
+| **Intuition** | `+4.5%` passive **Auto-Guard** chance | `45%` passive Auto-Guard | Reflexively snaps neutral (`idle`/`walk`) fighters into guard, blocking 70% of hit damage (`AUTO-GUARD!`) |
 
 ### 1.3 Combat Points Meter, Specials & End-of-Round Skill Conversion
 Implemented in `src/progression/CombatPoints.ts` and `StickFighter`:
 - **Meter Cap & Costs**: `MAX_COMBAT_POINTS = 300`, `SPECIAL_COST = 100`, `POINTS_PER_SKILL_POINT = 25`.
 - **Earning & Losing CP**:
   - Clean physical strikes award base move points (`jab: 6`, `cross: 8`, `front_kick: 9`, `low_sweep: 9`, `air_kick: 10`, `uppercut: 11`, `high_kick: 11`) plus `+3 × (comboCount - 1)` combo momentum.
+  - **Input memory**: one attack press made during another move (or during hitstop) is remembered and plays as soon as that move allows. Light strikes chain early; heavier strikes play the next move when they finish.
+  - **Blocking**: a manual block stops 90% of hit damage and an Intuition Auto-Guard stops 70%, so timing a block yourself is always at least as good.
   - Attacking into a block still awards `+1 CP` chip pressure; executing a clean block awards the defender `+3 CP`.
   - Taking unblocked damage deducts `round(damage × 1.2)` CP, rewarding clean defense when banking for Skill Points.
   - Specials (`special_rush`, `cyber_shot`) spend meter/charges and refund `0 CP`.
