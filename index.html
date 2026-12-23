@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#fdfaf1" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Architects+Daughter&family=Caveat:wght@600;700&family=Patrick+Hand&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+    <title>Stick Warriors — Notebook Street Brawl</title>
+  </head>
+  <body>
+    <div id="game-root" aria-label="Stick Warriors Battle Arena"></div>
+
+    <div id="ui-overlay">
+      <!-- Top Hand-Inked Notebook HUD -->
+      <header id="notebook-hud" class="notebook-hud" aria-label="Match Status HUD">
+        <!-- Left: Player 1 ("YOU") -->
+        <section id="hud-p1-card" class="fighter-card fighter-card--p1">
+          <div class="fighter-header">
+            <div class="fighter-title-group">
+              <span id="p1-name" class="fighter-name">YOU</span>
+              <span id="p1-skill-badge" class="skill-badge" title="Street Fighting Skill Level">
+                STAGE 1 &bull; LV <span id="p1-skill-level">1</span>
+              </span>
+            </div>
+            <span id="p1-hp-text" class="hp-readout">100/100</span>
+          </div>
+
+          <div
+            id="p1-hp-track"
+            class="sketch-bar sketch-bar--hp-p1"
+            role="progressbar"
+            aria-label="Player 1 Health"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="100"
+          >
+            <div id="p1-hp-ghost" class="sketch-bar__ghost"></div>
+            <div id="p1-hp-fill" class="sketch-bar__fill"></div>
+          </div>
+
+          <div class="subbar-row">
+            <div id="p1-stamina-track" class="sketch-bar sketch-bar--stamina" aria-label="Player 1 Stamina">
+              <div id="p1-stamina-fill" class="sketch-bar__fill sketch-bar__fill--stamina-p1"></div>
+            </div>
+            <span id="p1-xp-chip" class="xp-chip">XP <span id="p1-xp-value">0</span></span>
+          </div>
+
+          <!-- Combat Points Meter & Stored Specials -->
+          <div class="cp-row">
+            <div
+              id="p1-cp-track"
+              class="sketch-bar sketch-bar--cp"
+              role="progressbar"
+              aria-label="Player 1 Combat Points"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <div id="p1-cp-fill" class="sketch-bar__fill sketch-bar__fill--cp-p1"></div>
+            </div>
+            <span id="p1-cp-text" class="cp-readout">CP 0/100</span>
+            <span id="p1-specials-stars" class="specials-stars" title="Stored Special Items (Carry Across Rounds)">
+              &#9733;&times;0
+            </span>
+          </div>
+
+          <!-- Active Combat Path & Hobble / Status Chips -->
+          <div class="meta-status-bar">
+            <span id="p1-path-chip" class="path-chip">Path: Street Brawler</span>
+            <div id="p1-status-row" class="status-row" aria-live="polite"></div>
+          </div>
+
+          <div id="p1-combo" class="combo-callout combo-callout--p1" aria-live="polite"></div>
+        </section>
+
+        <!-- Center: Round Indicator, Camera Auto-Zoom Chip, and Margin Controls -->
+        <section id="hud-center" class="hud-center">
+          <div class="hud-center__top">
+            <span id="hud-round" class="round-pill">ROUND 1</span>
+            <span id="hud-camera-chip" class="camera-chip" title="1v1 Auto-Zoom and Fighter Separation">
+              <span id="hud-zoom">1.00x</span>
+              <span class="chip-sep">&bull;</span>
+              <span id="hud-distance">360px</span>
+            </span>
+          </div>
+
+          <div id="hud-margin-buttons" class="margin-buttons">
+            <button id="btn-menu" type="button" class="sketch-btn sketch-btn--menu" title="Open Game Modes &amp; Lab Menu">
+              MODES
+            </button>
+            <button id="btn-avatar" type="button" class="sketch-btn sketch-btn--avatar" title="Customize Avatar &amp; Combat Path">
+              AVATAR / PATH
+            </button>
+            <button id="btn-ai-mode" type="button" class="sketch-btn sketch-btn--ai">
+              AI: Street Brawler
+            </button>
+            <button id="btn-rematch" type="button" class="sketch-btn sketch-btn--rematch" title="Reset Match">
+              Rematch &#x21bb;
+            </button>
+            <button
+              id="btn-toggle-touch"
+              type="button"
+              class="sketch-btn sketch-btn--touch is-on"
+              aria-pressed="true"
+              title="Toggle On-Screen Touch Controls"
+            >
+              Touch: ON
+            </button>
+          </div>
+        </section>
+
+        <!-- Right: Player 2 ("RIVAL") -->
+        <section id="hud-p2-card" class="fighter-card fighter-card--p2">
+          <div class="fighter-header fighter-header--p2">
+            <span id="p2-hp-text" class="hp-readout">100/100</span>
+            <div class="fighter-title-group fighter-title-group--p2">
+              <span id="p2-role-badge" class="skill-badge skill-badge--p2">RED PEN</span>
+              <span id="p2-name" class="fighter-name fighter-name--p2">RIVAL</span>
+            </div>
+          </div>
+
+          <div
+            id="p2-hp-track"
+            class="sketch-bar sketch-bar--hp-p2"
+            role="progressbar"
+            aria-label="Player 2 Health"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="100"
+          >
+            <div id="p2-hp-ghost" class="sketch-bar__ghost sketch-bar__ghost--p2"></div>
+            <div id="p2-hp-fill" class="sketch-bar__fill sketch-bar__fill--p2"></div>
+          </div>
+
+          <div class="subbar-row subbar-row--p2">
+            <span id="p2-stance-chip" class="xp-chip xp-chip--p2">1V1 DUEL</span>
+            <div
+              id="p2-stamina-track"
+              class="sketch-bar sketch-bar--stamina sketch-bar--stamina-p2"
+              aria-label="Player 2 Stamina"
+            >
+              <div id="p2-stamina-fill" class="sketch-bar__fill sketch-bar__fill--stamina-p2"></div>
+            </div>
+          </div>
+
+          <!-- Player 2 Combat Points Meter -->
+          <div class="cp-row cp-row--p2">
+            <span id="p2-specials-stars" class="specials-stars specials-stars--p2" title="Rival Stored Specials">
+              &#9733;&times;0
+            </span>
+            <span id="p2-cp-text" class="cp-readout cp-readout--p2">CP 0/100</span>
+            <div
+              id="p2-cp-track"
+              class="sketch-bar sketch-bar--cp sketch-bar--cp-p2"
+              role="progressbar"
+              aria-label="Player 2 Combat Points"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <div id="p2-cp-fill" class="sketch-bar__fill sketch-bar__fill--cp-p2"></div>
+            </div>
+          </div>
+
+          <!-- Player 2 Active Hobble / Status Chips -->
+          <div class="meta-status-bar meta-status-bar--p2">
+            <div id="p2-status-row" class="status-row status-row--p2" aria-live="polite"></div>
+          </div>
+
+          <div id="p2-combo" class="combo-callout combo-callout--p2" aria-live="polite"></div>
+        </section>
+      </header>
+
+      <!-- Subtle Desktop Keyboard Hint Strip (auto-hides below 720px) -->
+      <div id="keyboard-hint-strip" class="keyboard-hint-strip" aria-hidden="true">
+        WASD Move/Aim &bull; Space Jump &bull; Ctrl Crouch &bull; J Punch &bull; K Kick &bull; L Dodge/Block &bull; I Special
+      </div>
+
+      <!-- Non-Blocking Sketched Notebook Toast -->
+      <div id="notebook-toast" class="notebook-toast" role="status" aria-live="polite">
+        <span id="notebook-toast-text" class="notebook-toast__text"></span>
+      </div>
+
+      <!-- Center Transient Round / Fight / K.O. Banner -->
+      <div id="round-banner" class="round-banner" aria-live="assertive">
+        <span id="round-banner-text" class="round-banner__text"></span>
+      </div>
+
+      <!-- Mobile On-Screen Dual-Thumb Touch Controls (Visible by default out of the gate) -->
+      <div id="touch-controls" class="touch-controls" aria-label="On-Screen Touch Controls">
+        <!-- Left Thumb Zone: Sketched Analog/Directional Pad + Arc Jump Button -->
+        <div id="left-thumb-zone" class="left-thumb-zone">
+          <div id="left-thumb-pad" class="left-thumb-pad" role="application" aria-label="Left Thumb Movement and Aim Pad">
+            <span id="pad-label-up" class="pad-rim-label pad-rim-label--up">HIGH / JUMP</span>
+            <span id="pad-label-left" class="pad-dir-tick pad-dir-tick--left">&#9668;</span>
+            <span id="pad-label-right" class="pad-dir-tick pad-dir-tick--right">&#9658;</span>
+            <span id="pad-label-down" class="pad-rim-label pad-rim-label--down">CROUCH / LOW</span>
+            <div class="pad-crosshair" aria-hidden="true"></div>
+            <div id="left-thumb-nub" class="left-thumb-nub" aria-hidden="true">
+              <span class="nub-spiral"></span>
+            </div>
+          </div>
+
+          <button id="btn-touch-jump" type="button" class="touch-jump-arc" aria-label="Jump">
+            <span class="touch-jump-arc__main">&#9650; JUMP</span>
+            <span class="touch-jump-arc__sub">SPACE</span>
+          </button>
+        </div>
+
+        <!-- Right Thumb Combat Cluster: Ergonomic Fighting Arc -->
+        <div id="right-thumb-cluster" class="right-thumb-cluster">
+          <button
+            id="btn-touch-dodge"
+            type="button"
+            class="combat-btn combat-btn--dodge"
+            aria-label="Dodge or Hold to Block"
+          >
+            <span class="combat-btn__main">DODGE</span>
+            <span class="combat-btn__sub">L / HOLD BLOCK</span>
+          </button>
+
+          <button
+            id="btn-touch-punch"
+            type="button"
+            class="combat-btn combat-btn--punch"
+            aria-label="Punch"
+          >
+            <span class="combat-btn__main">PUNCH</span>
+            <span class="combat-btn__sub">J</span>
+          </button>
+
+          <button
+            id="btn-touch-kick"
+            type="button"
+            class="combat-btn combat-btn--kick"
+            aria-label="Kick"
+          >
+            <span class="combat-btn__main">KICK</span>
+            <span class="combat-btn__sub">K</span>
+          </button>
+
+          <button
+            id="btn-touch-special"
+            type="button"
+            class="combat-btn combat-btn--special"
+            aria-label="Special Attack"
+          >
+            <span class="combat-btn__main">SPEC</span>
+            <span class="combat-btn__sub">I</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- =====================================================================
+           MODAL 1: NOTEBOOK MODE SELECTOR & AVATAR / PATH OVERLAY
+           ===================================================================== -->
+      <div
+        id="notebook-menu-modal"
+        class="notebook-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="menu-modal-title"
+        hidden
+      >
+        <div class="notebook-sheet notebook-sheet--wide">
+          <div class="notebook-sheet__header">
+            <div>
+              <span class="sheet-kicker">COLLEGE-RULED COMBAT NOTEBOOK</span>
+              <h2 id="menu-modal-title" class="sheet-title">GAME MODES &amp; FIGHTER LAB</h2>
+            </div>
+            <button id="btn-close-menu" type="button" class="sketch-btn sketch-btn--close">
+              Resume &#10005;
+            </button>
+          </div>
+
+          <!-- Play Modes Section -->
+          <section class="sheet-section" aria-label="Play Modes">
+            <h3 class="section-heading">1. SELECT PLAY MODE</h3>
+            <div class="modes-grid">
+              <!-- Arena Mode (1v1 — Active Test Level) -->
+              <div class="mode-card mode-card--active">
+                <div class="mode-card__top">
+                  <span class="mode-card__title">Arena Mode (1v1 &mdash; Active Test Level)</span>
+                  <span class="roadmap-badge roadmap-badge--live">LIVE SANDBOX</span>
+                </div>
+                <p class="mode-card__desc">
+                  1v1 sparring &amp; build lab. Persistent 4-stat Skills &amp; stored &#9733; Specials carry across
+                  modes, while Arena speed boosts &amp; crate pickups last for the session.
+                </p>
+                <button id="btn-mode-arena" type="button" class="sketch-btn sketch-btn--cta">
+                  PLAY 1v1 ARENA
+                </button>
+              </div>
+
+              <!-- Journey Mode (Stage 2 Roadmap) -->
+              <button id="btn-mode-journey" type="button" class="mode-card mode-card--roadmap">
+                <span class="mode-card__top">
+                  <span class="mode-card__title">Journey Mode</span>
+                  <span class="roadmap-badge">Stage 2 Roadmap</span>
+                </span>
+                <span class="mode-card__desc">
+                  Multi-round co-op/competitive levels &amp; Boss Betrayal (+10% &times; Level scaling, up to +300% at
+                  Lv30) with path-switching bosses.
+                </span>
+                <span class="mode-card__hint">Tap for Milestone roadmap note &rarr;</span>
+              </button>
+
+              <!-- Horde Mode (Stage 3 Roadmap) -->
+              <button id="btn-mode-horde" type="button" class="mode-card mode-card--roadmap">
+                <span class="mode-card__top">
+                  <span class="mode-card__title">Horde Mode</span>
+                  <span class="roadmap-badge">Stage 3 Roadmap</span>
+                </span>
+                <span class="mode-card__desc">
+                  Escalating Grunt-to-Elite wave survival punctuated by tactical defense build breaks &amp; post-wave
+                  supply crates.
+                </span>
+                <span class="mode-card__hint">Tap for Milestone roadmap note &rarr;</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- Embedded Avatar & Combat Path Test Bench -->
+          <section class="sheet-section" aria-label="Avatar and Combat Path Test Bench">
+            <div class="section-heading-row">
+              <h3 class="section-heading">2. AVATAR &amp; COMBAT PATH TEST BENCH</h3>
+              <span class="stats-inline-pill js-profile-stats-summary">
+                SPD 0/10 &bull; STR 0/10 &bull; END 0/10 &bull; INT 0/10
+              </span>
+            </div>
+
+            <div class="bench-grid">
+              <div class="bench-field">
+                <span class="bench-label">Ink Swatch</span>
+                <div class="swatch-row js-swatch-container">
+                  <button type="button" class="swatch-btn is-selected" data-swatch-id="blue_pen" title="Blue Pen">
+                    <span class="swatch-dot" style="background: #2563eb"></span>
+                    <span>Blue Pen</span>
+                  </button>
+                  <button type="button" class="swatch-btn" data-swatch-id="red_pen" title="Red Pen">
+                    <span class="swatch-dot" style="background: #dc2626"></span>
+                    <span>Red Pen</span>
+                  </button>
+                  <button type="button" class="swatch-btn" data-swatch-id="graphite" title="Graphite">
+                    <span class="swatch-dot" style="background: #52525b"></span>
+                    <span>Graphite</span>
+                  </button>
+                  <button type="button" class="swatch-btn" data-swatch-id="emerald_marker" title="Emerald Marker">
+                    <span class="swatch-dot" style="background: #059669"></span>
+                    <span>Emerald</span>
+                  </button>
+                  <button type="button" class="swatch-btn" data-swatch-id="black_ink" title="Black Ink">
+                    <span class="swatch-dot" style="background: #111827"></span>
+                    <span>Black Ink</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="bench-field">
+                <span class="bench-label">Head Style</span>
+                <div class="option-pills">
+                  <button type="button" class="sketch-btn option-pill is-selected" data-head-solid="false">
+                    Hollow
+                  </button>
+                  <button type="button" class="sketch-btn option-pill" data-head-solid="true">
+                    Solid
+                  </button>
+                </div>
+              </div>
+
+              <div class="bench-field">
+                <span class="bench-label">Headgear</span>
+                <div class="option-pills">
+                  <button type="button" class="sketch-btn option-pill" data-headgear="none">None</button>
+                  <button type="button" class="sketch-btn option-pill is-selected" data-headgear="headband">
+                    Headband
+                  </button>
+                  <button type="button" class="sketch-btn option-pill" data-headgear="cap">Cap</button>
+                  <button type="button" class="sketch-btn option-pill" data-headgear="helmet">Helmet</button>
+                </div>
+              </div>
+
+              <div class="bench-field">
+                <span class="bench-label">Body &amp; Hands Armor</span>
+                <div class="option-pills">
+                  <button type="button" class="sketch-btn option-pill is-selected" data-armor="false">
+                    Stage 1 (No Hands)
+                  </button>
+                  <button type="button" class="sketch-btn option-pill" data-armor="true">
+                    Armor (&#9661; Torso + Hand Shapes)
+                  </button>
+                </div>
+              </div>
+
+              <div class="bench-field bench-field--full">
+                <span class="bench-label">Combat Path Lab Switcher</span>
+                <div class="option-pills">
+                  <button type="button" class="sketch-btn option-pill is-selected" data-combat-path="unchosen">
+                    Unchosen (Lv1)
+                  </button>
+                  <button type="button" class="sketch-btn option-pill" data-combat-path="fighter">Fighter</button>
+                  <button type="button" class="sketch-btn option-pill" data-combat-path="soldier">Soldier</button>
+                  <button type="button" class="sketch-btn option-pill" data-combat-path="cyber">Cyber</button>
+                  <button type="button" class="sketch-btn option-pill" data-combat-path="mystic">Mystic</button>
+                </div>
+
+                <div class="path-loadout-note">
+                  <p class="path-loadout-note__summary js-path-summary">
+                    Level 1 Street Brawler &mdash; bare-knuckle hands &amp; kicks only, 0 weapons, 1 special slot.
+                  </p>
+                  <p class="path-loadout-note__tip">
+                    <em>Try breaking the stage crate to test path-locked Cyber Gun pickups!</em>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- =====================================================================
+           MODAL 2: STANDALONE AVATAR & COMBAT PATH DRAWER (#avatar-modal)
+           ===================================================================== -->
+      <div
+        id="avatar-modal"
+        class="notebook-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="avatar-modal-title"
+        hidden
+      >
+        <div class="notebook-sheet">
+          <div class="notebook-sheet__header">
+            <div>
+              <span class="sheet-kicker">STICK WARRIOR CUSTOMIZER</span>
+              <h2 id="avatar-modal-title" class="sheet-title">AVATAR &amp; COMBAT PATH LAB</h2>
+            </div>
+            <button id="btn-close-avatar" type="button" class="sketch-btn sketch-btn--close">
+              Back to Fight &#10005;
+            </button>
+          </div>
+
+          <div class="section-heading-row">
+            <span class="stats-inline-pill js-profile-stats-summary">
+              SPD 0/10 &bull; STR 0/10 &bull; END 0/10 &bull; INT 0/10
+            </span>
+          </div>
+
+          <div class="bench-grid">
+            <div class="bench-field bench-field--full">
+              <span class="bench-label">Ink Swatch</span>
+              <div class="swatch-row js-swatch-container">
+                <button type="button" class="swatch-btn is-selected" data-swatch-id="blue_pen" title="Blue Pen">
+                  <span class="swatch-dot" style="background: #2563eb"></span>
+                  <span>Blue Pen</span>
+                </button>
+                <button type="button" class="swatch-btn" data-swatch-id="red_pen" title="Red Pen">
+                  <span class="swatch-dot" style="background: #dc2626"></span>
+                  <span>Red Pen</span>
+                </button>
+                <button type="button" class="swatch-btn" data-swatch-id="graphite" title="Graphite">
+                  <span class="swatch-dot" style="background: #52525b"></span>
+                  <span>Graphite</span>
+                </button>
+                <button type="button" class="swatch-btn" data-swatch-id="emerald_marker" title="Emerald Marker">
+                  <span class="swatch-dot" style="background: #059669"></span>
+                  <span>Emerald</span>
+                </button>
+                <button type="button" class="swatch-btn" data-swatch-id="black_ink" title="Black Ink">
+                  <span class="swatch-dot" style="background: #111827"></span>
+                  <span>Black Ink</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="bench-field">
+              <span class="bench-label">Head Style</span>
+              <div class="option-pills">
+                <button type="button" class="sketch-btn option-pill is-selected" data-head-solid="false">
+                  Hollow
+                </button>
+                <button type="button" class="sketch-btn option-pill" data-head-solid="true">
+                  Solid
+                </button>
+              </div>
+            </div>
+
+            <div class="bench-field">
+              <span class="bench-label">Headgear</span>
+              <div class="option-pills">
+                <button type="button" class="sketch-btn option-pill" data-headgear="none">None</button>
+                <button type="button" class="sketch-btn option-pill is-selected" data-headgear="headband">
+                  Headband
+                </button>
+                <button type="button" class="sketch-btn option-pill" data-headgear="cap">Cap</button>
+                <button type="button" class="sketch-btn option-pill" data-headgear="helmet">Helmet</button>
+              </div>
+            </div>
+
+            <div class="bench-field bench-field--full">
+              <span class="bench-label">Body &amp; Hands Armor</span>
+              <div class="option-pills">
+                <button type="button" class="sketch-btn option-pill is-selected" data-armor="false">
+                  Stage 1 (No Hands)
+                </button>
+                <button type="button" class="sketch-btn option-pill" data-armor="true">
+                  Armor (&#9661; Torso + Hand Shapes)
+                </button>
+              </div>
+            </div>
+
+            <div class="bench-field bench-field--full">
+              <span class="bench-label">Combat Path Lab Switcher</span>
+              <div class="option-pills">
+                <button type="button" class="sketch-btn option-pill is-selected" data-combat-path="unchosen">
+                  Unchosen (Lv1)
+                </button>
+                <button type="button" class="sketch-btn option-pill" data-combat-path="fighter">Fighter</button>
+                <button type="button" class="sketch-btn option-pill" data-combat-path="soldier">Soldier</button>
+                <button type="button" class="sketch-btn option-pill" data-combat-path="cyber">Cyber</button>
+                <button type="button" class="sketch-btn option-pill" data-combat-path="mystic">Mystic</button>
+              </div>
+
+              <div class="path-loadout-note">
+                <p class="path-loadout-note__summary js-path-summary">
+                  Level 1 Street Brawler &mdash; bare-knuckle hands &amp; kicks only, 0 weapons, 1 special slot.
+                </p>
+                <p class="path-loadout-note__tip">
+                  <em>Try breaking the stage crate to test path-locked Cyber Gun pickups!</em>
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =====================================================================
+           MODAL 3: END-OF-ROUND SKILL POINT ALLOCATION (#skill-alloc-modal)
+           ===================================================================== -->
+      <div
+        id="skill-alloc-modal"
+        class="notebook-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="skill-modal-title"
+        hidden
+      >
+        <div class="notebook-sheet notebook-sheet--skills">
+          <div class="notebook-sheet__header">
+            <div>
+              <span class="sheet-kicker">UNUSED COMBAT POINTS &rarr; PERSISTENT SKILLS</span>
+              <h2 id="skill-modal-title" class="sheet-title">ROUND SKILL POINT ALLOCATION</h2>
+            </div>
+            <div class="points-bank-badge">
+              <span>Unspent Points:</span>
+              <strong id="skill-points-remaining">0</strong>
+            </div>
+          </div>
+
+          <p id="skill-unused-cp-note" class="skill-cp-note">
+            Unused Combat Points converted into persistent Skill Points! Skills carry across all rounds &amp; modes.
+          </p>
+
+          <div class="skill-rows">
+            <!-- Speed -->
+            <div class="skill-row" data-stat-row="speed">
+              <div class="skill-row__info">
+                <div class="skill-row__title-line">
+                  <span class="skill-row__name">Speed</span>
+                  <span id="skill-val-speed" class="skill-row__value">0 / 10</span>
+                  <span id="skill-add-speed" class="skill-row__added"></span>
+                </div>
+                <span class="skill-row__desc">+4% move speed &amp; -3% attack recovery frames per point</span>
+              </div>
+              <div class="skill-row__controls">
+                <button
+                  id="btn-skill-minus-speed"
+                  type="button"
+                  class="sketch-btn skill-step-btn"
+                  data-skill-stat="speed"
+                  data-skill-delta="-1"
+                  aria-label="Decrease Speed"
+                >
+                  &minus;
+                </button>
+                <button
+                  id="btn-skill-plus-speed"
+                  type="button"
+                  class="sketch-btn skill-step-btn"
+                  data-skill-stat="speed"
+                  data-skill-delta="1"
+                  aria-label="Increase Speed"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <!-- Strength -->
+            <div class="skill-row" data-stat-row="strength">
+              <div class="skill-row__info">
+                <div class="skill-row__title-line">
+                  <span class="skill-row__name">Strength</span>
+                  <span id="skill-val-strength" class="skill-row__value">0 / 10</span>
+                  <span id="skill-add-strength" class="skill-row__added"></span>
+                </div>
+                <span class="skill-row__desc">+6% strike, kick &amp; special attack damage per point</span>
+              </div>
+              <div class="skill-row__controls">
+                <button
+                  id="btn-skill-minus-strength"
+                  type="button"
+                  class="sketch-btn skill-step-btn"
+                  data-skill-stat="strength"
+                  data-skill-delta="-1"
+                  aria-label="Decrease Strength"
+                >
+                  &minus;
+                </button>
+                <button
+                  id="btn-skill-plus-strength"
+                  type="button"
+                  class="sketch-btn skill-step-btn"
+                  data-skill-stat="strength"
+                  data-skill-delta="1"
+                  aria-label="Increase Strength"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <!-- Endurance -->
+            <div class="skill-row" data-stat-row="endurance">
+              <div class="skill-row__info">
+                <div class="skill-row__title-line">
+                  <span class="skill-row__name">Endurance</span>
+                  <span id="skill-val-endurance" class="skill-row__value">0 / 10</span>
+                  <span id="skill-add-endurance" class="skill-row__added"></span>
+                </div>
+                <span class="skill-row__desc">+6 Max HP, +3% damage resist &amp; +5% stamina regen per point</span>
+              </div>
+              <div class="skill-row__controls">
+                <button
+                  id="btn-skill-minus-endurance"
+                  type="button"
+                  class="sketch-btn skill-step-btn"
+                  data-skill-stat="endurance"
+                  data-skill-delta="-1"
+                  aria-label="Decrease Endurance"
+                >
+                  &minus;
+                </button>
+                <button
+                  id="btn-skill-plus-endurance"
+                  type="button"
+                  class="sketch-btn skill-step-btn"
+                  data-skill-stat="endurance"
+                  data-skill-delta="1"
+                  aria-label="Increase Endurance"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+
+            <!-- Intuition -->
+            <div class="skill-row" data-stat-row="intuition">
+              <div class="skill-row__info">
+                <div class="skill-row__title-line">
+                  <span class="skill-row__name">Intuition</span>
+                  <span id="skill-val-intuition" class="skill-row__value">0 / 10</span>
+                  <span id="skill-add-intuition" class="skill-row__added"></span>
+                </div>
+                <span class="skill-row__desc">Intuition &rarr; +4.5% Auto-Defend chance against incoming strikes</span>
+              </div>
+              <div class="skill-row__controls">
+                <button
+                  id="btn-skill-minus-intuition"
+                  type="button"
+                  class="sketch-btn skill-step-btn"
+                  data-skill-stat="intuition"
+                  data-skill-delta="-1"
+                  aria-label="Decrease Intuition"
+                >
+                  &minus;
+                </button>
+                <button
+                  id="btn-skill-plus-intuition"
+                  type="button"
+                  class="sketch-btn skill-step-btn"
+                  data-skill-stat="intuition"
+                  data-skill-delta="1"
+                  aria-label="Increase Intuition"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="notebook-sheet__footer">
+            <button id="btn-confirm-skills" type="button" class="sketch-btn sketch-btn--cta">
+              APPLY SKILLS &amp; NEXT ROUND
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

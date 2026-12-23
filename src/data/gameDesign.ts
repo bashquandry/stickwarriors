@@ -1,0 +1,259 @@
+import type {
+  AvatarAppearance,
+  CombatPath,
+  GameMode,
+  SkillStats,
+} from '../types';
+
+export const MAX_STAT = 10;
+export const SPECIAL_COST = 100;
+export const MAX_COMBAT_POINTS = 300;
+export const MAX_SPECIAL_SLOTS = 2;
+export const POINTS_PER_SKILL_POINT = 25;
+
+export const STAT_EFFECTS = {
+  speed: {
+    moveMultPerPt: 0.04,
+    recoveryReductionPerPt: 0.03,
+  },
+  strength: {
+    damageMultPerPt: 0.06,
+  },
+  endurance: {
+    maxHpPerPt: 6,
+    damageResistPerPt: 0.03,
+    staminaRegenMultPerPt: 0.05,
+  },
+  intuition: {
+    autoBlockChancePerPt: 0.045,
+  },
+} as const;
+
+/**
+ * Journey Mode Boss Betrayal multiplier:
+ * Level 1 = 1.1 (+10%), Level 30 = 4.0 (+300%).
+ */
+export function bossBetrayalMultiplier(level: number): number {
+  return 1 + 0.10 * Math.max(1, level);
+}
+
+export interface CombatPathSpec {
+  id: CombatPath;
+  label: string;
+  focus: string;
+  smallWeapons: number;
+  largeWeapons: number;
+  defenseItems: number;
+  throwables: number;
+  magicAbilities: number;
+  maxSpecials: number;
+}
+
+export const COMBAT_PATHS: Record<CombatPath, CombatPathSpec> = {
+  unchosen: {
+    id: 'unchosen',
+    label: 'Street Brawler',
+    focus: 'Level 1 Street Brawler — bare-knuckle hands & kicks only, 0 weapons, 1 special slot.',
+    smallWeapons: 0,
+    largeWeapons: 0,
+    defenseItems: 0,
+    throwables: 0,
+    magicAbilities: 0,
+    maxSpecials: 1,
+  },
+  fighter: {
+    id: 'fighter',
+    label: 'Fighter',
+    focus: 'Close-quarters martial specialist — agile small melee weapons, heavy finisher, and counter defense.',
+    smallWeapons: 3,
+    largeWeapons: 1,
+    defenseItems: 2,
+    throwables: 0,
+    magicAbilities: 0,
+    maxSpecials: 2,
+  },
+  soldier: {
+    id: 'soldier',
+    label: 'Soldier',
+    focus: 'Tactical weapons specialist — dual sidearms, heavy rifles, ballistic defense, and munitions.',
+    smallWeapons: 2,
+    largeWeapons: 2,
+    defenseItems: 2,
+    throwables: 10,
+    magicAbilities: 0,
+    maxSpecials: 2,
+  },
+  cyber: {
+    id: 'cyber',
+    label: 'Cyber',
+    focus: 'Tech-augmented operative — cyber energy sidearms, pulse rifles, shield gear, and energy ordnance.',
+    smallWeapons: 2,
+    largeWeapons: 2,
+    defenseItems: 2,
+    throwables: 10,
+    magicAbilities: 0,
+    maxSpecials: 2,
+  },
+  mystic: {
+    id: 'mystic',
+    label: 'Mystic',
+    focus: 'Arcane warrior — enchanted blades, ward talismans, and up to 5 mystic abilities.',
+    smallWeapons: 2,
+    largeWeapons: 1,
+    defenseItems: 2,
+    throwables: 0,
+    magicAbilities: 5,
+    maxSpecials: 2,
+  },
+};
+
+export type EnemyRankId = 'grunt' | 'minion' | 'warrior' | 'elite';
+
+export interface EnemyRankSpec {
+  id: EnemyRankId;
+  label: string;
+  hpMultiplier: number;
+  skillScale: number;
+  skillMatchBonus: number;
+  maxPerRound: number | null;
+  summary: string;
+}
+
+export const ENEMY_RANKS: Record<EnemyRankId, EnemyRankSpec> = {
+  grunt: {
+    id: 'grunt',
+    label: 'Grunt',
+    hpMultiplier: 0.65,
+    skillScale: 0.35,
+    skillMatchBonus: 0,
+    maxPerRound: null,
+    summary: 'Low-durability street fodder with basic swings and minimal guard discipline.',
+  },
+  minion: {
+    id: 'minion',
+    label: 'Minion',
+    hpMultiplier: 0.85,
+    skillScale: 0.6,
+    skillMatchBonus: 0,
+    maxPerRound: null,
+    summary: 'Pack skirmishers capable of light chains and reactive mid-guarding.',
+  },
+  warrior: {
+    id: 'warrior',
+    label: 'Warrior',
+    hpMultiplier: 1.0,
+    skillScale: 0.9,
+    skillMatchBonus: 0,
+    maxPerRound: null,
+    summary: 'Path-trained combatants matching standard arena fighter baselines.',
+  },
+  elite: {
+    id: 'elite',
+    label: 'Elite',
+    hpMultiplier: 1.25,
+    skillScale: 1.0,
+    skillMatchBonus: 0.10,
+    maxPerRound: 1,
+    summary: 'Apex enforcer matching player skill investment +10% bonus; max 1 per round.',
+  },
+};
+
+export interface GameModeSpec {
+  id: GameMode;
+  title: string;
+  subtitle: string;
+  playableInTestLevel: boolean;
+  summary: string;
+}
+
+export const GAME_MODES: Record<GameMode, GameModeSpec> = {
+  arena: {
+    id: 'arena',
+    title: 'Arena Mode',
+    subtitle: '1v1 Sparring & Build Lab',
+    playableInTestLevel: true,
+    summary:
+      'Playable 1v1 duel sandbox featuring persistent 4-stat skill progression, Combat Points specials, path-locked weapon checks, and destructible stage structures.',
+  },
+  journey: {
+    id: 'journey',
+    title: 'Journey Mode',
+    subtitle: 'Co-op Campaign & Boss Betrayal',
+    playableInTestLevel: false,
+    summary:
+      'Multi-round side-scrolling campaign with cooperative/competitive scoring, Boss Betrayal (1 + 10% × Level scaling), and path-switching bosses.',
+  },
+  horde: {
+    id: 'horde',
+    title: 'Horde Mode',
+    subtitle: 'Wave Survival & Build Breaks',
+    playableInTestLevel: false,
+    summary:
+      'Escalating Grunt-to-Elite wave endurance punctuated by tactical build breaks to allocate earned Skill Points and restock path loadouts.',
+  },
+};
+
+export interface AvatarSwatch {
+  id: string;
+  label: string;
+  inkColor: number;
+  accentColor: number;
+  cssColor: string;
+}
+
+export const AVATAR_SWATCHES: ReadonlyArray<AvatarSwatch> = [
+  {
+    id: 'blue_pen',
+    label: 'Blue Pen',
+    inkColor: 0x172554,
+    accentColor: 0x2563eb,
+    cssColor: '#2563eb',
+  },
+  {
+    id: 'red_pen',
+    label: 'Red Pen',
+    inkColor: 0x7f1d1d,
+    accentColor: 0xdc2626,
+    cssColor: '#dc2626',
+  },
+  {
+    id: 'graphite',
+    label: 'Graphite',
+    inkColor: 0x27272a,
+    accentColor: 0x52525b,
+    cssColor: '#52525b',
+  },
+  {
+    id: 'emerald_marker',
+    label: 'Emerald Marker',
+    inkColor: 0x064e3b,
+    accentColor: 0x059669,
+    cssColor: '#059669',
+  },
+  {
+    id: 'black_ink',
+    label: 'Black Ink',
+    inkColor: 0x111827,
+    accentColor: 0x374151,
+    cssColor: '#111827',
+  },
+];
+
+export function defaultAppearance(): AvatarAppearance {
+  return {
+    inkColor: 0x172554,
+    accentColor: 0x2563eb,
+    headSolid: false,
+    headAccessory: 'headband',
+    hasArmor: false,
+  };
+}
+
+export function emptyStats(): SkillStats {
+  return {
+    speed: 0,
+    strength: 0,
+    endurance: 0,
+    intuition: 0,
+  };
+}

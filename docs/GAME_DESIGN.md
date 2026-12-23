@@ -1,0 +1,111 @@
+# Stick Warriors — Game Design, Progression Architecture & Milestone Roadmap
+
+## Design Philosophy
+
+**Stick Warriors** pairs the tactile nostalgia of a hand-drawn, college-ruled school notebook flipbook (~9 fps ink line boil, ballpoint pen & graphite strokes, multi-plane margin parallax) with a systemic 2D brawler built around **meaningful combat economy choices**, **persistent 4-stat martial mastery**, and **distinct Combat Path equipment rules**.
+
+Every round asks the player to balance immediate tactical power against permanent growth:
+- **Spend Combat Points now** (`100 CP`) to unleash super-armored Special techniques and break stalemates, **or**
+- **Hold Combat Points to the bell** so every `25 CP` unspent converts into `1` permanent **Skill Point** invested across `Speed`, `Strength`, `Endurance`, and `Intuition`.
+
+---
+
+## 1. Incorporated Now — Test Level v2 (1v1 Arena Lab)
+
+Test Level v2 delivers the vertical-slice **1v1 Arena Mode** combat and progression sandbox, proving out the core feel, persistent profile loop, environmental interaction, and path-identity rules.
+
+### 1.1 Playable 1v1 Arena Mode & Dual-Platform Controls
+- **Immediate 1v1 Duel Loop**: Best-of-3 round flow with dynamic 1v1 auto-zooming framing (`DuelCameraController`), hitstop impact frames, floating hand-lettered comic callouts, and three live Sparring AI behaviors (`AI Brawler`, `Active Guard`, `Training Dummy`).
+- **Desktop & Mobile Parity**: Full keyboard controls (`WASD`/Arrows, `Space` jump, `Ctrl` crouch, `J` punch, `K` kick, `L` tap-dodge / hold-guard, `I` Special) paired with a multi-touch mobile layout featuring an analog left thumb pad and ergonomic right thumb arc (`PUNCH`, `KICK`, `DODGE/GUARD`, plus a pulsing double-ring `SPEC` button when a Special is armed).
+- **Mode Selector & Lab Drawers**: In-game notebook overlays expose Arena Mode alongside roadmap previews for Journey Mode and Horde Mode, plus live Avatar & Combat Path switching without losing match flow.
+
+### 1.2 Persistent 4-Stat Skill Structure (`0..10` per Stat)
+Persisted in `localStorage` (`stickwarriors.profile.v2`) via `PlayerProfile`, core fighter attributes carry across matches and modes (`MAX_STAT = 10`):
+
+| Stat | Per-Point Effect (`STAT_EFFECTS`) | Max Cap (`10 / 10`) | Tactical Role |
+| :--- | :--- | :--- | :--- |
+| **Speed** | `+4%` move/dodge speed, `-3%` attack recovery | `+40%` mobility, `-30%` recovery | Footsies spacing, whiff punishment, faster frame recovery |
+| **Strength** | `+6%` physical attack damage | `+60%` physical damage | Heavy combo scaling, faster crate breaking & KO thresholds |
+| **Endurance** | `+6` Max HP, `+3%` damage resist, `+5%` stamina regen | `+60` HP, `30%` mitigation, `+50%` stamina regen | Frontline durability and sustained dodge/block stamina |
+| **Intuition** | `+4.5%` passive **Auto-Guard** chance | `45%` passive Auto-Guard | Reflexively snaps neutral (`idle`/`walk`) fighters into guard, mitigating 85% hit damage (`AUTO-GUARD!`) |
+
+### 1.3 Combat Points Meter, Specials & End-of-Round Skill Conversion
+Implemented in `src/progression/CombatPoints.ts` and `StickFighter`:
+- **Meter Cap & Costs**: `MAX_COMBAT_POINTS = 300`, `SPECIAL_COST = 100`, `POINTS_PER_SKILL_POINT = 25`.
+- **Earning & Losing CP**:
+  - Clean physical strikes award base move points (`jab: 6`, `cross: 8`, `front_kick: 9`, `low_sweep: 9`, `air_kick: 10`, `uppercut: 11`, `high_kick: 11`) plus `+3 × (comboCount - 1)` combo momentum.
+  - Attacking into a block still awards `+1 CP` chip pressure; executing a clean block awards the defender `+3 CP`.
+  - Taking unblocked damage deducts `round(damage × 1.2)` CP, rewarding clean defense when banking for Skill Points.
+  - Specials (`special_rush`, `cyber_shot`) spend meter/charges and refund `0 CP`.
+- **Haymaker Rush Special**: Spending `100 CP` (or `1` stored Special charge) launches a 3-pulse super-armored forward rush dealing heavy damage, knockback, stun buildup, and blast daze.
+- **Between-Round Skill Allocation**: At round end, unused CP converts at `floor(unusedCP / 25)` into permanent Skill Points presented in the notebook Skill Allocation modal before the next round begins.
+
+### 1.4 Persistent Special Carryover vs. Session-Only Arena Power-Ups
+- **Persistent Special Charges (`special_charge` / `★`)**: Picked-up Special Charge items increment `storedSpecials` and **carry across rounds and levels** in `PlayerProfile` if unspent.
+- **Session-Only Arena Buffs (`speed_boost`)**: Arena power-ups like the `+35%` Speed Boost (`6.5s` duration with sketched torso speed streaks) and dropped stage weapons last strictly for the active round/session.
+
+### 1.5 Path-Locked Weapon Frustration Demo (`Cyber Gun`)
+- Stage crates drop the sketched **`cyber_gun`** energy pistol to demonstrate strict Combat Path weapon proficiency:
+  - **Cyber Path**: Smoothly arms `2` ranged **`cyber_shot`** lightning-beam charges fired via the Special input.
+  - **Non-Cyber Paths (`Street Brawler`, `Fighter`, `Soldier`, `Mystic`)**: Triggers a `680ms` comic **`frustrated`** state — the stick warrior shakes the unfamiliar raygun under a scribbled `@#$!` spiral before hurling it away onto the notebook floor (`WRONG PATH! *THROWS GUN*`).
+
+### 1.6 Dynamic 2D Stage Structures & Living 5-Layer Notebook Parallax
+- **Two Distinct 2D Obstacle Archetypes (`ObstacleField`)**:
+  1. **Pass-Through Elevated Platform (`bench` at `x = -460`)**: Fighters can sprint freely past it on the main ground plane or jump atop its surface (`groundY - 58`) for elevated skirmishing; walking off either edge smoothly hands control back to gravity.
+  2. **Solid Destructible Barrier (`crate` at `x = 460`, `30 HP`)**: Blocks ground movement (`clampHorizontal`) so fighters must vault over it, perch on top of it (`groundY - 74`), or smash through it (rendering progressive hand-drawn ink cracks and splinter bursts) to pop out an item pickup.
+- **Living Environmental Motion (`NotebookStage`)**: All 5 parallax layers (`scrollFactor 0.05` paper base through `1.22` foreground doodles) retain CPU-friendly ~9 fps boil caching while animating wind-swaying midground tree canopies, rippling rooftop & bleacher flags/pennants, and drifting paper clouds/airplanes.
+
+### 1.7 Full Avatar Customization & Stage-1 vs. Armored Silhouette
+- **5 Notebook Ink Swatches**: `Blue Pen`, `Red Pen`, `Graphite`, `Emerald Marker`, and `Black Ink`.
+- **Head Fill & Headgear**: Toggle **Hollow** vs. **Solid** ink-filled heads and equip `None`, `Headband` (with trailing ribbons), `Cap`, or angular visor `Helmet`.
+- **No-Hands Raw Stick vs. Inverted-Triangle (`▽`) Armor + Hands**:
+  - **Unarmored (Stage 1 Default)**: Pure classic notebook stick limbs with **no hands** at wrist endpoints.
+  - **Armored (`hasArmor: true`)**: Renders a cross-hatched **upside-down inverted triangle (`▽`)** torso plate tapering from broad shoulders to waist, accompanied by sketched geometric hand/fist shapes at both wrists.
+
+### 1.8 Stun Meter & Targeted Limb / Reaction Hobbling
+- **Stun Threshold**: Unblocked strikes add `18..45` stun damage to `stunMeter` (decaying at `18/sec`). Reaching `100` triggers a `1.1s` **`stunned`** state with orbiting ink stars above the fighter's head.
+- **Tactical Hobbles (`ActiveHobbles`)**:
+  - **Leg Hobble (`LIMP` — `low_sweep`, `4.2s`)**: `-28%` walk speed, `-14%` jump height, and an uneven limping gait.
+  - **Arm Disable (`ARM NUMB` — `uppercut` / `high_kick`, `3.6s`)**: `-25%` punch damage with jittery hurt-arm spark ticks.
+  - **Blast Daze (`SLOW` — `special_rush`, `3.6s`)**: `+28%` attack recovery duration with wavy temple daze lines.
+
+---
+
+## 2. Architected Now & Slated for Upcoming Milestones
+
+The data schemas in `src/data/gameDesign.ts` and state transitions in `src/progression/PlayerProfile.ts` already encode the mathematical contracts for Stages 2 and 3 of development.
+
+### 2.1 Journey Mode & Boss Betrayal Scaling (Milestone 3 / Stage 2)
+- **Multi-Round Co-op & Competitive Campaign**: Side-scrolling multi-encounter stages culminating in narrative Boss chambers.
+- **Boss Betrayal Formula**: At boss turning points, players face high-stakes allegiance/betrayal modifiers governed by `bossBetrayalMultiplier(level)`:
+  $$\text{Multiplier}(\text{level}) = 1 + 0.10 \times \max(1, \text{level})$$
+  - **Level 1**: `1.1×` (`+10%` stat/reward amplification)
+  - **Level 15**: `2.5×` (`+150%`)
+  - **Level 30**: `4.0×` (`+300%` apex betrayal showdown)
+
+### 2.2 Horde Mode — Endless Wave Survival & Build Breaks (Milestone 4 / Stage 3)
+- **Wave Escalation**: Continuous multi-enemy survival waves drawing from the 4-tier Enemy Rank pool across widening notebook arenas.
+- **Tactical Build Breaks & Supply Crates**: Scheduled breathers after wave milestones drop multi-item supply crates, letting players allocate newly banked Skill Points, swap path loadouts, and place/repair field barricades before the next surge.
+
+### 2.3 Complete 4-Path Loadout Decks & "Got Your Back" Defense Items
+`COMBAT_PATHS` defines exact slot budgets per specialization:
+
+| Combat Path | Small Weapons | Large Weapons | "Got Your Back" Defense | Throwables | Magic Abilities | Max Specials |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Street Brawler (`unchosen`)** | 0 | 0 | 0 | 0 | 0 | 1 |
+| **Fighter (`fighter`)** | 3 | 1 | 2 | 0 | 0 | 2 |
+| **Soldier (`soldier`)** | 2 | 2 | 2 | 10 | 0 | 2 |
+| **Cyber (`cyber`)** | 2 | 2 | 2 | 10 | 0 | 2 |
+| **Mystic (`mystic`)** | 2 | 1 | 2 | 0 | 5 | 2 |
+
+- **"Got Your Back" Defense Deck (2 Slots across all chosen paths)**: Reactive defensive gadgets and co-op assist triggers (auto-counter flashbangs, kinetic parry wards, mystic barrier seals, emergency stun-breakers) that fire automatically or on guard-cancel when pressured or saving a downed partner.
+
+### 2.4 Four-Tier Enemy Rank Hierarchy (`ENEMY_RANKS`)
+- **Grunt (`0.65×` HP, `0.35×` skill scale)**: Swarm fodder with telegraphed single strikes and low block frequency.
+- **Minion (`0.85×` HP, `0.60×` skill scale)**: Pack flankers using 2-hit chains and mid-zone blocks.
+- **Warrior (`1.00×` HP, `0.90×` skill scale)**: Full path-equipped combatants matching baseline Arena duelists.
+- **Elite (`1.25×` HP, `1.00×` skill match + `+10%` `skillMatchBonus`, `maxPerRound: 1`)**: Mirrors the player's invested Skill Points plus an extra `+10%` edge, strictly capped at **1 Elite per round** to anchor high-tension mini-boss encounters.
+
+### 2.5 Boss Path-Switch Encounters
+- Certain Journey Mode bosses challenge or tempt the player into **switching Combat Paths** mid-campaign.
+- Already enforced in `PlayerProfile.setCombatPath()`: transitioning from one chosen path to another **preserves all hard-earned martial fundamentals** (`stats`, `appearance`, base `unlockedMoves`, `totalXp`) while **resetting path-specific stored gear** (`storedSpecials` and path-exclusive techniques), ensuring path switches feel consequential without erasing core character growth.
