@@ -1,3 +1,4 @@
+import { LEFT_STICK, RIGHT_STICK, findStickZone, type StickZone } from './stickConfig';
 import type Phaser from 'phaser';
 import type {
   AvatarAppearance,
@@ -98,6 +99,8 @@ interface HudDomRefs {
   btnToggleTouch: HTMLButtonElement | null;
 
   touchControls: HTMLElement | null;
+  leftTouchZone: HTMLElement | null;
+  rightTouchZone: HTMLElement | null;
   leftThumbPad: HTMLElement | null;
   leftThumbNub: HTMLElement | null;
 
@@ -105,7 +108,6 @@ interface HudDomRefs {
   rightStickNub: HTMLElement | null;
   rightStickActiveWedge: SVGPathElement | null;
   rightSpecialHoldArc: SVGPathElement | null;
-  rightStickSectorLabel: HTMLElement | null;
 
   menuModal: HTMLElement | null;
   btnCloseMenu: HTMLButtonElement | null;
@@ -158,36 +160,18 @@ interface HudRenderCache {
   aiModeLabel: string;
 }
 
-interface WedgeSpec {
-  startDeg: number;
-  endDeg: number;
-  label: string;
-  tone: 'hit' | 'kick' | 'special' | 'block';
-}
-
 const HP_RING_CIRCUMFERENCE = 2 * Math.PI * 22;
 const CP_RING_CIRCUMFERENCE = 2 * Math.PI * 16.5;
 
 const QUICK_DODGE_TAP_MS = 180;
 const TOAST_DURATION_MS = 2450;
 
-// Left control stick thresholds
-const LEFT_STICK_DEADZONE_X = 0.14;
-const LEFT_STICK_JUMP_THRESHOLD = -0.48;
-const LEFT_STICK_JUMP_REARM = -0.25;
-const LEFT_STICK_AIM_UP_THRESHOLD = -0.28;
-const LEFT_STICK_CROUCH_THRESHOLD = 0.44;
-const LEFT_STICK_DIAG_Y_THRESHOLD = 0.42;
-const LEFT_STICK_DIAG_X_THRESHOLD = 0.38;
-const LEFT_STICK_DIAG_REARM_Y = 0.28;
-
-// Right control stick thresholds
-const RIGHT_STICK_CENTER_BLOCK_MAX = 0.36;
-const RIGHT_STICK_REARM_INNER_DIST = 0.38;
-const RIGHT_STICK_SECTOR_MIN_DIST = 0.4;
-const RIGHT_STICK_SWEEP_MIN_DIST = 0.44;
-const RIGHT_STICK_SWEEP_CADENCE_MS = 140;
-const RIGHT_SPECIAL_HOLD_MS = 320;
+/** Where a thumb landed, and the radius of its stick, in screen pixels. */
+interface StickOrigin {
+  x: number;
+  y: number;
+  radius: number;
+}
 
 const SKILL_STAT_KEYS: ReadonlyArray<SkillStat> = [
   'speed',
@@ -221,36 +205,6 @@ const PREVENT_DEFAULT_CODES = new Set<string>([
   'ArrowRight',
 ]);
 
-const SECTOR_WEDGE_SPECS: Record<RightStickSector, WedgeSpec> = {
-  uppercut: { startDeg: -132, endDeg: -108, label: 'Uppercut', tone: 'hit' },
-  hook: { startDeg: -154, endDeg: -132, label: 'Hook', tone: 'hit' },
-  elbow: { startDeg: -170, endDeg: -154, label: 'Elbow', tone: 'hit' },
-  straight_punch: { startDeg: 166, endDeg: 190, label: 'Punch', tone: 'hit' },
-  body_shot: { startDeg: 136, endDeg: 166, label: 'Body Shot', tone: 'hit' },
-  low_punch: { startDeg: 106, endDeg: 136, label: 'Low Hit', tone: 'hit' },
-  high_kick: { startDeg: -72, endDeg: -46, label: 'High Kick', tone: 'kick' },
-  higher_kick: { startDeg: -46, endDeg: -16, label: 'Higher Kick', tone: 'kick' },
-  straight_kick: { startDeg: -16, endDeg: 14, label: 'Kick', tone: 'kick' },
-  lower_kick: { startDeg: 14, endDeg: 34, label: 'Lower Kick', tone: 'kick' },
-  leg_kick: { startDeg: 34, endDeg: 50, label: 'Leg Kick', tone: 'kick' },
-  low_sweep: { startDeg: 50, endDeg: 63, label: 'Low Sweep', tone: 'kick' },
-  stomp: { startDeg: 63, endDeg: 74, label: 'Stomp', tone: 'kick' },
-};
-
-const TOP_SPECIAL_WEDGE: WedgeSpec = {
-  startDeg: -108,
-  endDeg: -72,
-  label: 'Hold Special',
-  tone: 'special',
-};
-
-const BOTTOM_BLOCK_WEDGE: WedgeSpec = {
-  startDeg: 74,
-  endDeg: 106,
-  label: 'Block',
-  tone: 'block',
-};
-
 function createNeutralInputState(): InputState {
   return {
     moveX: 0,
@@ -266,60 +220,6 @@ function createNeutralInputState(): InputState {
     downDiagonalJustPressed: false,
     specialHoldProgress: 0,
   };
-}
-
-function classifyRightStickSector(angleDeg: number): RightStickSector | null {
-  if (angleDeg >= -108 && angleDeg <= -72) {
-    return null;
-  }
-  if (angleDeg >= 74 && angleDeg <= 106) {
-    return null;
-  }
-
-  // Left ("Hit") half
-  if (angleDeg >= -132 && angleDeg < -108) {
-    return 'uppercut';
-  }
-  if (angleDeg >= -154 && angleDeg < -132) {
-    return 'hook';
-  }
-  if (angleDeg >= -170 && angleDeg < -154) {
-    return 'elbow';
-  }
-  if ((angleDeg >= -180 && angleDeg < -170) || (angleDeg > 166 && angleDeg <= 180)) {
-    return 'straight_punch';
-  }
-  if (angleDeg > 136 && angleDeg <= 166) {
-    return 'body_shot';
-  }
-  if (angleDeg > 106 && angleDeg <= 136) {
-    return 'low_punch';
-  }
-
-  // Right ("Kick") half
-  if (angleDeg > -72 && angleDeg <= -46) {
-    return 'high_kick';
-  }
-  if (angleDeg > -46 && angleDeg <= -16) {
-    return 'higher_kick';
-  }
-  if (angleDeg > -16 && angleDeg <= 14) {
-    return 'straight_kick';
-  }
-  if (angleDeg > 14 && angleDeg <= 34) {
-    return 'lower_kick';
-  }
-  if (angleDeg > 34 && angleDeg <= 50) {
-    return 'leg_kick';
-  }
-  if (angleDeg > 50 && angleDeg <= 63) {
-    return 'low_sweep';
-  }
-  if (angleDeg > 63 && angleDeg < 74) {
-    return 'stomp';
-  }
-
-  return null;
 }
 
 function isLeftHitSector(sector: RightStickSector): boolean {
@@ -513,10 +413,12 @@ export class InputController {
 
   // Right Control Stick state (isolated by pointerId)
   private rightStickPointerId: number | null = null;
-  private rightBlockHeld = false;
+  private leftStickOrigin: StickOrigin | null = null;
+  private rightStickOrigin: StickOrigin | null = null;
+  private rightZone: StickZone | null = null;
+  private rightCenterSinceMs: number | null = null;
   private rightStickArmedFromInner = true;
   private rightStickCurrentSector: RightStickSector | null = null;
-  private rightStickCurrentDist = 0;
   private rightStickLastFiredSector: RightStickSector | null = null;
   private rightStickLastFireAtMs = 0;
   private rightInSpecialWedge = false;
@@ -604,6 +506,8 @@ export class InputController {
       btnToggleTouch: document.getElementById('btn-toggle-touch') as HTMLButtonElement | null,
 
       touchControls: document.getElementById('touch-controls'),
+      leftTouchZone: document.getElementById('left-touch-zone'),
+      rightTouchZone: document.getElementById('right-touch-zone'),
       leftThumbPad: document.getElementById('left-thumb-pad'),
       leftThumbNub: document.getElementById('left-thumb-nub'),
 
@@ -615,7 +519,6 @@ export class InputController {
       rightSpecialHoldArc: document.getElementById(
         'right-special-hold-arc',
       ) as SVGPathElement | null,
-      rightStickSectorLabel: document.getElementById('right-stick-sector-label'),
 
       menuModal: document.getElementById('notebook-menu-modal'),
       btnCloseMenu: document.getElementById('btn-close-menu') as HTMLButtonElement | null,
@@ -798,7 +701,7 @@ export class InputController {
       const dtMs = Math.max(0, now - this.rightSpecialLastTickMs);
       this.rightSpecialLastTickMs = now;
       this.rightSpecialHoldMs += dtMs;
-      specialHoldProgress = Math.min(1, this.rightSpecialHoldMs / RIGHT_SPECIAL_HOLD_MS);
+      specialHoldProgress = Math.min(1, this.rightSpecialHoldMs / RIGHT_STICK.specialHoldMs);
 
       if (specialHoldProgress >= 1 && !this.rightSpecialFiredThisHold) {
         this.rightSpecialFiredThisHold = true;
@@ -811,13 +714,15 @@ export class InputController {
     if (
       this.rightStickPointerId !== null &&
       !this.rightStickArmedFromInner &&
-      this.rightStickCurrentDist >= RIGHT_STICK_SWEEP_MIN_DIST &&
       this.rightStickCurrentSector !== null &&
       this.rightStickCurrentSector !== this.rightStickLastFiredSector &&
-      now - this.rightStickLastFireAtMs >= RIGHT_STICK_SWEEP_CADENCE_MS
+      now - this.rightStickLastFireAtMs >= RIGHT_STICK.sweepCadenceMs
     ) {
       this.fireRightStickSector(this.rightStickCurrentSector, now);
     }
+
+    const stickBlocking = this.isRightStickBlocking(now);
+    this.dom.rightCombatStick?.classList.toggle('is-blocking', stickBlocking);
 
     const moveX = this.computeEffectiveMoveX();
     const kbAimY = this.computeKeyboardAimY();
@@ -834,7 +739,7 @@ export class InputController {
       kickJustPressed: this.kbKickQueued || this.touchKickQueued,
       dodgeJustPressed: this.kbDodgeQueued || this.touchDodgeQueued,
       specialJustPressed: this.kbSpecialQueued || this.touchSpecialQueued,
-      blockHeld: this.keyLHeld || this.rightBlockHeld,
+      blockHeld: this.keyLHeld || stickBlocking,
       rightStickAttack,
       downDiagonalJustPressed: this.kbDownDiagQueued || this.touchDownDiagQueued,
       specialHoldProgress,
@@ -1264,8 +1169,8 @@ export class InputController {
     window.removeEventListener('pointercancel', this.onWindowPointerCancelBound);
 
     this.dom.touchControls?.removeEventListener('contextmenu', this.onContextMenuBound);
-    this.dom.leftThumbPad?.removeEventListener('pointerdown', this.onLeftPadPointerDownBound);
-    this.dom.rightCombatStick?.removeEventListener(
+    this.dom.leftTouchZone?.removeEventListener('pointerdown', this.onLeftPadPointerDownBound);
+    this.dom.rightTouchZone?.removeEventListener(
       'pointerdown',
       this.onRightStickPointerDownBound,
     );
@@ -1300,10 +1205,10 @@ export class InputController {
     window.addEventListener('pointercancel', this.onWindowPointerCancelBound);
 
     this.dom.touchControls?.addEventListener('contextmenu', this.onContextMenuBound);
-    this.dom.leftThumbPad?.addEventListener('pointerdown', this.onLeftPadPointerDownBound, {
+    this.dom.leftTouchZone?.addEventListener('pointerdown', this.onLeftPadPointerDownBound, {
       passive: false,
     });
-    this.dom.rightCombatStick?.addEventListener('pointerdown', this.onRightStickPointerDownBound, {
+    this.dom.rightTouchZone?.addEventListener('pointerdown', this.onRightStickPointerDownBound, {
       passive: false,
     });
 
@@ -1863,6 +1768,23 @@ export class InputController {
   // DUAL RADIAL CONTROL STICKS (MULTI-TOUCH ISOLATED BY pointerId)
   // =========================================================================
 
+  /**
+   * Centers a stick on the thumb so touching down is always neutral. Near a screen edge the
+   * drawing is nudged inward to stay visible, but the thumb still counts as the center.
+   */
+  private placeStickUnderThumb(stick: HTMLElement, e: PointerEvent): StickOrigin {
+    stick.style.transform = '';
+    const rect = stick.getBoundingClientRect();
+    const radius = Math.max(1, rect.width * 0.5);
+    const keepIn = radius * 0.7;
+    const drawX = Math.min(window.innerWidth - keepIn, Math.max(keepIn, e.clientX));
+    const drawY = Math.min(window.innerHeight - keepIn, Math.max(keepIn, e.clientY));
+    const shiftX = drawX - (rect.left + radius);
+    const shiftY = drawY - (rect.top + radius);
+    stick.style.transform = `translate(${shiftX.toFixed(1)}px, ${shiftY.toFixed(1)}px)`;
+    return { x: e.clientX, y: e.clientY, radius };
+  }
+
   private handleLeftPadPointerDown(e: PointerEvent): void {
     if (this.isModalOpen() || this.leftPadPointerId !== null) {
       return;
@@ -1872,11 +1794,12 @@ export class InputController {
 
     if (this.dom.leftThumbPad) {
       try {
-        this.dom.leftThumbPad.setPointerCapture(e.pointerId);
+        this.dom.leftTouchZone?.setPointerCapture(e.pointerId);
       } catch {
         // Synthetic test PointerEvents may not correspond to an active hardware pointer
       }
       this.dom.leftThumbPad.classList.add('is-active');
+      this.leftStickOrigin = this.placeStickUnderThumb(this.dom.leftThumbPad, e);
     }
 
     this.updateLeftPadVector(e.clientX, e.clientY);
@@ -1893,11 +1816,12 @@ export class InputController {
 
     if (this.dom.rightCombatStick) {
       try {
-        this.dom.rightCombatStick.setPointerCapture(e.pointerId);
+        this.dom.rightTouchZone?.setPointerCapture(e.pointerId);
       } catch {
         // Synthetic test PointerEvents may not correspond to an active hardware pointer
       }
       this.dom.rightCombatStick.classList.add('is-active');
+      this.rightStickOrigin = this.placeStickUnderThumb(this.dom.rightCombatStick, e);
     }
 
     this.updateRightStickVector(e.clientX, e.clientY);
@@ -1938,25 +1862,20 @@ export class InputController {
       return;
     }
 
-    const rect = pad.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) {
+    const origin = this.leftStickOrigin;
+    if (!origin) {
       return;
     }
 
-    const cx = rect.left + rect.width * 0.5;
-    const cy = rect.top + rect.height * 0.5;
-    const halfW = rect.width * 0.5;
-    const halfH = rect.height * 0.5;
-
-    const rawLx = (clientX - cx) / halfW;
-    const rawLy = (clientY - cy) / halfH;
+    const rawLx = (clientX - origin.x) / origin.radius;
+    const rawLy = (clientY - origin.y) / origin.radius;
     const rawDist = Math.hypot(rawLx, rawLy);
     const clampScale = rawDist > 1 ? 1 / rawDist : 1;
 
     const lx = rawLx * clampScale;
     const ly = rawLy * clampScale;
 
-    const maxNubRadius = Math.max(18, halfW - 22);
+    const maxNubRadius = Math.max(18, origin.radius - 22);
     const nubX = lx * maxNubRadius;
     const nubY = ly * maxNubRadius;
 
@@ -1964,23 +1883,23 @@ export class InputController {
       this.dom.leftThumbNub.style.transform = `translate3d(${nubX.toFixed(1)}px, ${nubY.toFixed(1)}px, 0)`;
     }
 
-    this.touchMoveX = Math.abs(lx) > LEFT_STICK_DEADZONE_X ? Number(lx.toFixed(3)) : 0;
+    this.touchMoveX = Math.abs(lx) > LEFT_STICK.deadzoneX ? Number(lx.toFixed(3)) : 0;
 
     // Upward Jump / Leap Forward / Backflip
-    if (ly < LEFT_STICK_JUMP_THRESHOLD) {
+    if (ly < LEFT_STICK.jumpThreshold) {
       if (!this.touchUpFlickLatched) {
         this.touchJumpQueued = true;
         this.touchUpFlickLatched = true;
       }
-    } else if (ly > LEFT_STICK_JUMP_REARM) {
+    } else if (ly > LEFT_STICK.jumpRearm) {
       this.touchUpFlickLatched = false;
     }
 
     // Vertical Aim & Downward Crouch
-    if (ly > LEFT_STICK_CROUCH_THRESHOLD) {
+    if (ly > LEFT_STICK.crouchThreshold) {
       this.touchCrouchHeld = true;
       this.touchAimY = 1;
-    } else if (ly < LEFT_STICK_AIM_UP_THRESHOLD) {
+    } else if (ly < LEFT_STICK.aimUpThreshold) {
       this.touchCrouchHeld = false;
       this.touchAimY = -1;
     } else {
@@ -1992,15 +1911,15 @@ export class InputController {
     const signX: -1 | 0 | 1 = lx > 0 ? 1 : lx < 0 ? -1 : 0;
     if (
       this.touchDownDiagLatchedSign !== 0 &&
-      (ly < LEFT_STICK_DIAG_REARM_Y ||
+      (ly < LEFT_STICK.diagRearmY ||
         (signX !== 0 && signX !== this.touchDownDiagLatchedSign))
     ) {
       this.touchDownDiagLatchedSign = 0;
     }
 
     if (
-      ly > LEFT_STICK_DIAG_Y_THRESHOLD &&
-      Math.abs(lx) > LEFT_STICK_DIAG_X_THRESHOLD &&
+      ly > LEFT_STICK.diagYThreshold &&
+      Math.abs(lx) > LEFT_STICK.diagXThreshold &&
       signX !== 0 &&
       this.touchDownDiagLatchedSign !== signX
     ) {
@@ -2008,14 +1927,15 @@ export class InputController {
       this.touchDownDiagLatchedSign = signX;
     }
 
-    pad.classList.toggle('is-aim-up', ly < LEFT_STICK_AIM_UP_THRESHOLD);
-    pad.classList.toggle('is-aim-down', ly > LEFT_STICK_DIAG_Y_THRESHOLD);
+    pad.classList.toggle('is-aim-up', ly < LEFT_STICK.aimUpThreshold);
+    pad.classList.toggle('is-aim-down', ly > LEFT_STICK.diagYThreshold);
     pad.classList.toggle('is-move-left', this.touchMoveX < -0.1);
     pad.classList.toggle('is-move-right', this.touchMoveX > 0.1);
   }
 
   private resetLeftPad(): void {
     this.leftPadPointerId = null;
+    this.leftStickOrigin = null;
     this.touchMoveX = 0;
     this.touchAimY = 0;
     this.touchCrouchHeld = false;
@@ -2026,6 +1946,7 @@ export class InputController {
       this.dom.leftThumbNub.style.transform = 'translate3d(0px, 0px, 0)';
     }
     if (this.dom.leftThumbPad) {
+      this.dom.leftThumbPad.style.transform = '';
       this.dom.leftThumbPad.classList.remove(
         'is-active',
         'is-aim-up',
@@ -2037,119 +1958,89 @@ export class InputController {
   }
 
   private updateRightStickVector(clientX: number, clientY: number): void {
-    const stick = this.dom.rightCombatStick;
-    if (!stick) {
+    const origin = this.rightStickOrigin;
+    if (!origin) {
       return;
     }
 
-    const rect = stick.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) {
-      return;
-    }
+    const rawRx = (clientX - origin.x) / origin.radius;
+    const rawRy = (clientY - origin.y) / origin.radius;
+    const dist = Math.hypot(rawRx, rawRy);
+    const clampScale = dist > 1 ? 1 / dist : 1;
 
-    const cx = rect.left + rect.width * 0.5;
-    const cy = rect.top + rect.height * 0.5;
-    const halfW = rect.width * 0.5;
-    const halfH = rect.height * 0.5;
-
-    const rawRx = (clientX - cx) / halfW;
-    const rawRy = (clientY - cy) / halfH;
-    const rawDist = Math.hypot(rawRx, rawRy);
-    const dist = Math.min(1, rawDist);
-    const clampScale = rawDist > 1 ? 1 / rawDist : 1;
-
-    const rx = rawRx * clampScale;
-    const ry = rawRy * clampScale;
-    const angleDeg = (Math.atan2(rawRy, rawRx) * 180) / Math.PI;
-
-    const maxNubRadius = Math.max(20, halfW - 20);
-    const nubX = rx * maxNubRadius;
-    const nubY = ry * maxNubRadius;
     if (this.dom.rightStickNub) {
+      const nubTravel = Math.max(20, origin.radius - 20) * clampScale;
+      const nubX = rawRx * nubTravel;
+      const nubY = rawRy * nubTravel;
       this.dom.rightStickNub.style.transform = `translate3d(${nubX.toFixed(1)}px, ${nubY.toFixed(1)}px, 0)`;
     }
 
-    // Re-arm inner threshold (< 0.38)
-    if (dist < RIGHT_STICK_REARM_INNER_DIST) {
+    const now = performance.now();
+
+    if (dist < RIGHT_STICK.centerMax) {
+      if (this.rightCenterSinceMs === null) {
+        // Sliding from the bottom block to the center keeps the guard up without a gap
+        const wasBlocking = this.rightZone?.id === 'block';
+        this.rightCenterSinceMs = wasBlocking ? now - RIGHT_STICK.centerBlockDelayMs : now;
+      }
       this.rightStickArmedFromInner = true;
       this.rightStickLastFiredSector = null;
-    }
-
-    // Center Circle (< 0.36) OR Bottom Block Wedge (dist >= 0.36 && 74°..106°)
-    const inCenterBlock = dist < RIGHT_STICK_CENTER_BLOCK_MAX;
-    const inBottomBlock =
-      dist >= RIGHT_STICK_CENTER_BLOCK_MAX && angleDeg >= 74 && angleDeg <= 106;
-    this.rightBlockHeld = inCenterBlock || inBottomBlock;
-    stick.classList.toggle('is-blocking', this.rightBlockHeld);
-
-    // Top Special Hold Wedge (dist >= 0.40 && -108°..-72°)
-    const inTopSpecial =
-      dist >= RIGHT_STICK_SECTOR_MIN_DIST && angleDeg >= -108 && angleDeg <= -72;
-    if (inTopSpecial) {
-      if (!this.rightInSpecialWedge) {
-        this.rightInSpecialWedge = true;
-        this.rightSpecialHoldMs = 0;
-        this.rightSpecialFiredThisHold = false;
-        this.rightSpecialLastTickMs = performance.now();
-      }
-      this.rightStickCurrentSector = null;
-      this.rightStickCurrentDist = dist;
-      this.rightStickLastFiredSector = null;
-      this.renderRightStickHighlight(TOP_SPECIAL_WEDGE, 'Hold Special');
+      this.setRightZone(null, now);
       return;
     }
 
-    if (this.rightInSpecialWedge) {
-      this.rightInSpecialWedge = false;
-      this.rightSpecialHoldMs = 0;
-      this.rightSpecialFiredThisHold = false;
-      this.syncRightSpecialArcDom(0);
-    }
-
-    if (inCenterBlock) {
-      this.rightStickCurrentSector = null;
-      this.rightStickCurrentDist = dist;
-      this.renderRightStickHighlight(null, 'Block');
+    this.rightCenterSinceMs = null;
+    if (dist < RIGHT_STICK.zoneMin) {
+      this.setRightZone(null, now);
       return;
     }
 
-    if (inBottomBlock) {
-      this.rightStickCurrentSector = null;
-      this.rightStickCurrentDist = dist;
-      this.rightStickLastFiredSector = null;
-      this.renderRightStickHighlight(BOTTOM_BLOCK_WEDGE, 'Block');
+    const angleDeg = (Math.atan2(rawRy, rawRx) * 180) / Math.PI;
+    this.setRightZone(findStickZone(angleDeg, this.rightZone), now);
+
+    const sector = this.rightStickCurrentSector;
+    if (sector === null) {
       return;
     }
-
-    if (dist < RIGHT_STICK_SECTOR_MIN_DIST) {
-      this.rightStickCurrentSector = null;
-      this.rightStickCurrentDist = dist;
-      this.renderRightStickHighlight(null, null);
-      return;
-    }
-
-    const sector = classifyRightStickSector(angleDeg);
-    this.rightStickCurrentSector = sector;
-    this.rightStickCurrentDist = dist;
-
-    if (!sector) {
-      this.renderRightStickHighlight(null, null);
-      return;
-    }
-
-    const spec = SECTOR_WEDGE_SPECS[sector];
-    this.renderRightStickHighlight(spec, spec.label);
-
-    const now = performance.now();
-    if (this.rightStickArmedFromInner) {
-      this.fireRightStickSector(sector, now);
-    } else if (
-      dist >= RIGHT_STICK_SWEEP_MIN_DIST &&
-      sector !== this.rightStickLastFiredSector &&
-      now - this.rightStickLastFireAtMs >= RIGHT_STICK_SWEEP_CADENCE_MS
+    if (
+      this.rightStickArmedFromInner ||
+      (sector !== this.rightStickLastFiredSector &&
+        now - this.rightStickLastFireAtMs >= RIGHT_STICK.sweepCadenceMs)
     ) {
       this.fireRightStickSector(sector, now);
     }
+  }
+
+  private setRightZone(zone: StickZone | null, now: number): void {
+    if (zone === this.rightZone) {
+      return;
+    }
+    this.rightZone = zone;
+    this.rightStickCurrentSector =
+      zone === null || zone.id === 'special' || zone.id === 'block' ? null : zone.id;
+
+    if (zone?.id === 'special' || zone?.id === 'block') {
+      this.rightStickLastFiredSector = null;
+    }
+
+    this.rightInSpecialWedge = zone?.id === 'special';
+    this.rightSpecialHoldMs = 0;
+    this.rightSpecialFiredThisHold = false;
+    this.rightSpecialLastTickMs = now;
+    this.syncRightSpecialArcDom(0);
+    this.renderRightStickHighlight(zone);
+  }
+
+  /** Down blocks at once. The center waits a moment so attacks passing through it don't block. */
+  private isRightStickBlocking(now: number): boolean {
+    if (this.rightStickPointerId === null) {
+      return false;
+    }
+    return (
+      this.rightZone?.id === 'block' ||
+      (this.rightCenterSinceMs !== null &&
+        now - this.rightCenterSinceMs >= RIGHT_STICK.centerBlockDelayMs)
+    );
   }
 
   private fireRightStickSector(sector: RightStickSector, now: number): void {
@@ -2164,30 +2055,16 @@ export class InputController {
     this.rightStickLastFireAtMs = now;
   }
 
-  private renderRightStickHighlight(spec: WedgeSpec | null, label: string | null): void {
+  private renderRightStickHighlight(zone: StickZone | null): void {
     const wedgeEl = this.dom.rightStickActiveWedge;
-    if (wedgeEl) {
-      if (spec) {
-        wedgeEl.setAttribute('d', describeAnnularWedge(34, 95, spec.startDeg, spec.endDeg));
-        wedgeEl.setAttribute(
-          'class',
-          `right-stick__active-wedge is-${spec.tone}`,
-        );
-      } else {
-        wedgeEl.setAttribute('d', '');
-        wedgeEl.setAttribute('class', 'right-stick__active-wedge');
-      }
+    if (!wedgeEl) {
+      return;
     }
-
-    const calloutEl = this.dom.rightStickSectorLabel;
-    if (calloutEl) {
-      if (label) {
-        calloutEl.textContent = label;
-        calloutEl.hidden = false;
-      } else {
-        calloutEl.hidden = true;
-      }
-    }
+    wedgeEl.setAttribute('d', zone ? describeAnnularWedge(34, 93, zone.startDeg, zone.endDeg) : '');
+    wedgeEl.setAttribute(
+      'class',
+      zone ? `right-stick__active-wedge is-${zone.tone}` : 'right-stick__active-wedge',
+    );
   }
 
   private syncRightSpecialArcDom(progress: number): void {
@@ -2207,23 +2084,19 @@ export class InputController {
 
   private resetRightStick(): void {
     this.rightStickPointerId = null;
-    this.rightBlockHeld = false;
+    this.rightStickOrigin = null;
+    this.rightCenterSinceMs = null;
     this.rightStickArmedFromInner = true;
-    this.rightStickCurrentSector = null;
-    this.rightStickCurrentDist = 0;
     this.rightStickLastFiredSector = null;
-    this.rightInSpecialWedge = false;
-    this.rightSpecialHoldMs = 0;
-    this.rightSpecialFiredThisHold = false;
+    this.setRightZone(null, performance.now());
 
     if (this.dom.rightStickNub) {
-      this.dom.rightStickNub.style.transform = 'translate3d(0px, 0px, 0)';
+      this.dom.rightStickNub.style.transform = '';
     }
     if (this.dom.rightCombatStick) {
+      this.dom.rightCombatStick.style.transform = '';
       this.dom.rightCombatStick.classList.remove('is-active', 'is-blocking');
     }
-    this.renderRightStickHighlight(null, null);
-    this.syncRightSpecialArcDom(0);
   }
 
   private toggleTouchControls(): void {

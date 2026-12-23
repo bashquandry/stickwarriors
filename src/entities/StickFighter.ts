@@ -18,6 +18,8 @@ import {
   MAX_COMBAT_POINTS,
   SPECIAL_COST,
   BLOCK_DAMAGE_TAKEN,
+  HURT_LIMB_DAMAGE,
+  PERFECT_BLOCK,
   STAT_EFFECTS,
   defaultAppearance,
   emptyStats,
@@ -35,12 +37,15 @@ export interface FighterOptions {
   appearance?: Partial<AvatarAppearance>;
   combatPath?: CombatPath;
   stats?: SkillStats;
+  /** Lets well-timed manual blocks count as perfect. Off for the AI, whose timing would be unfair. */
+  canPerfectBlock?: boolean;
 }
 
 export interface HitResult {
   landed: boolean;
   blocked: boolean;
   autoBlocked: boolean;
+  perfectBlock?: boolean;
   stunned: boolean;
   hobbleApplied: HobbleKind | null;
   damageDealt: number;
@@ -584,6 +589,9 @@ export class StickFighter {
   private hitFlashMs = 0;
   private blockFlashMs = 0;
   private blockStunMs = 0;
+  private readonly canPerfectBlock: boolean;
+  private perfectBlockMs = 0;
+  private perfectBlockRetryMs = 0;
   private bufferedInput: InputState | null = null;
   private bufferedInputMs = 0;
   private staminaRegenDelayMs = 0;
@@ -599,6 +607,7 @@ export class StickFighter {
 
     this.id = options.id;
     this.name = options.name;
+    this.canPerfectBlock = options.canPerfectBlock ?? false;
 
     const baseApp = defaultAppearance();
     this.appearance = {
@@ -960,6 +969,11 @@ export class StickFighter {
 
     // 6. Tight cross-arm block (standing or crouching)
     if (this.isGrounded && input.blockHeld && this.stamina >= 4) {
+      if (this.action !== 'block') {
+        this.perfectBlockMs =
+          this.canPerfectBlock && this.perfectBlockRetryMs <= 0 ? PERFECT_BLOCK.windowMs : 0;
+        this.perfectBlockRetryMs = PERFECT_BLOCK.retryMs;
+      }
       this.isBlocking = true;
       this.isCrouching = input.crouchHeld || input.aimY > 0.5;
       this.action = 'block';
@@ -1179,6 +1193,20 @@ export class StickFighter {
 
     // 1. Manual guard check
     const canGuard = this.canGuardAttack(attack.aimZone);
+    if (canGuard && this.action === 'block' && this.perfectBlockMs > 0) {
+      this.blockFlashMs = 220;
+      this.gainXp(15);
+      this.render();
+      return {
+        landed: false,
+        blocked: true,
+        autoBlocked: false,
+        perfectBlock: true,
+        stunned: false,
+        hobbleApplied: null,
+        damageDealt: 0,
+      };
+    }
     if (canGuard) {
       const chipDamage = Math.max(1, Math.round(attack.damage * resistMult * BLOCK_DAMAGE_TAKEN.manual));
       this.hp = Math.max(0, this.hp - chipDamage);
@@ -1356,6 +1384,20 @@ export class StickFighter {
     };
   }
 
+  /** Knocked off balance after a strike meets a perfect block. */
+  public stagger(durationMs: number, awayDir: 1 | -1): void {
+    if (this.action !== 'attack' || !this.isGrounded) {
+      return;
+    }
+    this.action = 'hitstun';
+    this.currentAttack = null;
+    this.isCrouching = false;
+    this.stateTimerMs = durationMs;
+    this.vx = awayDir * 90;
+    this.clearBufferedInput();
+    this.render();
+  }
+
   public reset(x: number, facing: 1 | -1): void {
     this.clearRoundTransientState();
 
@@ -1389,6 +1431,8 @@ export class StickFighter {
     this.hitFlashMs = 0;
     this.blockFlashMs = 0;
     this.blockStunMs = 0;
+    this.perfectBlockMs = 0;
+    this.perfectBlockRetryMs = 0;
     this.clearBufferedInput();
     this.staminaRegenDelayMs = 0;
 
@@ -1464,8 +1508,9 @@ export class StickFighter {
       kind === 'low_punch' ||
       kind === 'air_punch' ||
       kind === 'special_rush';
-    const armHurtMult = isPunch && this.hobbles.armHurtMs > 0 ? 0.75 : 1;
-    return Math.max(1, Math.round(baseDamage * strengthMult * armHurtMult));
+    const isLimbHurt = isPunch ? this.hobbles.armHurtMs > 0 : this.hobbles.limpMs > 0;
+    const limbMult = isLimbHurt ? HURT_LIMB_DAMAGE : 1;
+    return Math.max(1, Math.round(baseDamage * strengthMult * limbMult));
   }
 
   private applyHobble(kind: HobbleKind): HobbleKind {
@@ -1492,6 +1537,8 @@ export class StickFighter {
   }
 
   private tickTimers(dtMs: number): void {
+    this.perfectBlockMs = Math.max(0, this.perfectBlockMs - dtMs);
+    this.perfectBlockRetryMs = Math.max(0, this.perfectBlockRetryMs - dtMs);
     if (this.hitFlashMs > 0) {
       this.hitFlashMs = Math.max(0, this.hitFlashMs - dtMs);
     }
@@ -2360,8 +2407,12 @@ export class StickFighter {
       }
     }
 
-    // 3. Main articulated stick fighter skeleton
     const pose = this.computeWorldPose();
+    if (this.canUseSpecial() && this.action !== 'ko') {
+      this.drawSpecialReadyFlames(g, pose);
+    }
+
+    // 3. Main articulated stick fighter skeleton
     const isHitFlashing = this.hitFlashMs > 0;
     const isInvulnShimmer = this.dodgeInvulnMs > 0;
     const mainColor = isHitFlashing ? this.accentColor : this.inkColor;
@@ -2380,6 +2431,80 @@ export class StickFighter {
 
     // 4. Motion swooshes, speed streaks, hobbles, stunned stars, frustrated gun toss & special VFX
     this.drawCombatAccents(g, pose, staticSeed);
+  }
+
+  /** Hand-drawn flames behind the fighter while a special is ready to use. */
+  private drawSpecialReadyFlames(g: Phaser.GameObjects.Graphics, pose: SkeletonJoints): void {
+    const frame = Math.floor(this.currentTimeMs / 120);
+    const joints = Object.values(pose) as Vec2[];
+    const xs = joints.map((joint) => joint.x);
+    const ys = joints.map((joint) => joint.y);
+    const centerX = (Math.min(...xs) + Math.max(...xs)) * 0.5;
+    const halfWidth = clamp((Math.max(...xs) - Math.min(...xs)) * 0.5 + 9, 26, 44);
+    const topY = Math.min(...ys) - HEAD_RADIUS - 6;
+    const bottomY = Math.max(...ys) + 3;
+    const height = bottomY - topY;
+
+    // Each side is a chain of licks: a long outer curve sweeping up to a tip, then a short hook back in
+    const outline = (scale: number, salt: number): Vec2[] => {
+      const licks = 4;
+      const curve = (points: Vec2[], from: Vec2, control: Vec2, to: Vec2): void => {
+        for (let step = 1; step <= 5; step++) {
+          const t = step / 5;
+          const a = (1 - t) * (1 - t);
+          const b = 2 * (1 - t) * t;
+          points.push({
+            x: a * from.x + b * control.x + t * t * to.x,
+            y: a * from.y + b * control.y + t * t * to.y,
+          });
+        }
+      };
+      const lickHeight = height / licks;
+      const tipSeed = this.fighterSeedOffset + salt + frame * 5.3;
+      const crown = {
+        x: centerX + SketchGraphics.jitter(tipSeed, 1, 8),
+        y: topY - (12 + 12 * SketchGraphics.hashUnit(tipSeed, 2)) * scale,
+      };
+      const side = (dir: 1 | -1): Vec2[] => {
+        const widthAt = (t: number): number =>
+          halfWidth * scale * (0.5 + 0.5 * Math.sin(Math.PI * (0.18 + t * 0.72)));
+        let root: Vec2 = { x: centerX + dir * widthAt(0) * 0.8, y: bottomY };
+        const points: Vec2[] = [root];
+        for (let i = 0; i < licks; i++) {
+          const seed = this.fighterSeedOffset + salt + frame * 3.1 + i * 7.7 + dir * 40;
+          const grow = 0.75 + 0.5 * SketchGraphics.hashUnit(seed, 3);
+          const nextT = (i + 1) / licks;
+          if (i === licks - 1) {
+            curve(points, root, { x: root.x + dir * 13 * scale, y: root.y - lickHeight * 0.7 }, crown);
+            break;
+          }
+          const tip = {
+            x: centerX + dir * (widthAt(nextT) + 5 * grow * scale),
+            y: root.y - lickHeight * (1.12 + 0.2 * grow),
+          };
+          curve(points, root, { x: root.x + dir * 15 * grow * scale, y: root.y - lickHeight * 0.5 }, tip);
+          const nextRoot = {
+            x: centerX + dir * widthAt(nextT) * 0.84,
+            y: bottomY - lickHeight * (i + 1),
+          };
+          curve(points, tip, { x: tip.x - dir * 9 * scale, y: tip.y + lickHeight * 0.3 }, nextRoot);
+          root = nextRoot;
+        }
+        return points;
+      };
+      return [...side(-1), ...side(1).reverse()];
+    };
+
+    const outer = outline(1, 0);
+    const inner = outline(0.72, 200);
+    g.fillStyle(0xf59e0b, 0.16);
+    g.fillPoints(outer, true);
+    g.fillStyle(0xfde047, 0.26);
+    g.fillPoints(inner, true);
+    g.lineStyle(2, 0xd97706, 0.8);
+    g.strokePoints(outer, false);
+    g.lineStyle(1.3, 0xdc2626, 0.35);
+    g.strokePoints(inner, false);
   }
 
   private drawGroundShadow(g: Phaser.GameObjects.Graphics, seed: number): void {
