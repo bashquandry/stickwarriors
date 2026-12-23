@@ -673,9 +673,13 @@ body {
   stroke-width: 2.2;
 }
 
-.right-combat-stick.is-blocking .right-stick__center-block {
-  fill: rgba(250, 204, 21, 0.45);
-  stroke: var(--ink-blue);
+/* Lit when the opponent is close enough to grab */
+.right-combat-stick.is-grapple-ready .right-stick__center-block {
+  fill: rgba(250, 204, 21, 0.55);
+}
+
+.right-combat-stick.is-grapple-ready .stick-icon--center {
+  opacity: 1;
 }
 
 .stick-nub {

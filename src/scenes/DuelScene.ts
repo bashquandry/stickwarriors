@@ -3,10 +3,11 @@ import type {
   AttackBox,
   AvatarAppearance,
   CombatPath,
+  GrappleMove,
   InputState,
   StageConfig,
 } from '../types';
-import { COMBAT_PATHS, MAX_STAT, PERFECT_BLOCK, POINTS_PER_SKILL_POINT } from '../data/gameDesign';
+import { COMBAT_PATHS, MAX_STAT, BASE_MAX_HP, GRAPPLE_MOVES, PERFECT_BLOCK, POINTS_PER_SKILL_POINT } from '../data/gameDesign';
 import {
   penaltyForDamage,
   pointsForHit,
@@ -21,6 +22,7 @@ import { ItemPickups } from '../world/ItemPickups';
 import { StickFighter } from '../entities/StickFighter';
 import { SparringAI, type SparringMode } from '../ai/SparringAI';
 import { InputController } from '../input/InputController';
+import { GrappleSystem } from '../combat/GrappleSystem';
 import { DuelCameraController } from '../camera/DuelCameraController';
 
 type RoundPhase = 'intro' | 'fight' | 'ko' | 'skill_alloc';
@@ -83,6 +85,7 @@ export class DuelScene extends Phaser.Scene {
   public p2!: StickFighter;
   public sparringAi!: SparringAI;
   public inputController!: InputController;
+  private grapples!: GrappleSystem;
   public cameraController!: DuelCameraController;
 
   private fxGraphics!: Phaser.GameObjects.Graphics;
@@ -117,7 +120,7 @@ export class DuelScene extends Phaser.Scene {
       accentColor: this.profile.appearance.accentColor,
       startX: -180,
       facing: 1,
-      maxHp: 100,
+      maxHp: BASE_MAX_HP,
       appearance: this.profile.appearance,
       combatPath: this.profile.combatPath,
       stats: this.profile.stats,
@@ -136,7 +139,7 @@ export class DuelScene extends Phaser.Scene {
       accentColor: 0xdc2626,
       startX: 180,
       facing: -1,
-      maxHp: 100,
+      maxHp: BASE_MAX_HP,
       appearance: {
         inkColor: 0x7f1d1d,
         accentColor: 0xdc2626,
@@ -183,6 +186,18 @@ export class DuelScene extends Phaser.Scene {
     );
 
     this.cameraController = new DuelCameraController(this.cameras.main, this.stageConfig);
+
+    this.grapples = new GrappleSystem({
+      clampX: (fromX, toX, feetY) =>
+        Math.min(
+          this.stageConfig.worldRight - 24,
+          Math.max(
+            this.stageConfig.worldLeft + 24,
+            this.obstacles.clampHorizontal(fromX, toX, feetY, FIGHTER_COLLISION_HALF_WIDTH),
+          ),
+        ),
+      onStrike: (attacker, victim, move) => this.resolveGrappleStrike(attacker, victim, move),
+    });
 
     this.fxGraphics = this.add.graphics();
     this.fxGraphics.setDepth(26);
@@ -261,6 +276,9 @@ export class DuelScene extends Phaser.Scene {
     this.cameraController.constrainFighters(this.p1, this.p2);
 
     if (this.phase === 'fight') {
+      this.grapples.update(dtSec * 1000, this.p1, this.p2);
+      this.inputController.setGrappleReady(this.grapples.canGrab(this.p1, this.p2));
+
       this.checkObstacleHit(this.p1, time);
       this.checkObstacleHit(this.p2, time);
 
@@ -413,6 +431,8 @@ export class DuelScene extends Phaser.Scene {
   }
 
   private startRound(snapCamera: boolean): void {
+    this.grapples.cancel();
+    this.inputController.setGrappleReady(false);
     this.clearEffects();
     this.hitstopTimerSec = 0;
 
@@ -537,6 +557,8 @@ export class DuelScene extends Phaser.Scene {
   }
 
   private enterKoPhase(timeMs: number): void {
+    this.grapples.cancel();
+    this.inputController.setGrappleReady(false);
     this.phase = 'ko';
     this.phaseTimerSec = 2.0;
     this.fightBannerTimerSec = 0;
@@ -597,6 +619,7 @@ export class DuelScene extends Phaser.Scene {
    */
   private applySoftBodySeparation(dtSec: number): void {
     if (
+      this.grapples.isActive() ||
       this.p1.action === 'dodge' ||
       this.p2.action === 'dodge' ||
       this.p1.action === 'roll' ||
@@ -627,6 +650,45 @@ export class DuelScene extends Phaser.Scene {
 
     this.p1.x -= dir * push;
     this.p2.x += dir * push;
+  }
+
+  private resolveGrappleStrike(
+    attacker: StickFighter,
+    victim: StickFighter,
+    move: GrappleMove,
+  ): void {
+    const spec = GRAPPLE_MOVES[move];
+    const isSlam = move === 'flip';
+    const hitX = isSlam ? victim.x : (attacker.x + victim.x) * 0.5;
+    const hitY = isSlam ? victim.y - 12 : victim.y - (move === 'headbutt' ? 114 : 74);
+    const result = victim.receiveHit(
+      {
+        x: hitX,
+        y: hitY,
+        width: 1,
+        height: 1,
+        kind: move,
+        aimZone: move === 'headbutt' ? 'high' : 'mid',
+        damage: attacker.landGrappleMove(move),
+        knockbackX: spec.knockbackX,
+        knockbackY: spec.knockbackY,
+        hitstunMs: spec.hitstunMs,
+        stunDamage: spec.stunDamage,
+      },
+      attacker.x,
+    );
+
+    attacker.addCombatPoints(spec.combatPoints);
+    victim.addCombatPoints(-penaltyForDamage(result.damageDealt));
+
+    const { accentColor, inkColor } = attacker.getAppearance();
+    this.spawnImpactBurst(hitX, hitY, isSlam ? 50 : 36, isSlam ? 12 : 9, accentColor, inkColor, this.time.now, false);
+    this.spawnCallout(hitX, hitY - 22, spec.callout, this.hexToCss(accentColor), true);
+    if (result.stunned) {
+      this.spawnCallout(hitX, hitY - 48, 'STUNNED! ★', '#d97706', true);
+    }
+    this.hitstopTimerSec = Math.max(this.hitstopTimerSec, isSlam ? 0.09 : 0.055);
+    this.cameraController.addShake(isSlam ? 10 : 6);
   }
 
   private resolveAttack(attacker: StickFighter, defender: StickFighter, timeMs: number): void {
