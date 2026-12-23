@@ -217,6 +217,9 @@ export class DuelScene extends Phaser.Scene {
     this.pickups.update(dtSec, time);
 
     if (this.hitstopTimerSec > 0) {
+      if (this.phase === 'fight') {
+        this.p1.rememberAttackInput(rawP1Input);
+      }
       this.hitstopTimerSec = Math.max(0, this.hitstopTimerSec - dtSec);
       this.cameraController.update(dtSec, this.p1, this.p2);
       this.updateEffects(dtSec);
