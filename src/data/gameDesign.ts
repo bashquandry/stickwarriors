@@ -39,6 +39,21 @@ export const BLOCK_DAMAGE_TAKEN = {
 } as const;
 
 /**
+ * A perfect block is a manual block raised just before the hit lands.
+ * It takes no damage and staggers the attacker long enough for a counterattack.
+ */
+export const PERFECT_BLOCK = {
+  windowMs: 150,
+  /** Minimum time between block presses that can be perfect, so tapping block isn't rewarded. */
+  retryMs: 400,
+  staggerMs: 420,
+  combatPoints: 8,
+} as const;
+
+/** Attack power left while the matching limb is hurt: a limp for kicks, a numb arm for punches. */
+export const HURT_LIMB_DAMAGE = 0.7;
+
+/**
  * Journey Mode Boss Betrayal multiplier:
  * Level 1 = 1.1 (+10%), Level 30 = 4.0 (+300%).
  */

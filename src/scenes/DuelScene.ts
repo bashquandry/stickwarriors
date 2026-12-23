@@ -6,7 +6,7 @@ import type {
   InputState,
   StageConfig,
 } from '../types';
-import { COMBAT_PATHS, MAX_STAT, POINTS_PER_SKILL_POINT } from '../data/gameDesign';
+import { COMBAT_PATHS, MAX_STAT, PERFECT_BLOCK, POINTS_PER_SKILL_POINT } from '../data/gameDesign';
 import {
   penaltyForDamage,
   pointsForHit,
@@ -121,6 +121,7 @@ export class DuelScene extends Phaser.Scene {
       appearance: this.profile.appearance,
       combatPath: this.profile.combatPath,
       stats: this.profile.stats,
+      canPerfectBlock: true,
     });
     this.p1.storedSpecials = this.profile.storedSpecials;
     if (this.profile.totalXp > 0) {
@@ -663,20 +664,26 @@ export class DuelScene extends Phaser.Scene {
       return;
     }
 
-    attacker.addCombatPoints(pointsForHit(attack.kind, attacker.comboCount, result.blocked));
-
     const hitX = (overlapLeft + overlapRight) * 0.5;
     const hitY = (overlapTop + overlapBottom) * 0.5;
     const defenderApp = defender.getAppearance();
     const attackerApp = attacker.getAppearance();
 
+    if (result.perfectBlock) {
+      defender.addCombatPoints(PERFECT_BLOCK.combatPoints);
+      attacker.stagger(PERFECT_BLOCK.staggerMs, attacker.x < defender.x ? -1 : 1);
+      this.spawnImpactBurst(hitX, hitY, 44, 12, 0xfacc15, defenderApp.inkColor, timeMs, false);
+      this.hitstopTimerSec = Math.max(this.hitstopTimerSec, 0.08);
+      this.cameraController.addShake(4.5);
+      return;
+    }
+
+    attacker.addCombatPoints(pointsForHit(attack.kind, attacker.comboCount, result.blocked));
+
     if (result.blocked) {
       defender.addCombatPoints(pointsForSuccessfulBlock());
-      const guardLabel = result.autoBlocked ? 'AUTO-GUARD! (INTUITION)' : 'GUARD!';
-      const guardColor = result.autoBlocked ? '#0f766e' : '#334155';
       const burstColor = result.autoBlocked ? 0x0f766e : 0x334155;
       this.spawnImpactBurst(hitX, hitY, 26, 7, burstColor, defenderApp.inkColor, timeMs, true);
-      this.spawnCallout(hitX, hitY - 18, guardLabel, guardColor, result.autoBlocked);
       this.cameraController.addShake(result.autoBlocked ? 2.8 : 2.2);
       return;
     }

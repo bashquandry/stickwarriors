@@ -19,13 +19,15 @@ export class DuelCameraController {
 
   private static readonly STAGE_INNER_MARGIN = 50;
   private static readonly STAGE_OUTER_VIEW_PAD = 120;
-  private static readonly MIN_DESIRED_WORLD_WIDTH = 640;
-  private static readonly HORIZONTAL_BREATHING_ROOM = 380;
-  private static readonly MIN_DESIRED_WORLD_HEIGHT = 460;
-  private static readonly VERTICAL_BREATHING_ROOM = 190;
+  private static readonly MIN_DESIRED_WORLD_WIDTH = 560;
+  private static readonly HORIZONTAL_BREATHING_ROOM = 340;
+  private static readonly MIN_DESIRED_WORLD_HEIGHT = 400;
+  private static readonly VERTICAL_BREATHING_ROOM = 120;
   private static readonly DEFAULT_MIN_ZOOM = 0.38;
   private static readonly ABSOLUTE_MIN_ZOOM = 0.25;
-  private static readonly MAX_ZOOM = 1.12;
+  /** Keeps the ground above the thumb sticks when the phone is held upright. */
+  private static readonly PORTRAIT_GROUND_PAD = 196;
+  private static readonly MAX_ZOOM = 1.28;
 
   private readonly camera: Phaser.Cameras.Scene2D.Camera;
   private readonly stageConfig: StageConfig;
@@ -42,7 +44,7 @@ export class DuelCameraController {
     this.stageConfig = stageConfig;
     const viewW = Math.max(1, camera.width);
     const viewH = Math.max(1, camera.height);
-    const bottomPadPx = viewH > viewW * 1.05 ? 108 : 56;
+    const bottomPadPx = viewH > viewW * 1.05 ? DuelCameraController.PORTRAIT_GROUND_PAD : 56;
     const halfWorldViewH = viewH * 0.5;
     this.currentX = (stageConfig.worldLeft + stageConfig.worldRight) * 0.5;
     this.currentY = stageConfig.groundY + bottomPadPx - halfWorldViewH;
@@ -178,7 +180,7 @@ export class DuelCameraController {
 
     const rawZoom = Math.min(viewW / desiredWorldWidth, viewH / desiredWorldHeight);
 
-    // Allow narrow portrait phones to zoom out smoothly at max tether separation while keeping [0.38, 1.12] on landscape/desktop
+    // Allow narrow portrait phones to zoom out smoothly at max tether separation while keeping [0.38, 1.28] on landscape/desktop
     const maxTetherSpan =
       DuelCameraController.MAX_SEPARATION + DuelCameraController.HORIZONTAL_BREATHING_ROOM;
     const minZoomForViewport = Math.max(
@@ -192,7 +194,7 @@ export class DuelCameraController {
 
     // Anchor groundY low near the bottom of the viewport at every zoom level to maximize upper sky space
     const halfWorldViewH = (viewH / Math.max(0.1, targetZoom)) * 0.5;
-    const bottomPadPx = viewH > viewW * 1.05 ? 108 : 56;
+    const bottomPadPx = viewH > viewW * 1.05 ? DuelCameraController.PORTRAIT_GROUND_PAD : 56;
     const desiredBottomWorldY = this.stageConfig.groundY + bottomPadPx / Math.max(0.1, targetZoom);
     let targetY = desiredBottomWorldY - halfWorldViewH;
 

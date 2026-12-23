@@ -461,9 +461,11 @@ body {
 }
 
 /* =========================================================================
-   4. DUAL RADIAL HAND-DRAWN CONTROL STICKS (#left-thumb-pad & #right-combat-stick)
+   4. HAND-DRAWN CONTROL STICKS (#left-thumb-pad & #right-combat-stick)
    ========================================================================= */
 .touch-controls {
+  --stick-size: 184px;
+  --stick-inset: 14px;
   position: fixed;
   inset: 0;
   pointer-events: none;
@@ -474,20 +476,48 @@ body {
   display: none !important;
 }
 
-.radial-stick {
-  position: fixed;
+/* Invisible areas that catch the thumbs. The stick itself moves to wherever the thumb lands. */
+.touch-zone {
+  position: absolute;
+  top: 22%;
+  bottom: 0;
+  width: 50%;
   pointer-events: auto;
   touch-action: none;
-  cursor: grab;
-  border-radius: 50%;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.touch-zone--left {
+  left: 0;
+}
+
+.touch-zone--right {
+  right: 0;
+}
+
+.radial-stick {
+  position: absolute;
+  bottom: max(var(--stick-inset), env(safe-area-inset-bottom));
+  width: var(--stick-size);
+  height: var(--stick-size);
+  pointer-events: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  filter: drop-shadow(2px 3px 0 rgba(43, 43, 43, 0.16));
+  opacity: 0.86;
 }
 
-.radial-stick:active {
-  cursor: grabbing;
+.radial-stick.is-active {
+  opacity: 1;
+}
+
+.left-thumb-pad {
+  left: max(var(--stick-inset), env(safe-area-inset-left));
+}
+
+.right-combat-stick {
+  right: max(var(--stick-inset), env(safe-area-inset-right));
 }
 
 .radial-stick__svg {
@@ -496,158 +526,111 @@ body {
   width: 100%;
   height: 100%;
   overflow: visible;
-  pointer-events: none;
 }
 
-/* Shared Hand-Drawn Stick Outer Rings */
-.stick-svg__outer {
-  fill: rgba(253, 250, 241, 0.68);
-  stroke: var(--ink-graphite);
-  stroke-width: 2.3;
-}
-
-.stick-svg__outer-sketch {
+/* Shared pen strokes */
+.ink-line {
   fill: none;
-  stroke: rgba(43, 43, 43, 0.42);
-  stroke-width: 1.05;
+  stroke: var(--ink-graphite);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-/* --- Left Control Stick (#left-thumb-pad, ~144px desktop / ~134px small phone) --- */
-.left-thumb-pad {
-  left: max(14px, env(safe-area-inset-left));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  width: 144px;
-  height: 144px;
+.ink-line--rim {
+  stroke-width: 2.7;
 }
 
-.left-thumb-pad.is-active .stick-svg__outer {
-  fill: rgba(253, 250, 241, 0.8);
+.ink-line--ghost {
+  stroke-width: 1.2;
+  opacity: 0.45;
+}
+
+.ink-line--divider {
+  stroke-width: 1.8;
+  opacity: 0.6;
+}
+
+.ink-paper {
+  fill: rgba(253, 250, 241, 0.36);
+}
+
+.ink-hatch {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.42;
+}
+
+.ink-hatch--hit {
   stroke: var(--ink-blue);
 }
 
-.stick-svg__guide {
-  stroke: rgba(43, 43, 43, 0.16);
-  stroke-width: 1.1;
+.ink-hatch--kick {
+  stroke: var(--ink-red);
 }
 
-.stick-svg__threshold {
-  fill: none;
-  stroke-width: 1.25;
-  stroke-dasharray: 4 3;
+.stick-icon .ink-fill {
+  fill: rgba(253, 250, 241, 0.85);
 }
 
-.stick-svg__threshold--up {
-  stroke: rgba(27, 59, 122, 0.36);
+.stick-icon--hit .ink-line {
+  stroke: var(--ink-blue);
 }
 
-.stick-svg__threshold--down {
-  stroke: rgba(185, 28, 28, 0.32);
+.stick-icon--kick .ink-line {
+  stroke: var(--ink-red);
 }
 
-.stick-svg__deadzone {
-  fill: rgba(27, 59, 122, 0.04);
-  stroke: rgba(43, 43, 43, 0.22);
-  stroke-width: 1;
-  stroke-dasharray: 3 2.5;
+.stick-icon--special .ink-line {
+  stroke: var(--ink-amber-deep);
 }
 
-.left-stick__hint {
-  font-family: var(--font-hand);
-  font-size: 9.2px;
-  font-weight: 700;
-  fill: var(--ink-pencil);
-  letter-spacing: 0.02em;
+.right-combat-stick.is-special-ready .stick-icon--special .ink-fill {
+  fill: #fde047;
 }
 
-.left-stick__hint--diag,
-.left-stick__hint--diag-low {
-  font-size: 8.2px;
-  fill: rgba(87, 83, 78, 0.86);
+.stick-icon--center {
+  opacity: 0.7;
 }
 
-.left-stick__arrow {
-  font-family: var(--font-hand);
-  font-size: 10.5px;
-  fill: rgba(43, 43, 43, 0.46);
+.stick-arrow {
+  opacity: 0.55;
 }
 
-.left-thumb-pad.is-aim-up .left-stick__hint--up,
-.left-thumb-pad.is-aim-up .left-stick__hint--diag {
-  fill: var(--ink-blue);
+.left-thumb-pad.is-aim-up .stick-arrow--up,
+.left-thumb-pad.is-aim-down .stick-arrow--down,
+.left-thumb-pad.is-move-left .stick-arrow--left,
+.left-thumb-pad.is-move-right .stick-arrow--right {
+  opacity: 1;
 }
 
-.left-thumb-pad.is-aim-down .left-stick__hint--down,
-.left-thumb-pad.is-aim-down .left-stick__hint--diag-low {
-  fill: var(--ink-red);
-}
-
-.left-thumb-pad.is-move-left .left-stick__arrow--left,
-.left-thumb-pad.is-move-right .left-stick__arrow--right {
-  fill: var(--ink-blue);
-}
-
-/* --- Right Control Stick (#right-combat-stick, ~154px desktop / ~138px small phone) --- */
-.right-combat-stick {
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(14px, env(safe-area-inset-bottom));
-  width: 154px;
-  height: 154px;
-}
-
-.right-combat-stick.is-active .stick-svg__outer {
-  fill: rgba(253, 250, 241, 0.84);
+.left-thumb-pad.is-aim-up .stick-arrow--up .ink-line,
+.left-thumb-pad.is-aim-down .stick-arrow--down .ink-line,
+.left-thumb-pad.is-move-left .stick-arrow--left .ink-line,
+.left-thumb-pad.is-move-right .stick-arrow--right .ink-line {
+  stroke: var(--ink-blue);
+  stroke-width: 3.2;
 }
 
 .right-stick__active-wedge {
   fill: transparent;
-  stroke: none;
-  transition: fill 0.06s ease;
 }
 
 .right-stick__active-wedge.is-hit {
-  fill: rgba(27, 59, 122, 0.22);
+  fill: rgba(27, 59, 122, 0.24);
 }
 
 .right-stick__active-wedge.is-kick {
-  fill: rgba(185, 28, 28, 0.22);
+  fill: rgba(185, 28, 28, 0.24);
 }
 
 .right-stick__active-wedge.is-special {
-  fill: rgba(250, 204, 21, 0.4);
+  fill: rgba(250, 204, 21, 0.45);
 }
 
 .right-stick__active-wedge.is-block {
-  fill: rgba(43, 43, 43, 0.18);
-}
-
-.right-stick__half-divider {
-  stroke: var(--ink-graphite);
-  stroke-width: 1.5;
-  stroke-linecap: round;
-}
-
-.right-stick__zone-ray {
-  stroke: rgba(43, 43, 43, 0.42);
-  stroke-width: 1.1;
-  stroke-dasharray: 3 2;
-}
-
-.right-stick__zone-ray--special {
-  stroke: rgba(180, 83, 9, 0.5);
-}
-
-.right-stick__tick {
-  stroke: var(--ink-graphite);
-  stroke-width: 1.45;
-  stroke-linecap: round;
-}
-
-/* Top Hold Special Circular Progress & Ready-Pulse Arc */
-.right-stick__special-track {
-  fill: none;
-  stroke: rgba(180, 83, 9, 0.24);
-  stroke-width: 4.5;
-  stroke-linecap: round;
+  fill: rgba(43, 43, 43, 0.2);
 }
 
 .right-stick__special-arc {
@@ -659,169 +642,54 @@ body {
   stroke-dashoffset: 100;
 }
 
+/* A round line cap would leave a dot at zero progress */
+.right-stick__special-arc:not(.is-ready):not(.is-holding) {
+  visibility: hidden;
+}
+
 .right-stick__special-arc.is-ready:not(.is-holding) {
   stroke-dashoffset: 0;
   animation: rightSpecialArcPulse 1.15s ease-in-out infinite;
 }
 
 .right-stick__special-arc.is-holding {
-  animation: none;
   stroke: #d97706;
   stroke-width: 6.6;
-  filter: drop-shadow(0 0 3px rgba(217, 119, 6, 0.65));
 }
 
 @keyframes rightSpecialArcPulse {
   0%,
   100% {
     opacity: 0.45;
-    stroke-width: 4.8;
   }
   50% {
     opacity: 1;
-    stroke-width: 6.8;
   }
 }
 
-.right-stick__half-title {
-  font-family: var(--font-sketch);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.right-stick__half-title--hit {
-  fill: var(--ink-blue);
-}
-
-.right-stick__half-title--kick {
-  fill: var(--ink-red);
-}
-
-.right-stick__cap-label {
-  font-family: var(--font-hand);
-  font-size: 7.4px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.right-stick__cap-label--special {
-  fill: var(--ink-amber-deep);
-}
-
-.right-combat-stick.is-special-ready .right-stick__cap-label--special {
-  fill: #b45309;
-}
-
-.right-stick__cap-label--block {
-  fill: var(--ink-graphite);
-}
-
-.right-stick__sector-txt {
-  font-family: var(--font-hand);
-  font-size: 6.6px;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-}
-
-.right-stick__sector-txt--hit {
-  fill: #1e3a8a;
-}
-
-.right-stick__sector-txt--kick {
-  fill: #991b1b;
-}
-
-/* Center Circle (r = 34%): Labeled "Block" */
 .right-stick__center-block {
-  fill: rgba(252, 247, 232, 0.88);
+  fill: rgba(252, 247, 232, 0.72);
   stroke: var(--ink-graphite);
-  stroke-width: 2;
-  transition: fill 0.08s ease, stroke 0.08s ease;
-}
-
-.right-stick__center-sketch {
-  fill: none;
-  stroke: rgba(43, 43, 43, 0.36);
-  stroke-width: 0.95;
-}
-
-.right-stick__center-label {
-  font-family: var(--font-sketch);
-  font-size: 10.6px;
-  font-weight: 700;
-  fill: var(--ink-graphite);
-  letter-spacing: 0.02em;
+  stroke-width: 2.2;
 }
 
 .right-combat-stick.is-blocking .right-stick__center-block {
-  fill: rgba(250, 204, 21, 0.42);
+  fill: rgba(250, 204, 21, 0.45);
   stroke: var(--ink-blue);
-  stroke-width: 2.4;
 }
 
-/* Active Sector Callout Pill above Right Stick */
-.right-stick-callout {
-  position: absolute;
-  top: -24px;
-  left: 50%;
-  transform: translateX(-50%) rotate(-1deg);
-  padding: 1px 8px;
-  font-family: var(--font-sketch);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  line-height: 1.15;
-  color: var(--ink-graphite);
-  background: linear-gradient(0deg, var(--ink-highlighter), var(--paper-pill));
-  border: 1.5px solid var(--ink-graphite);
-  border-radius: var(--radius-sketch-box);
-  box-shadow: 1.5px 2px 0 rgba(43, 43, 43, 0.2);
-  white-space: nowrap;
-  pointer-events: none;
-  z-index: 4;
-}
-
-.right-stick-callout[hidden] {
-  display: none !important;
-}
-
-/* Movable Sketched Thumb Nubs */
 .stick-nub {
   position: relative;
-  width: 38px;
-  height: 38px;
-  background: rgba(252, 247, 232, 0.66);
-  border: 2px solid var(--ink-blue);
-  border-radius: var(--radius-sketch-circle);
-  box-shadow: 1.5px 2px 0 rgba(27, 59, 122, 0.22);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
+  width: 40px;
+  height: 40px;
+  background: rgba(252, 247, 232, 0.35);
+  border: 2.4px solid var(--ink-blue);
+  border-radius: 52% 48% 55% 45% / 47% 54% 46% 53%;
   will-change: transform;
-  z-index: 3;
 }
 
 .stick-nub--right {
-  width: 34px;
-  height: 34px;
-  background: rgba(252, 247, 232, 0.56);
   border-color: var(--ink-graphite);
-  box-shadow: 1.5px 2px 0 rgba(43, 43, 43, 0.2);
-}
-
-.stick-nub__dot {
-  width: 9px;
-  height: 9px;
-  border: 1.8px solid var(--ink-blue);
-  border-radius: 50%;
-  background: var(--ink-blue-wash);
-}
-
-.stick-nub__dot--right {
-  border-color: var(--ink-graphite);
-  background: var(--ink-graphite-wash);
 }
 
 /* =========================================================================
@@ -1467,27 +1335,18 @@ body {
 }
 
 @media (max-width: 480px), (max-height: 500px) {
-  .left-thumb-pad {
-    width: 134px;
-    height: 134px;
-    left: max(10px, env(safe-area-inset-left));
-    bottom: max(12px, env(safe-area-inset-bottom));
+  .touch-controls {
+    --stick-size: 170px;
+    --stick-inset: 10px;
+  }
+}
+
+@media (orientation: portrait) {
+  .touch-controls {
+    --stick-size: min(170px, 44vw);
   }
 
-  .right-combat-stick {
-    width: 138px;
-    height: 138px;
-    right: max(10px, env(safe-area-inset-right));
-    bottom: max(12px, env(safe-area-inset-bottom));
-  }
-
-  .stick-nub {
-    width: 34px;
-    height: 34px;
-  }
-
-  .stick-nub--right {
-    width: 30px;
-    height: 30px;
+  .touch-zone {
+    top: 45%;
   }
 }

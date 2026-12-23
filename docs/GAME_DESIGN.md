@@ -16,7 +16,15 @@ Test Level v2 delivers the vertical-slice **1v1 Arena Mode** combat and progress
 
 ### 1.1 Playable 1v1 Arena Mode & Dual-Platform Controls
 - **Immediate 1v1 Duel Loop**: Best-of-3 round flow with dynamic 1v1 auto-zooming framing (`DuelCameraController`), hitstop impact frames, floating hand-lettered comic callouts, and three live Sparring AI behaviors (`AI Brawler`, `Active Guard`, `Training Dummy`).
-- **Desktop & Mobile Parity**: Full keyboard controls (`WASD`/Arrows, `Space` jump, `Ctrl` crouch, `J` punch, `K` kick, `L` tap-dodge / hold-guard, `I` Special) paired with a multi-touch mobile layout featuring an analog left thumb pad and ergonomic right thumb arc (`PUNCH`, `KICK`, `DODGE/GUARD`, plus a pulsing double-ring `SPEC` button when a Special is armed).
+- **Desktop & Mobile Parity**: Full keyboard controls (`WASD`/Arrows, `Space` jump, `Ctrl` crouch, `J` punch, `K` kick, `L` tap-dodge / hold-guard, `I` Special) paired with two hand-drawn thumb sticks on mobile.
+- **Two-Stick Touch Controls** (tuned in `src/input/stickConfig.ts`):
+  - Each stick centers itself wherever the thumb lands on its half of the screen.
+  - **Left stick**: move, jump, leap, backflip, crouch, roll (down-back) and slide attack (down-forward).
+  - **Right stick, kick side** (top to bottom): high, higher, straight, lower, leg kick (sweep while crouching), stomp.
+  - **Right stick, hit side** (bottom to top): low hit, body shot, straight punch, elbow, hook, uppercut.
+  - **Hold up** for a Special. **Down** blocks at once; resting in the **center** blocks after `150ms`.
+  - The sticks show icons only: fist, foot, explosion and shield. The full move list is in the menu.
+- **Special-Ready Flames**: hand-drawn flames surround any fighter with a Special ready.
 - **Mode Selector & Lab Drawers**: In-game notebook overlays expose Arena Mode alongside roadmap previews for Journey Mode and Horde Mode, plus live Avatar & Combat Path switching without losing match flow.
 
 ### 1.2 Persistent 4-Stat Skill Structure (`0..10` per Stat)
@@ -35,7 +43,8 @@ Implemented in `src/progression/CombatPoints.ts` and `StickFighter`:
 - **Earning & Losing CP**:
   - Clean physical strikes award base move points (`jab: 6`, `cross: 8`, `front_kick: 9`, `low_sweep: 9`, `air_kick: 10`, `uppercut: 11`, `high_kick: 11`) plus `+3 × (comboCount - 1)` combo momentum.
   - **Input memory**: one attack press made during another move (or during hitstop) is remembered and plays as soon as that move allows. Light strikes chain early; heavier strikes play the next move when they finish.
-  - **Blocking**: a manual block stops 90% of hit damage and an Intuition Auto-Guard stops 70%, so timing a block yourself is always at least as good.
+  - **Blocking**: a manual block stops 90% of hit damage and an Intuition Auto-Guard stops 70%, so timing a block yourself is always at least as good. Blocks show no text.
+  - **Perfect block**: a manual block raised within `150ms` of a hit landing takes no damage, staggers the attacker for `420ms`, and earns `+8 CP`. The AI rival cannot perfect block.
   - Attacking into a block still awards `+1 CP` chip pressure; executing a clean block awards the defender `+3 CP`.
   - Taking unblocked damage deducts `round(damage × 1.2)` CP, rewarding clean defense when banking for Skill Points.
   - Specials (`special_rush`, `cyber_shot`) spend meter/charges and refund `0 CP`.
@@ -67,9 +76,12 @@ Implemented in `src/progression/CombatPoints.ts` and `StickFighter`:
 ### 1.8 Stun Meter & Targeted Limb / Reaction Hobbling
 - **Stun Threshold**: Unblocked strikes add `18..45` stun damage to `stunMeter` (decaying at `18/sec`). Reaching `100` triggers a `1.1s` **`stunned`** state with orbiting ink stars above the fighter's head.
 - **Tactical Hobbles (`ActiveHobbles`)**:
-  - **Leg Hobble (`LIMP` — `low_sweep`, `4.2s`)**: `-28%` walk speed, `-14%` jump height, and an uneven limping gait.
-  - **Arm Disable (`ARM NUMB` — `uppercut` / `high_kick`, `3.6s`)**: `-25%` punch damage with jittery hurt-arm spark ticks.
+  - **Leg Hobble (`LIMP` — `low_sweep`, `4.2s`)**: `-30%` kick damage, `-28%` walk speed, `-14%` jump height, and an uneven limping gait.
+  - **Arm Disable (`ARM NUMB` — `uppercut` / `high_kick`, `3.6s`)**: `-30%` punch damage with jittery hurt-arm spark ticks.
   - **Blast Daze (`SLOW` — `special_rush`, `3.6s`)**: `+28%` attack recovery duration with wavy temple daze lines.
+
+### 1.9 Known Balance Work
+- Rounds often end before a fighter can earn a Special. Damage, health and Combat Point gains need rebalancing.
 
 ---
 
