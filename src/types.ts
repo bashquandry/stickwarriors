@@ -37,8 +37,13 @@ export type FighterAction =
   | 'hitstun'
   | 'stunned'
   | 'knockdown'
+  | 'grapple'
+  | 'grabbed'
   | 'ko'
   | 'victory';
+
+/** Close-range moves, chosen by how many times the player taps. */
+export type GrappleMove = 'headbutt' | 'knee' | 'flip';
 
 export type RightStickSector =
   | 'uppercut'
@@ -105,6 +110,8 @@ export interface InputState {
   rightStickAttack?: RightStickSector | null;
   downDiagonalJustPressed?: boolean;
   specialHoldProgress?: number;
+  /** Grapple taps since the last frame. */
+  grappleTaps?: number;
 }
 
 export interface StageConfig {

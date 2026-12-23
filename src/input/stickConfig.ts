@@ -16,7 +16,7 @@ export const LEFT_STICK = {
 } as const;
 
 export const RIGHT_STICK = {
-  /** Resting closer to the center than this blocks and re-arms the next attack. */
+  /** Closer to the center than this is neutral, and re-arms the next attack. */
   centerMax: 0.38,
   /** Pushing past this triggers a zone. */
   zoneMin: 0.42,
@@ -24,8 +24,8 @@ export const RIGHT_STICK = {
   sweepCadenceMs: 140,
   /** How far past a zone's edge the thumb must go before switching zones. */
   edgeStickinessDeg: 3,
-  /** Pause before a thumb resting in the center starts to block. */
-  centerBlockDelayMs: 150,
+  /** A touch shorter than this that never leaves the center is a grapple tap. */
+  tapMaxMs: 220,
   specialHoldMs: 320,
 } as const;
 

@@ -2,6 +2,7 @@ import type {
   AvatarAppearance,
   CombatPath,
   GameMode,
+  GrappleMove,
   SkillStats,
 } from '../types';
 
@@ -20,7 +21,7 @@ export const STAT_EFFECTS = {
     damageMultPerPt: 0.06,
   },
   endurance: {
-    maxHpPerPt: 6,
+    maxHpPerPt: 12,
     damageResistPerPt: 0.03,
     staminaRegenMultPerPt: 0.05,
   },
@@ -52,6 +53,86 @@ export const PERFECT_BLOCK = {
 
 /** Attack power left while the matching limb is hurt: a limp for kicks, a numb arm for punches. */
 export const HURT_LIMB_DAMAGE = 0.7;
+
+/** Starting health for every fighter, before Endurance. */
+export const BASE_MAX_HP = 200;
+
+export const GRAPPLE = {
+  /** How close two fighters must be, center to center. */
+  rangePx: 84,
+  holdGapPx: 54,
+  /** How long the hold waits for another tap before choosing a move. */
+  tapWindowMs: 240,
+  /** A tap this soon before getting into range still grabs. */
+  earlyTapMs: 160,
+  /** After a grapple lands, how long that fighter can't be grabbed again. */
+  regrabDelayMs: 1100,
+  throwDistancePx: 84,
+  throwHeightPx: 92,
+} as const;
+
+export interface GrappleMoveSpec {
+  taps: number;
+  /** Progression tier that will unlock the move. Every move is available for now, for testing. */
+  tier: number;
+  damage: number;
+  stunDamage: number;
+  knockbackX: number;
+  knockbackY: number;
+  hitstunMs: number;
+  /** Time from the start of the move to the hit, then to the attacker being free again. */
+  strikeAtMs: number;
+  durationMs: number;
+  /** Limb that weakens the move when hurt. */
+  limb: 'arm' | 'leg' | null;
+  combatPoints: number;
+  callout: string;
+}
+
+export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
+  headbutt: {
+    taps: 1,
+    tier: 1,
+    damage: 10,
+    stunDamage: 24,
+    knockbackX: 640,
+    knockbackY: 0,
+    hitstunMs: 330,
+    strikeAtMs: 130,
+    durationMs: 360,
+    limb: null,
+    combatPoints: 8,
+    callout: 'BONK!',
+  },
+  knee: {
+    taps: 2,
+    tier: 1,
+    damage: 14,
+    stunDamage: 20,
+    knockbackX: 720,
+    knockbackY: 0,
+    hitstunMs: 380,
+    strikeAtMs: 170,
+    durationMs: 430,
+    limb: 'leg',
+    combatPoints: 10,
+    callout: 'OOF!',
+  },
+  flip: {
+    taps: 3,
+    tier: 3,
+    damage: 20,
+    stunDamage: 0,
+    knockbackX: 110,
+    knockbackY: -170,
+    hitstunMs: 760,
+    strikeAtMs: 460,
+    durationMs: 680,
+    limb: 'arm',
+    combatPoints: 13,
+    callout: 'SLAM!',
+  },
+};
 
 /**
  * Journey Mode Boss Betrayal multiplier:

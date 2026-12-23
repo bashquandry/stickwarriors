@@ -296,6 +296,9 @@ function resolveKeyCode(e: KeyboardEvent): string {
     case 'l':
     case 'L':
       return 'KeyL';
+    case 'g':
+    case 'G':
+      return 'KeyG';
     case 'i':
     case 'I':
       return 'KeyI';
@@ -416,7 +419,9 @@ export class InputController {
   private leftStickOrigin: StickOrigin | null = null;
   private rightStickOrigin: StickOrigin | null = null;
   private rightZone: StickZone | null = null;
-  private rightCenterSinceMs: number | null = null;
+  private grappleTapsQueued = 0;
+  /** When the current touch began, or null once it can no longer be a tap. */
+  private rightTapStartMs: number | null = null;
   private rightStickArmedFromInner = true;
   private rightStickCurrentSector: RightStickSector | null = null;
   private rightStickLastFiredSector: RightStickSector | null = null;
@@ -721,8 +726,7 @@ export class InputController {
       this.fireRightStickSector(this.rightStickCurrentSector, now);
     }
 
-    const stickBlocking = this.isRightStickBlocking(now);
-    this.dom.rightCombatStick?.classList.toggle('is-blocking', stickBlocking);
+    const stickBlocking = this.rightZone?.id === 'block';
 
     const moveX = this.computeEffectiveMoveX();
     const kbAimY = this.computeKeyboardAimY();
@@ -743,6 +747,7 @@ export class InputController {
       rightStickAttack,
       downDiagonalJustPressed: this.kbDownDiagQueued || this.touchDownDiagQueued,
       specialHoldProgress,
+      grappleTaps: this.grappleTapsQueued,
     };
 
     this.clearQueuedEdgeTriggers();
@@ -887,6 +892,11 @@ export class InputController {
    * Diffs and updates top-left & top-right 54x54 circular SVG gauges, micro-pills,
    * right-stick Special-ready pulse, menu readouts, and transient round banners.
    */
+  /** Lights up the center of the right stick when the opponent is close enough to grab. */
+  public setGrappleReady(ready: boolean): void {
+    this.dom.rightCombatStick?.classList.toggle('is-grapple-ready', ready);
+  }
+
   public updateHud(snapshot: HudSnapshot): void {
     // Player 1 Name, Skill Level, XP & Path (inside consolidated menu modal)
     if (snapshot.p1Name !== this.cache.p1Name) {
@@ -1629,6 +1639,12 @@ export class InputController {
         }
         break;
 
+      case 'KeyG':
+        if (!e.repeat) {
+          this.grappleTapsQueued += 1;
+        }
+        break;
+
       case 'KeyI':
         if (!e.repeat) {
           this.kbSpecialQueued = true;
@@ -1824,6 +1840,7 @@ export class InputController {
       this.rightStickOrigin = this.placeStickUnderThumb(this.dom.rightCombatStick, e);
     }
 
+    this.rightTapStartMs = performance.now();
     this.updateRightStickVector(e.clientX, e.clientY);
   }
 
@@ -1843,6 +1860,12 @@ export class InputController {
       this.resetLeftPad();
     }
     if (this.rightStickPointerId !== null && e.pointerId === this.rightStickPointerId) {
+      if (
+        this.rightTapStartMs !== null &&
+        performance.now() - this.rightTapStartMs <= RIGHT_STICK.tapMaxMs
+      ) {
+        this.grappleTapsQueued += 1;
+      }
       this.resetRightStick();
     }
   }
@@ -1978,18 +2001,13 @@ export class InputController {
     const now = performance.now();
 
     if (dist < RIGHT_STICK.centerMax) {
-      if (this.rightCenterSinceMs === null) {
-        // Sliding from the bottom block to the center keeps the guard up without a gap
-        const wasBlocking = this.rightZone?.id === 'block';
-        this.rightCenterSinceMs = wasBlocking ? now - RIGHT_STICK.centerBlockDelayMs : now;
-      }
       this.rightStickArmedFromInner = true;
       this.rightStickLastFiredSector = null;
       this.setRightZone(null, now);
       return;
     }
 
-    this.rightCenterSinceMs = null;
+    this.rightTapStartMs = null;
     if (dist < RIGHT_STICK.zoneMin) {
       this.setRightZone(null, now);
       return;
@@ -2029,18 +2047,6 @@ export class InputController {
     this.rightSpecialLastTickMs = now;
     this.syncRightSpecialArcDom(0);
     this.renderRightStickHighlight(zone);
-  }
-
-  /** Down blocks at once. The center waits a moment so attacks passing through it don't block. */
-  private isRightStickBlocking(now: number): boolean {
-    if (this.rightStickPointerId === null) {
-      return false;
-    }
-    return (
-      this.rightZone?.id === 'block' ||
-      (this.rightCenterSinceMs !== null &&
-        now - this.rightCenterSinceMs >= RIGHT_STICK.centerBlockDelayMs)
-    );
   }
 
   private fireRightStickSector(sector: RightStickSector, now: number): void {
@@ -2085,7 +2091,7 @@ export class InputController {
   private resetRightStick(): void {
     this.rightStickPointerId = null;
     this.rightStickOrigin = null;
-    this.rightCenterSinceMs = null;
+    this.rightTapStartMs = null;
     this.rightStickArmedFromInner = true;
     this.rightStickLastFiredSector = null;
     this.setRightZone(null, performance.now());
@@ -2095,7 +2101,7 @@ export class InputController {
     }
     if (this.dom.rightCombatStick) {
       this.dom.rightCombatStick.style.transform = '';
-      this.dom.rightCombatStick.classList.remove('is-active', 'is-blocking');
+      this.dom.rightCombatStick.classList.remove('is-active');
     }
   }
 
@@ -2131,6 +2137,7 @@ export class InputController {
     this.touchKickQueued = false;
     this.touchDodgeQueued = false;
     this.touchSpecialQueued = false;
+    this.grappleTapsQueued = 0;
     this.touchSectorQueued = null;
     this.touchDownDiagQueued = false;
   }

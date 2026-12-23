@@ -22,8 +22,9 @@ Test Level v2 delivers the vertical-slice **1v1 Arena Mode** combat and progress
   - **Left stick**: move, jump, leap, backflip, crouch, roll (down-back) and slide attack (down-forward).
   - **Right stick, kick side** (top to bottom): high, higher, straight, lower, leg kick (sweep while crouching), stomp.
   - **Right stick, hit side** (bottom to top): low hit, body shot, straight punch, elbow, hook, uppercut.
-  - **Hold up** for a Special. **Down** blocks at once; resting in the **center** blocks after `150ms`.
-  - The sticks show icons only: fist, foot, explosion and shield. The full move list is in the menu.
+  - **Hold up** for a Special. **Down** blocks. Letting go returns the stick to the center, which is neutral.
+  - **Tap the center** up close to grapple (`G` on a keyboard). The center lights up when the opponent is in range.
+  - The sticks show icons only: fist, foot, explosion, shield and grabbing hand. The full move list is in the menu.
 - **Special-Ready Flames**: hand-drawn flames surround any fighter with a Special ready.
 - **Mode Selector & Lab Drawers**: In-game notebook overlays expose Arena Mode alongside roadmap previews for Journey Mode and Horde Mode, plus live Avatar & Combat Path switching without losing match flow.
 
@@ -34,7 +35,7 @@ Persisted in `localStorage` (`stickwarriors.profile.v2`) via `PlayerProfile`, co
 | :--- | :--- | :--- | :--- |
 | **Speed** | `+4%` move/dodge speed, `-3%` attack recovery | `+40%` mobility, `-30%` recovery | Footsies spacing, whiff punishment, faster frame recovery |
 | **Strength** | `+6%` physical attack damage | `+60%` physical damage | Heavy combo scaling, faster crate breaking & KO thresholds |
-| **Endurance** | `+6` Max HP, `+3%` damage resist, `+5%` stamina regen | `+60` HP, `30%` mitigation, `+50%` stamina regen | Frontline durability and sustained dodge/block stamina |
+| **Endurance** | `+12` Max HP, `+3%` damage resist, `+5%` stamina regen | `+120` HP, `30%` mitigation, `+50%` stamina regen | Frontline durability and sustained dodge/block stamina |
 | **Intuition** | `+4.5%` passive **Auto-Guard** chance | `45%` passive Auto-Guard | Reflexively snaps neutral (`idle`/`walk`) fighters into guard, blocking 70% of hit damage (`AUTO-GUARD!`) |
 
 ### 1.3 Combat Points Meter, Specials & End-of-Round Skill Conversion
@@ -80,8 +81,22 @@ Implemented in `src/progression/CombatPoints.ts` and `StickFighter`:
   - **Arm Disable (`ARM NUMB` — `uppercut` / `high_kick`, `3.6s`)**: `-30%` punch damage with jittery hurt-arm spark ticks.
   - **Blast Daze (`SLOW` — `special_rush`, `3.6s`)**: `+28%` attack recovery duration with wavy temple daze lines.
 
-### 1.9 Known Balance Work
-- Rounds often end before a fighter can earn a Special. Damage, health and Combat Point gains need rebalancing.
+### 1.9 Grapples
+The first tap grabs at once. The hold waits `240ms` for each further tap, then plays the matching move. Values live in `GRAPPLE` and `GRAPPLE_MOVES` in `src/data/gameDesign.ts`.
+
+| Taps | Move | Damage | Effect | Planned tier |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | Headbutt | `10` | Knocks back | 1 (starter) |
+| 2 | Knee | `14` | Knocks back further; weaker with a limp | 1 (starter) |
+| 3 | Flip | `20` | Throws the opponent over and knocks them down; weaker with a numb arm | 3 |
+
+- All three are unlocked for testing. More moves, such as trips and elbows, will unlock through progression.
+- Grabs beat blocking. They miss an opponent who is jumping, dodging, knocked down, using a special, or already striking.
+- After a grapple lands, that fighter can't be grabbed again for `1.1s`.
+- The AI rival does not grapple yet.
+
+### 1.10 Known Balance Work
+- Every fighter now starts with `200` HP, doubled from `100` so rounds last long enough to earn and use Specials. Longer rounds also leave more unspent Combat Points, so skill gains may need slowing.
 
 ---
 

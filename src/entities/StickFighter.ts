@@ -7,6 +7,7 @@ import type {
   AvatarAppearance,
   CombatPath,
   FighterAction,
+  GrappleMove,
   HobbleKind,
   HurtBox,
   InputState,
@@ -20,6 +21,8 @@ import {
   BLOCK_DAMAGE_TAKEN,
   HURT_LIMB_DAMAGE,
   PERFECT_BLOCK,
+  BASE_MAX_HP,
+  GRAPPLE_MOVES,
   STAT_EFFECTS,
   defaultAppearance,
   emptyStats,
@@ -50,6 +53,9 @@ export interface HitResult {
   hobbleApplied: HobbleKind | null;
   damageDealt: number;
 }
+
+/** A strike or grapple move arriving at a fighter. */
+export type IncomingHit = Omit<AttackBox, 'kind'> & { kind: AttackKind | GrappleMove };
 
 interface Vec2 {
   x: number;
@@ -108,6 +114,7 @@ interface ActiveAttackState {
 /** How long a remembered attack press stays valid once the fighter is free to move. */
 const INPUT_BUFFER_MS = 250;
 
+const COMBO_RESET_MS = 1900;
 const WALK_SPEED = 340;
 const AIR_ACCEL = 1950;
 const MAX_AIR_SPEED = 365;
@@ -589,6 +596,13 @@ export class StickFighter {
   private hitFlashMs = 0;
   private blockFlashMs = 0;
   private blockStunMs = 0;
+  private pendingGrappleTaps = 0;
+  private grabImmuneMs = 0;
+  private grapplePose: { move: GrappleMove | null; windup: number; recovery: number } = {
+    move: null,
+    windup: 0,
+    recovery: 0,
+  };
   private readonly canPerfectBlock: boolean;
   private perfectBlockMs = 0;
   private perfectBlockRetryMs = 0;
@@ -625,7 +639,7 @@ export class StickFighter {
     this.vy = 0;
     this.facing = options.facing;
 
-    this.baseMaxHp = options.maxHp ?? 100;
+    this.baseMaxHp = options.maxHp ?? BASE_MAX_HP;
     this.combatPoints = 0;
     this.storedSpecials = 0;
     this.combatPath = options.combatPath ?? 'unchosen';
@@ -710,7 +724,9 @@ export class StickFighter {
     if (!hasAttackIntent(input)) {
       return;
     }
-    this.bufferedInput = { ...input };
+    const earlierTaps = this.bufferedInput?.grappleTaps ?? 0;
+    const taps = input.grappleTaps ?? 0;
+    this.bufferedInput = { ...input, grappleTaps: taps > 0 ? earlierTaps + taps : 0 };
     this.bufferedInputMs = INPUT_BUFFER_MS;
   }
 
@@ -812,6 +828,14 @@ export class StickFighter {
     }
     this.wasCrouching = wantsCrouch;
 
+    // The grapple system moves and times both fighters until it lets go
+    if (this.action === 'grapple' || this.action === 'grabbed') {
+      this.clearBufferedInput();
+      this.pendingGrappleTaps += input.grappleTaps ?? 0;
+      this.render();
+      return;
+    }
+
     if (
       this.action === 'ko' ||
       this.action === 'victory' ||
@@ -898,6 +922,8 @@ export class StickFighter {
     if (this.isGrounded && Math.abs(opponentX - this.x) > 3) {
       this.facing = opponentX >= this.x ? 1 : -1;
     }
+
+    this.pendingGrappleTaps += input.grappleTaps ?? 0;
 
     // 1. Special Move (Cyber Gun energy beam or Haymaker Rush)
     if (this.isGrounded && input.specialJustPressed && this.canUseSpecial()) {
@@ -1112,7 +1138,7 @@ export class StickFighter {
       this.currentAttack.connected = true;
     }
     this.comboCount += 1;
-    this.comboResetTimerMs = 1900;
+    this.comboResetTimerMs = COMBO_RESET_MS;
     this.gainXp(14 + Math.min(this.comboCount, 6) * 3);
   }
 
@@ -1149,7 +1175,7 @@ export class StickFighter {
     };
   }
 
-  public receiveHit(attack: AttackBox, attackerX: number): HitResult {
+  public receiveHit(attack: IncomingHit, attackerX: number): HitResult {
     if (this.action === 'ko' || this.dodgeInvulnMs > 0) {
       return {
         landed: false,
@@ -1361,7 +1387,7 @@ export class StickFighter {
       this.isGrounded = false;
     }
 
-    if (attack.kind === 'low_sweep' || attack.kind === 'slide_attack') {
+    if (attack.kind === 'low_sweep' || attack.kind === 'slide_attack' || attack.kind === 'flip') {
       this.action = 'knockdown';
       this.isCrouching = false;
       this.stateTimerMs = Math.max(480, attack.hitstunMs);
@@ -1382,6 +1408,87 @@ export class StickFighter {
       hobbleApplied,
       damageDealt,
     };
+  }
+
+  /** Returns the grapple taps made since the last call. */
+  public takeGrappleTaps(): number {
+    const taps = this.pendingGrappleTaps;
+    this.pendingGrappleTaps = 0;
+    return taps;
+  }
+
+  public preventGrabs(durationMs: number): void {
+    this.grabImmuneMs = durationMs;
+  }
+
+  public canStartGrapple(): boolean {
+    return (
+      this.isGrounded &&
+      this.blockStunMs <= 0 &&
+      (this.action === 'idle' ||
+        this.action === 'walk' ||
+        this.action === 'crouch' ||
+        this.action === 'block')
+    );
+  }
+
+  /** Grabs beat blocking, but not a dodge, a jump, or a strike that's already on its way. */
+  public canBeGrabbed(): boolean {
+    if (!this.isGrounded || this.hp <= 0 || this.dodgeInvulnMs > 0 || this.grabImmuneMs > 0) {
+      return false;
+    }
+    if (this.action === 'attack' && this.currentAttack !== null) {
+      const spec = ATTACK_SPECS[this.currentAttack.kind];
+      return this.currentAttack.elapsedMs > spec.startupMs + spec.activeMs;
+    }
+    return (
+      this.action === 'idle' ||
+      this.action === 'walk' ||
+      this.action === 'crouch' ||
+      this.action === 'block' ||
+      this.action === 'hitstun' ||
+      this.action === 'stunned' ||
+      this.action === 'frustrated'
+    );
+  }
+
+  public enterGrapple(role: 'grapple' | 'grabbed', facing: 1 | -1): void {
+    this.action = role;
+    this.facing = facing;
+    this.vx = 0;
+    this.vy = 0;
+    this.currentAttack = null;
+    this.isBlocking = false;
+    this.isCrouching = false;
+    this.blockStunMs = 0;
+    this.pendingGrappleTaps = 0;
+    this.clearBufferedInput();
+    this.setGrapplePose(null, 0, 0);
+  }
+
+  public setGrapplePose(move: GrappleMove | null, windup: number, recovery: number): void {
+    this.grapplePose = { move, windup, recovery };
+    this.render();
+  }
+
+  public leaveGrapple(): void {
+    if (this.action === 'grapple' || this.action === 'grabbed') {
+      this.action = 'idle';
+      this.render();
+    }
+  }
+
+  /** Counts a landed grapple move toward the combo and returns its damage. */
+  public landGrappleMove(move: GrappleMove): number {
+    const spec = GRAPPLE_MOVES[move];
+    this.comboCount += 1;
+    this.comboResetTimerMs = COMBO_RESET_MS;
+    this.gainXp(18);
+    const isLimbHurt =
+      (spec.limb === 'arm' && this.hobbles.armHurtMs > 0) ||
+      (spec.limb === 'leg' && this.hobbles.limpMs > 0);
+    const strengthMult = 1 + this.stats.strength * STAT_EFFECTS.strength.damageMultPerPt;
+    return Math.max(1, Math.round(spec.damage * strengthMult * (isLimbHurt ? HURT_LIMB_DAMAGE : 1)));
   }
 
   /** Knocked off balance after a strike meets a perfect block. */
@@ -1433,6 +1540,8 @@ export class StickFighter {
     this.blockStunMs = 0;
     this.perfectBlockMs = 0;
     this.perfectBlockRetryMs = 0;
+    this.grabImmuneMs = 0;
+    this.pendingGrappleTaps = 0;
     this.clearBufferedInput();
     this.staminaRegenDelayMs = 0;
 
@@ -1537,6 +1646,7 @@ export class StickFighter {
   }
 
   private tickTimers(dtMs: number): void {
+    this.grabImmuneMs = Math.max(0, this.grabImmuneMs - dtMs);
     this.perfectBlockMs = Math.max(0, this.perfectBlockMs - dtMs);
     this.perfectBlockRetryMs = Math.max(0, this.perfectBlockRetryMs - dtMs);
     if (this.hitFlashMs > 0) {
@@ -1675,7 +1785,7 @@ export class StickFighter {
 
     this.clearBufferedInput();
     if (hasAttackIntent(input)) {
-      return input;
+      return { ...input, grappleTaps: buffered.grappleTaps };
     }
     return {
       ...input,
@@ -1685,6 +1795,7 @@ export class StickFighter {
       kickJustPressed: buffered.kickJustPressed,
       specialJustPressed: buffered.specialJustPressed,
       rightStickAttack: buffered.rightStickAttack,
+      grappleTaps: buffered.grappleTaps,
     };
   }
 
@@ -4323,6 +4434,79 @@ export class StickFighter {
         break;
       }
 
+      case 'grapple': {
+        const { move, windup, recovery } = this.grapplePose;
+        const settle = 1 - recovery;
+        hipX = 4;
+        shoulderX = 12;
+        shoulderY = -97;
+        headOffsetX = 3;
+        frontFootTarget = { x: 20, y: 0 };
+        backFootTarget = { x: -20, y: 0 };
+        frontHandTarget = { x: 38, y: -106 };
+        backHandTarget = { x: 34, y: -92 };
+        if (move === 'headbutt') {
+          // Rear back, then snap the forehead forward
+          const back = Math.sin(Math.min(1, windup / 0.65) * Math.PI) * 11;
+          const snap = clamp((windup - 0.65) / 0.35, 0, 1) * settle;
+          shoulderX = 12 - back + snap * 9;
+          headOffsetX = 3 - back * 0.7 + snap * 15;
+          headOffsetY = -20 + snap * 7;
+        } else if (move === 'knee') {
+          const drive = windup * windup * settle;
+          hipX = 4 + drive * 9;
+          hipY = -62;
+          shoulderX = 12 - drive * 10;
+          frontFootTarget = { x: lerp(20, 17, drive), y: lerp(0, -40, drive) };
+          frontHandTarget = { x: 40, y: lerp(-106, -92, drive) };
+          backHandTarget = { x: 36, y: lerp(-92, -84, drive) };
+        } else if (move === 'flip') {
+          // Hands follow the opponent up and over the shoulder
+          const sweep = -0.1 - windup * Math.PI * 0.95;
+          const reach = 40 * settle;
+          hipY = -62 + Math.sin(windup * Math.PI) * 12;
+          shoulderX = lerp(12, -16, windup) * settle;
+          shoulderY = -97 + windup * 12 * settle;
+          headOffsetX = lerp(3, -7, windup) * settle;
+          frontHandTarget = {
+            x: shoulderX + Math.cos(sweep) * reach + 24 * recovery,
+            y: shoulderY + Math.sin(sweep) * reach,
+          };
+          backHandTarget = {
+            x: shoulderX + Math.cos(sweep - 0.25) * reach * 0.86 + 12 * recovery,
+            y: shoulderY + Math.sin(sweep - 0.25) * reach * 0.86,
+          };
+        }
+        break;
+      }
+
+      case 'grabbed': {
+        const { move, windup } = this.grapplePose;
+        const struggle = Math.sin(this.currentTimeMs * 0.03) * 2.5;
+        hipX = -4;
+        hipY = -58;
+        shoulderX = 4;
+        shoulderY = -94;
+        headOffsetX = 3;
+        headOffsetY = -18;
+        frontHandTarget = { x: 17, y: -72 + struggle };
+        backHandTarget = { x: -8, y: -66 - struggle };
+        if (move === 'knee') {
+          // Pulled down onto the knee
+          shoulderX = lerp(7, 17, windup);
+          shoulderY = lerp(-94, -86, windup);
+          headOffsetX = lerp(5, 13, windup);
+          headOffsetY = lerp(-18, -12, windup);
+        } else if (move === 'flip') {
+          frontFootTarget = { x: lerp(17, 9, windup), y: -4 };
+          backFootTarget = { x: lerp(-16, -12, windup), y: -2 };
+          frontHandTarget = { x: 24, y: -112 + struggle };
+          backHandTarget = { x: -20, y: -108 - struggle };
+          spinAngleRad = windup * Math.PI * 1.5;
+        }
+        break;
+      }
+
       case 'knockdown': {
         const gettingUp = this.isGrounded && this.stateTimerMs < 180;
         if (gettingUp) {
@@ -5064,6 +5248,7 @@ function hasAttackIntent(input: InputState): boolean {
     input.punchJustPressed ||
     input.kickJustPressed ||
     input.specialJustPressed ||
+    (input.grappleTaps ?? 0) > 0 ||
     (input.rightStickAttack ?? null) !== null
   );
 }
