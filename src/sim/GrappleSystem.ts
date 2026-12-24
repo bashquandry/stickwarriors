@@ -1,17 +1,17 @@
 import { GRAPPLE, GRAPPLE_MOVES } from '../data/gameDesign';
-import type { StickFighter } from '../entities/StickFighter';
 import type { GrappleMove } from '../types';
+import type { Fighter } from './Fighter';
 
 export interface GrappleHooks {
   /** Limits a sideways move at walls, crates and the edge of the stage. */
   clampX: (fromX: number, toX: number, feetY: number) => number;
   /** Called at the instant the headbutt, knee or slam lands. */
-  onStrike: (attacker: StickFighter, victim: StickFighter, move: GrappleMove) => void;
+  onStrike: (attacker: Fighter, victim: Fighter, move: GrappleMove) => void;
 }
 
 interface ActiveGrapple {
-  attacker: StickFighter;
-  victim: StickFighter;
+  attacker: Fighter;
+  victim: Fighter;
   dir: 1 | -1;
   taps: number;
   sinceTapMs: number;
@@ -37,52 +37,88 @@ const MOST_TAPS = Math.max(...Object.values(GRAPPLE_MOVES).map((spec) => spec.ta
 
 /**
  * Runs close-range grapples. The first tap grabs at once, and the hold lasts while taps are
- * counted, so one, two and three taps can each lead to a different move.
+ * counted, so one, two and three taps can each lead to a different move. Separate pairs can
+ * grapple at the same time.
  */
 export class GrappleSystem {
   private readonly hooks: GrappleHooks;
-  private active: ActiveGrapple | null = null;
-  private readonly waiting = new Map<StickFighter, { taps: number; ms: number }>();
+  private active: ActiveGrapple[] = [];
+  private readonly waiting = new Map<Fighter, { taps: number; ms: number }>();
 
   public constructor(hooks: GrappleHooks) {
     this.hooks = hooks;
   }
 
-  public isActive(): boolean {
-    return this.active !== null;
+  public isInvolved(fighter: Fighter): boolean {
+    return this.active.some(({ attacker, victim }) => attacker === fighter || victim === fighter);
   }
 
-  public canGrab(attacker: StickFighter, victim: StickFighter): boolean {
-    return (
-      this.active === null &&
-      attacker.canStartGrapple() &&
-      victim.canBeGrabbed() &&
-      Math.abs(attacker.x - victim.x) <= GRAPPLE.rangePx &&
-      Math.abs(attacker.y - victim.y) <= 8
+  /** The closest opponent this fighter could grab now. */
+  public findVictim(attacker: Fighter, fighters: readonly Fighter[]): Fighter | null {
+    if (!attacker.canStartGrapple() || this.isInvolved(attacker)) {
+      return null;
+    }
+    const inReach = fighters.filter(
+      (other) =>
+        other.team !== attacker.team &&
+        other.canBeGrabbed() &&
+        !this.isInvolved(other) &&
+        Math.abs(attacker.x - other.x) <= GRAPPLE.rangePx &&
+        Math.abs(attacker.y - other.y) <= 8,
+    );
+    const distance = (other: Fighter): number => Math.abs(attacker.x - other.x);
+    return inReach.reduce<Fighter | null>(
+      (best, other) => (best === null || distance(other) < distance(best) ? other : best),
+      null,
     );
   }
 
-  public update(dtMs: number, first: StickFighter, second: StickFighter): void {
-    this.collectTaps(dtMs, first, second);
-    this.collectTaps(dtMs, second, first);
-    if (this.active) {
-      this.advance(this.active, dtMs);
+  public update(dtMs: number, fighters: readonly Fighter[]): void {
+    for (const fighter of fighters) {
+      this.collectTaps(dtMs, fighter, fighters);
+    }
+    for (const grapple of [...this.active]) {
+      this.advance(grapple, dtMs);
     }
   }
 
-  public cancel(): void {
-    this.active?.attacker.leaveGrapple();
-    this.active?.victim.leaveGrapple();
-    this.active = null;
+  public cancelAll(): void {
+    for (const grapple of [...this.active]) {
+      this.cancel(grapple);
+    }
     this.waiting.clear();
   }
 
-  private collectTaps(dtMs: number, attacker: StickFighter, victim: StickFighter): void {
+  /** Lets go of a fighter who is leaving the fight. */
+  public release(fighter: Fighter): void {
+    for (const grapple of [...this.active]) {
+      if (grapple.attacker === fighter || grapple.victim === fighter) {
+        this.cancel(grapple);
+      }
+    }
+    this.waiting.delete(fighter);
+  }
+
+  private cancel(grapple: ActiveGrapple): void {
+    if (!grapple.struck) {
+      grapple.victim.y = grapple.floorY;
+    }
+    grapple.attacker.leaveGrapple();
+    grapple.victim.leaveGrapple();
+    this.end(grapple);
+  }
+
+  private end(grapple: ActiveGrapple): void {
+    this.active = this.active.filter((other) => other !== grapple);
+  }
+
+  private collectTaps(dtMs: number, attacker: Fighter, fighters: readonly Fighter[]): void {
     const taps = attacker.takeGrappleTaps();
-    if (this.active) {
-      if (taps > 0 && this.active.attacker === attacker && this.active.move === null) {
-        this.active.taps += taps;
-        this.active.sinceTapMs = 0;
+    if (this.isInvolved(attacker)) {
+      const own = this.active.find((grapple) => grapple.attacker === attacker);
+      if (taps > 0 && own?.move === null) {
+        own.taps += taps;
+        own.sinceTapMs = 0;
       }
       return;
     }
@@ -95,16 +131,18 @@ export class GrappleSystem {
       this.waiting.delete(attacker);
       return;
     }
-    if (!this.canGrab(attacker, victim)) {
+    const victim = this.findVictim(attacker, fighters);
+    if (!victim) {
       this.waiting.set(attacker, { taps: total, ms });
       return;
     }
 
-    this.waiting.clear();
+    this.waiting.delete(attacker);
+    this.waiting.delete(victim);
     const dir = victim.x >= attacker.x ? 1 : -1;
     attacker.enterGrapple('grapple', dir);
     victim.enterGrapple('grabbed', dir === 1 ? -1 : 1);
-    this.active = {
+    this.active.push({
       attacker,
       victim,
       dir,
@@ -116,14 +154,13 @@ export class GrappleSystem {
       throwFromX: victim.x,
       throwToX: victim.x,
       floorY: victim.y,
-    };
+    });
   }
 
   private advance(grapple: ActiveGrapple, dtMs: number): void {
     const { attacker, victim } = grapple;
     if (attacker.action !== 'grapple' || (!grapple.struck && victim.action !== 'grabbed')) {
-      victim.y = grapple.struck ? victim.y : grapple.floorY;
-      this.cancel();
+      this.cancel(grapple);
       return;
     }
 
@@ -167,7 +204,7 @@ export class GrappleSystem {
 
     if (grapple.moveMs >= spec.durationMs) {
       attacker.leaveGrapple();
-      this.active = null;
+      this.end(grapple);
     }
   }
 

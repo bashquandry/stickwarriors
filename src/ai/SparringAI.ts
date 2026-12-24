@@ -1,23 +1,10 @@
 import type { InputState } from '../types';
-import type { StickFighter } from '../entities/StickFighter';
+import type { Fighter } from '../sim/Fighter';
+import { neutralInput } from '../sim/input';
 
 export type SparringMode = 'ai_brawler' | 'active_guard' | 'dummy';
 
 type FootsiePhase = 'engage' | 'skirmish' | 'retreat' | 'breather';
-
-function createNeutralInput(): InputState {
-  return {
-    moveX: 0,
-    aimY: 0,
-    jumpJustPressed: false,
-    crouchHeld: false,
-    punchJustPressed: false,
-    kickJustPressed: false,
-    dodgeJustPressed: false,
-    specialJustPressed: false,
-    blockHeld: false,
-  };
-}
 
 export class SparringAI {
   private mode: SparringMode;
@@ -45,8 +32,11 @@ export class SparringAI {
   private blockedAdvanceMs = 0;
   private obstacleJumpCooldownMs = 0;
 
-  constructor(mode: SparringMode = 'ai_brawler') {
+  private readonly random: () => number;
+
+  constructor(mode: SparringMode = 'ai_brawler', random: () => number = Math.random) {
     this.mode = mode;
+    this.random = random;
   }
 
   public setMode(mode: SparringMode): void {
@@ -69,8 +59,8 @@ export class SparringAI {
     }
   }
 
-  public computeInput(dtSec: number, self: StickFighter, opponent: StickFighter): InputState {
-    const input = createNeutralInput();
+  public computeInput(dtSec: number, self: Fighter, opponent: Fighter): InputState {
+    const input = neutralInput();
 
     if (
       this.mode === 'dummy' ||
@@ -99,8 +89,8 @@ export class SparringAI {
 
   private computeActiveGuardInput(
     input: InputState,
-    self: StickFighter,
-    opponent: StickFighter,
+    self: Fighter,
+    opponent: Fighter,
   ): InputState {
     const dx = opponent.x - self.x;
     const dist = Math.abs(dx);
@@ -129,8 +119,8 @@ export class SparringAI {
     input: InputState,
     dt: number,
     dtMs: number,
-    self: StickFighter,
-    opponent: StickFighter,
+    self: Fighter,
+    opponent: Fighter,
   ): InputState {
     this.weaveClockSec += dt;
     this.phaseTimerMs -= dtMs;
@@ -173,10 +163,10 @@ export class SparringAI {
     const opponentAttackingNow =
       opponent.action === 'attack' || opponent.action === 'special';
     if (opponentAttackingNow && !this.opponentWasAttacking) {
-      if (dist < 175 && Math.random() < 0.35) {
-        this.pendingReactionDelayMs = 65 + Math.random() * 55;
+      if (dist < 175 && this.random() < 0.35) {
+        this.pendingReactionDelayMs = 65 + this.random() * 55;
         this.pendingReactionType =
-          self.stamina >= 36 && Math.random() < 0.36 ? 'dodge' : 'block';
+          self.stamina >= 36 && this.random() < 0.36 ? 'dodge' : 'block';
       } else {
         this.pendingReactionDelayMs = -1;
         this.pendingReactionType = 'none';
@@ -196,8 +186,8 @@ export class SparringAI {
           return input;
         }
         if (this.pendingReactionType === 'block') {
-          this.guardHoldMs = 310 + Math.random() * 170;
-          this.guardCrouch = opponent.action === 'crouch' || Math.random() < 0.28;
+          this.guardHoldMs = 310 + this.random() * 170;
+          this.guardCrouch = opponent.action === 'crouch' || this.random() < 0.28;
           this.pendingReactionType = 'none';
         }
       }
@@ -218,7 +208,7 @@ export class SparringAI {
         this.shouldFollowupCross = false;
         if (dist <= 108 && self.isGrounded) {
           input.punchJustPressed = true;
-          this.attackCooldownMs = 560 + Math.random() * 340;
+          this.attackCooldownMs = 560 + this.random() * 340;
           return input;
         }
       }
@@ -249,7 +239,7 @@ export class SparringAI {
         if (dist > this.desiredSpacing + 14) {
           input.moveX = dirToOpponent;
           // Occasional leap-in from mid-far distance for dynamic vertical camera & dropkicks
-          if (dist > 185 && dist < 290 && this.attackCooldownMs <= 0 && Math.random() < dt * 0.9) {
+          if (dist > 185 && dist < 290 && this.attackCooldownMs <= 0 && this.random() < dt * 0.9) {
             input.jumpJustPressed = true;
             return input;
           }
@@ -274,7 +264,7 @@ export class SparringAI {
         if (dist < this.desiredSpacing) {
           input.moveX = -dirToOpponent;
           // Crisp backstep weave if right in opponent's face with plenty of stamina
-          if (dist < 115 && self.stamina >= 55 && Math.random() < dt * 2.2) {
+          if (dist < 115 && self.stamina >= 55 && this.random() < dt * 2.2) {
             input.dodgeJustPressed = true;
             return input;
           }
@@ -307,10 +297,10 @@ export class SparringAI {
       dist >= 65 &&
       dist <= 175
     ) {
-      this.specialDecisionTimerMs = 420 + Math.random() * 220;
-      if (Math.random() < 0.18) {
+      this.specialDecisionTimerMs = 420 + this.random() * 220;
+      if (this.random() < 0.18) {
         input.specialJustPressed = true;
-        this.attackCooldownMs = 760 + Math.random() * 320;
+        this.attackCooldownMs = 760 + this.random() * 320;
         return input;
       }
     }
@@ -326,65 +316,65 @@ export class SparringAI {
       const opponentStandingGuard = opponent.action === 'block';
 
       // Anti-air Street Uppercut against close jump-ins
-      if (opponentAirborne && dist <= 96 && Math.random() < 0.5) {
+      if (opponentAirborne && dist <= 96 && this.random() < 0.5) {
         input.aimY = -1;
         input.punchJustPressed = true;
-        this.attackCooldownMs = 680 + Math.random() * 280;
+        this.attackCooldownMs = 680 + this.random() * 280;
         return input;
       }
 
       // Close-quarters brawler mixup (Jab->Cross, Low Sweep, Uppercut, High Roundhouse)
       if (dist <= 86) {
-        const roll = Math.random();
+        const roll = this.random();
         if (opponentStandingGuard && roll < 0.52) {
           // Punish standing guard with a Low Leg Sweep!
           input.crouchHeld = true;
           input.aimY = 1;
           input.kickJustPressed = true;
-          this.attackCooldownMs = 680 + Math.random() * 320;
+          this.attackCooldownMs = 680 + this.random() * 320;
         } else if (roll < 0.44) {
           // Snappy Jab (often followed by Cross)
           input.punchJustPressed = true;
-          if (Math.random() < 0.62) {
+          if (this.random() < 0.62) {
             this.shouldFollowupCross = true;
             this.comboFollowupMs = 135;
           }
-          this.attackCooldownMs = 520 + Math.random() * 320;
+          this.attackCooldownMs = 520 + this.random() * 320;
         } else if (roll < 0.66) {
           // Low Leg Sweep
           input.crouchHeld = true;
           input.aimY = 1;
           input.kickJustPressed = true;
-          this.attackCooldownMs = 680 + Math.random() * 320;
+          this.attackCooldownMs = 680 + this.random() * 320;
         } else if (roll < 0.84) {
           // Street Uppercut (whiffs if player crouches!)
           input.aimY = -1;
           input.punchJustPressed = true;
-          this.attackCooldownMs = 740 + Math.random() * 320;
+          this.attackCooldownMs = 740 + this.random() * 320;
         } else {
           // High Roundhouse Kick (whiffs if player crouches!)
           input.aimY = -1;
           input.kickJustPressed = true;
-          this.attackCooldownMs = 740 + Math.random() * 340;
+          this.attackCooldownMs = 740 + this.random() * 340;
         }
         return input;
       }
 
       // Mid-range footsies pokes (Snap Front Kick, High Roundhouse, sliding Low Sweep)
-      if (dist <= 120 && Math.random() < 0.75) {
-        const roll = Math.random();
+      if (dist <= 120 && this.random() < 0.75) {
+        const roll = this.random();
         if (roll < 0.58) {
           input.kickJustPressed = true;
-          this.attackCooldownMs = 580 + Math.random() * 340;
+          this.attackCooldownMs = 580 + this.random() * 340;
         } else if (roll < 0.84) {
           input.aimY = -1;
           input.kickJustPressed = true;
-          this.attackCooldownMs = 700 + Math.random() * 340;
+          this.attackCooldownMs = 700 + this.random() * 340;
         } else {
           input.crouchHeld = true;
           input.aimY = 1;
           input.kickJustPressed = true;
-          this.attackCooldownMs = 680 + Math.random() * 320;
+          this.attackCooldownMs = 680 + this.random() * 320;
         }
         return input;
       }
@@ -394,29 +384,29 @@ export class SparringAI {
   }
 
   private advanceFootsiePhase(currentDist: number): void {
-    const roll = Math.random();
+    const roll = this.random();
 
     if (this.phase === 'retreat' || this.phase === 'breather' || currentDist > 290) {
       this.phase = 'engage';
-      this.desiredSpacing = 74 + Math.random() * 28;
-      this.phaseTimerMs = 1350 + Math.random() * 900;
+      this.desiredSpacing = 74 + this.random() * 28;
+      this.phaseTimerMs = 1350 + this.random() * 900;
       return;
     }
 
     if (this.phase === 'engage') {
       if (roll < 0.45) {
         this.phase = 'skirmish';
-        this.desiredSpacing = 92 + Math.random() * 34;
-        this.phaseTimerMs = 1100 + Math.random() * 750;
+        this.desiredSpacing = 92 + this.random() * 34;
+        this.phaseTimerMs = 1100 + this.random() * 750;
       } else if (roll < 0.78) {
         // Back out wide to naturally showcase 1v1 auto-zoom camera breathing!
         this.phase = 'retreat';
-        this.desiredSpacing = 275 + Math.random() * 115;
-        this.phaseTimerMs = 950 + Math.random() * 550;
+        this.desiredSpacing = 275 + this.random() * 115;
+        this.phaseTimerMs = 950 + this.random() * 550;
       } else {
         this.phase = 'breather';
         this.desiredSpacing = 175;
-        this.phaseTimerMs = 620 + Math.random() * 380;
+        this.phaseTimerMs = 620 + this.random() * 380;
       }
       return;
     }
@@ -424,16 +414,16 @@ export class SparringAI {
     // From 'skirmish'
     if (roll < 0.52) {
       this.phase = 'retreat';
-      this.desiredSpacing = 265 + Math.random() * 120;
-      this.phaseTimerMs = 900 + Math.random() * 550;
+      this.desiredSpacing = 265 + this.random() * 120;
+      this.phaseTimerMs = 900 + this.random() * 550;
     } else if (roll < 0.78) {
       this.phase = 'engage';
-      this.desiredSpacing = 72 + Math.random() * 26;
-      this.phaseTimerMs = 1200 + Math.random() * 750;
+      this.desiredSpacing = 72 + this.random() * 26;
+      this.phaseTimerMs = 1200 + this.random() * 750;
     } else {
       this.phase = 'breather';
       this.desiredSpacing = 170;
-      this.phaseTimerMs = 600 + Math.random() * 360;
+      this.phaseTimerMs = 600 + this.random() * 360;
     }
   }
 

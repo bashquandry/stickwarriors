@@ -1,6 +1,17 @@
 import type Phaser from 'phaser';
 import { SketchGraphics } from '../rendering/SketchGraphics';
-import type { AttackBox, ItemKind, ItemSpawn, StageConfig } from '../types';
+import {
+  BENCH_HEIGHT,
+  BENCH_WIDTH,
+  BENCH_X,
+  CRATE_HEIGHT,
+  CRATE_MAX_HP,
+  CRATE_WIDTH,
+  CRATE_X,
+  type CrateHit,
+  type Obstacles,
+} from '../sim/Obstacles';
+import type { StageConfig } from '../types';
 
 interface InkSplinter {
   x: number;
@@ -17,18 +28,7 @@ interface InkSplinter {
   salt: number;
 }
 
-const BENCH_X = -460;
-const BENCH_WIDTH = 170;
-const BENCH_HEIGHT = 58;
-
-const CRATE_X = 460;
-const CRATE_WIDTH = 74;
-const CRATE_HEIGHT = 74;
-const CRATE_MAX_HP = 30;
-const CRATE_HIT_COOLDOWN_MS = 180;
 const CRATE_SHUDDER_MS = 150;
-
-const CRATE_DROP_CYCLE: ReadonlyArray<ItemKind> = ['special_charge', 'cyber_gun', 'speed_boost'];
 
 // Notebook ink & warm wood-wash palette matching NotebookStage
 const COLOR_MAIN_INK = 0x182030;
@@ -49,12 +49,10 @@ const COLOR_PAPER_SHADOW = 0xd8cfc0;
  */
 export class ObstacleField {
   private readonly config: StageConfig;
+  private readonly state: Obstacles;
   private readonly graphics: Phaser.GameObjects.Graphics;
 
-  private crateHp: number;
-  private lastCrateHitMs: number;
   private currentTimeMs: number;
-  private dropCycleIndex: number;
   private splinters: InkSplinter[];
   private splinterSalt: number;
 
@@ -62,7 +60,8 @@ export class ObstacleField {
   private dirty: boolean;
   private destroyed: boolean;
 
-  public constructor(scene: Phaser.Scene, config: StageConfig) {
+  public constructor(scene: Phaser.Scene, config: StageConfig, state: Obstacles) {
+    this.state = state;
     this.config = {
       worldLeft: config.worldLeft,
       worldRight: config.worldRight,
@@ -73,10 +72,7 @@ export class ObstacleField {
     this.graphics.setScrollFactor(1.0, 1.0);
     this.graphics.setDepth(15);
 
-    this.crateHp = CRATE_MAX_HP;
-    this.lastCrateHitMs = -1000;
     this.currentTimeMs = 0;
-    this.dropCycleIndex = 0;
     this.splinters = [];
     this.splinterSalt = 1;
 
@@ -98,10 +94,6 @@ export class ObstacleField {
 
     const prevTime = this.currentTimeMs;
     this.currentTimeMs = timeMs;
-
-    if (timeMs < this.lastCrateHitMs) {
-      this.lastCrateHitMs = timeMs - 1000;
-    }
 
     const dtSec = timeMs > prevTime ? Math.min(0.05, (timeMs - prevTime) / 1000) : 0;
     let activeSplinters = false;
@@ -130,9 +122,9 @@ export class ObstacleField {
     }
 
     const shudderActive =
-      this.crateHp > 0 &&
-      this.lastCrateHitMs >= 0 &&
-      timeMs - this.lastCrateHitMs < CRATE_SHUDDER_MS;
+      this.state.crateHp > 0 &&
+      this.state.lastCrateHitMs >= 0 &&
+      timeMs - this.state.lastCrateHitMs < CRATE_SHUDDER_MS;
 
     if (this.wasShuddering && !shudderActive) {
       this.dirty = true;
@@ -147,158 +139,26 @@ export class ObstacleField {
     this.render(timeMs);
   }
 
-  /**
-   * Returns top surface Y of the bench or alive crate when a fighter horizontally overlaps
-   * [obsLeft - halfWidth * 0.6, obsRight + halfWidth * 0.6] and lands onto or stands on topY.
-   * Returns null when no platform supports the fighter so walking off an edge drops naturally.
-   */
-  public getSupportY(
-    x: number,
-    halfWidth: number,
-    prevFeetY: number,
-    feetY: number,
-  ): number | null {
-    const margin = halfWidth * 0.6;
-    let bestTopY: number | null = null;
-
-    // 1. Pass-through schoolyard bench platform
-    const benchLeft = BENCH_X - BENCH_WIDTH * 0.5;
-    const benchRight = BENCH_X + BENCH_WIDTH * 0.5;
-    const benchTopY = this.config.groundY - BENCH_HEIGHT;
-
-    if (
-      x >= benchLeft - margin &&
-      x <= benchRight + margin &&
-      prevFeetY <= benchTopY + 14 &&
-      feetY >= benchTopY - 4
-    ) {
-      bestTopY = benchTopY;
-    }
-
-    // 2. Solid reinforced crate top surface (only while crate is alive)
-    if (this.crateHp > 0) {
-      const crateLeft = CRATE_X - CRATE_WIDTH * 0.5;
-      const crateRight = CRATE_X + CRATE_WIDTH * 0.5;
-      const crateTopY = this.config.groundY - CRATE_HEIGHT;
-
-      if (
-        x >= crateLeft - margin &&
-        x <= crateRight + margin &&
-        prevFeetY <= crateTopY + 14 &&
-        feetY >= crateTopY - 4
-      ) {
-        bestTopY = bestTopY === null ? crateTopY : Math.min(bestTopY, crateTopY);
-      }
-    }
-
-    return bestTopY;
-  }
-
-  /**
-   * Prevents horizontal movement through the alive crate when feetY > crateTopY + 8.
-   * Never blocks the pass-through schoolyard bench!
-   */
-  public clampHorizontal(
-    prevX: number,
-    nextX: number,
-    feetY: number,
-    halfWidth: number,
-  ): number {
-    if (this.crateHp <= 0) {
-      return nextX;
-    }
-
-    const crateTopY = this.config.groundY - CRATE_HEIGHT;
-    if (feetY <= crateTopY + 8) {
-      return nextX;
-    }
-
-    const crateLeft = CRATE_X - CRATE_WIDTH * 0.5;
-    const crateRight = CRATE_X + CRATE_WIDTH * 0.5;
-    const minBlockedX = crateLeft - halfWidth;
-    const maxBlockedX = crateRight + halfWidth;
-
-    if (prevX < CRATE_X) {
-      return nextX > minBlockedX ? minBlockedX : nextX;
-    }
-    return nextX < maxBlockedX ? maxBlockedX : nextX;
-  }
-
-  /**
-   * Tests an active attack hitbox against the destructible crate with a 180ms cooldown
-   * so a single multi-frame swing cannot drain HP on every 60fps tick.
-   * Returns an ItemSpawn when the crate shatters (HP <= 0).
-   */
-  public hitTest(box: AttackBox): ItemSpawn | null {
-    if (this.crateHp <= 0) {
-      return null;
-    }
-
-    const crateLeft = CRATE_X - CRATE_WIDTH * 0.5;
-    const crateRight = CRATE_X + CRATE_WIDTH * 0.5;
-    const crateTopY = this.config.groundY - CRATE_HEIGHT;
-    const crateBottomY = this.config.groundY;
-
-    const overlapLeft = Math.max(box.x, crateLeft);
-    const overlapRight = Math.min(box.x + box.width, crateRight);
-    const overlapTop = Math.max(box.y, crateTopY);
-    const overlapBottom = Math.min(box.y + box.height, crateBottomY);
-
-    if (overlapLeft >= overlapRight || overlapTop >= overlapBottom) {
-      return null;
-    }
-
-    if (
-      this.lastCrateHitMs >= 0 &&
-      this.currentTimeMs - this.lastCrateHitMs < CRATE_HIT_COOLDOWN_MS
-    ) {
-      return null;
-    }
-
-    this.lastCrateHitMs = this.currentTimeMs;
-    const appliedDamage = Math.max(1, box.damage);
-    this.crateHp = Math.max(0, this.crateHp - appliedDamage);
+  /** Throws splinters where a strike landed on the crate, or across all of it when it breaks. */
+  public showCrateHit(hit: CrateHit): void {
     this.dirty = true;
-
-    const pushDir = box.knockbackX >= 0 ? 1 : -1;
-
-    if (this.crateHp > 0) {
-      // Chip off a few small ink splinters on impact
+    if (hit.drop) {
       this.spawnSplinters(
-        (overlapLeft + overlapRight) * 0.5,
-        (overlapTop + overlapBottom) * 0.5,
-        4,
-        pushDir,
-        false,
+        CRATE_X,
+        this.config.groundY - CRATE_HEIGHT * 0.5,
+        15,
+        hit.pushDir,
+        true,
       );
-      return null;
+    } else {
+      this.spawnSplinters(hit.x, hit.y, 4, hit.pushDir, false);
     }
-
-    // Crate shattered! Burst into flying wooden plank & ink splinters and drop an item
-    this.spawnSplinters(
-      CRATE_X,
-      this.config.groundY - CRATE_HEIGHT * 0.5,
-      15,
-      pushDir,
-      true,
-    );
-
-    const kind = CRATE_DROP_CYCLE[this.dropCycleIndex % CRATE_DROP_CYCLE.length];
-    this.dropCycleIndex = (this.dropCycleIndex + 1) % CRATE_DROP_CYCLE.length;
-
-    return {
-      x: CRATE_X,
-      y: this.config.groundY - 36,
-      kind,
-    };
   }
 
   /**
-   * Restores the destructible crate to full HP and clears transient splinters.
+   * Redraws the repaired crate and clears transient splinters.
    */
   public reset(): void {
-    this.crateHp = CRATE_MAX_HP;
-    this.lastCrateHitMs = -1000;
     this.splinters = [];
     this.wasShuddering = false;
     this.dirty = true;
@@ -363,10 +223,10 @@ export class ObstacleField {
 
     this.drawPassThroughBench(g, 31);
 
-    if (this.crateHp > 0) {
+    if (this.state.crateHp > 0) {
       let shudderX = 0;
-      if (this.lastCrateHitMs >= 0) {
-        const sinceHit = timeMs - this.lastCrateHitMs;
+      if (this.state.lastCrateHitMs >= 0) {
+        const sinceHit = timeMs - this.state.lastCrateHitMs;
         if (sinceHit >= 0 && sinceHit < CRATE_SHUDDER_MS) {
           const decay = 1 - sinceHit / CRATE_SHUDDER_MS;
           shudderX = Math.sin(sinceHit * 0.14) * 4.5 * decay;
@@ -624,7 +484,7 @@ export class ObstacleField {
     const topY = groundY - CRATE_HEIGHT;
     const frameInset = 10;
 
-    const hpRatio = Math.max(0, Math.min(1, this.crateHp / CRATE_MAX_HP));
+    const hpRatio = Math.max(0, Math.min(1, this.state.crateHp / CRATE_MAX_HP));
     const damageRatio = 1 - hpRatio;
 
     // Ground shadow

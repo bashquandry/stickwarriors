@@ -1,6 +1,12 @@
 import Phaser from 'phaser';
 import type { StageConfig } from '../types';
-import type { StickFighter } from '../entities/StickFighter';
+import { MAX_SEPARATION } from '../sim/FightSim';
+
+/** Anything the camera keeps in view. */
+interface Subject {
+  readonly x: number;
+  readonly y: number;
+}
 
 interface CameraTargets {
   readonly x: number;
@@ -11,13 +17,9 @@ interface CameraTargets {
 /**
  * 1v1 fighting-game camera controller featuring bi-directional horizontal stage scrolling,
  * dynamic separation-driven auto-zoom with comfortable close-quarters breathing room,
- * jump headroom + bottom mobile control clearance, fighter tether constraints, and
- * hand-drawn comic impact shake.
+ * jump headroom + bottom mobile control clearance, and hand-drawn comic impact shake.
  */
 export class DuelCameraController {
-  public static readonly MAX_SEPARATION = 1040;
-
-  private static readonly STAGE_INNER_MARGIN = 50;
   private static readonly STAGE_OUTER_VIEW_PAD = 120;
   private static readonly MIN_DESIRED_WORLD_WIDTH = 560;
   private static readonly HORIZONTAL_BREATHING_ROOM = 340;
@@ -55,57 +57,10 @@ export class DuelCameraController {
   }
 
   /**
-   * Clamps both fighters inside [worldLeft + 50, worldRight - 50] and enforces
-   * MAX_SEPARATION so neither fighter can ever walk off-camera.
+   * Immediately snaps camera position and zoom to frame every fighter without interpolation lag.
    */
-  public constrainFighters(p1: StickFighter, p2: StickFighter): void {
-    const minX = this.stageConfig.worldLeft + DuelCameraController.STAGE_INNER_MARGIN;
-    const maxX = this.stageConfig.worldRight - DuelCameraController.STAGE_INNER_MARGIN;
-
-    p1.x = Phaser.Math.Clamp(p1.x, minX, maxX);
-    p2.x = Phaser.Math.Clamp(p2.x, minX, maxX);
-
-    const diff = p2.x - p1.x;
-    const dist = Math.abs(diff);
-
-    if (dist > DuelCameraController.MAX_SEPARATION) {
-      const excess = dist - DuelCameraController.MAX_SEPARATION;
-      const dir = diff >= 0 ? 1 : -1;
-
-      const p1Outward = Math.max(0, -p1.vx * dir);
-      const p2Outward = Math.max(0, p2.vx * dir);
-      const totalOutward = p1Outward + p2Outward;
-
-      let p1Share = 0.5;
-      let p2Share = 0.5;
-      if (totalOutward > 0.001) {
-        p1Share = p1Outward / totalOutward;
-        p2Share = p2Outward / totalOutward;
-      }
-
-      p1.x = Phaser.Math.Clamp(p1.x + dir * excess * p1Share, minX, maxX);
-      p2.x = Phaser.Math.Clamp(p2.x - dir * excess * p2Share, minX, maxX);
-
-      // Re-verify if one fighter was pinned against a stage wall
-      const postDiff = p2.x - p1.x;
-      const postDist = Math.abs(postDiff);
-      if (postDist > DuelCameraController.MAX_SEPARATION) {
-        const postDir = postDiff >= 0 ? 1 : -1;
-        const remainder = postDist - DuelCameraController.MAX_SEPARATION;
-        if (Math.abs(p1.x - minX) < 0.5 || Math.abs(p1.x - maxX) < 0.5) {
-          p2.x = Phaser.Math.Clamp(p2.x - postDir * remainder, minX, maxX);
-        } else {
-          p1.x = Phaser.Math.Clamp(p1.x + postDir * remainder, minX, maxX);
-        }
-      }
-    }
-  }
-
-  /**
-   * Immediately snaps camera position and zoom to frame both fighters without interpolation lag.
-   */
-  public snapToFighters(p1: StickFighter, p2: StickFighter): void {
-    const targets = this.computeTargets(p1, p2);
+  public snapToFighters(subjects: readonly Subject[]): void {
+    const targets = this.computeTargets(subjects);
     this.currentX = targets.x;
     this.currentY = targets.y;
     this.currentZoom = targets.zoom;
@@ -117,13 +72,13 @@ export class DuelCameraController {
   /**
    * Smoothly updates camera focus, auto-zoom, and decaying impact shake.
    */
-  public update(dtSec: number, p1: StickFighter, p2: StickFighter): void {
+  public update(dtSec: number, subjects: readonly Subject[]): void {
     if (!this.initialized) {
-      this.snapToFighters(p1, p2);
+      this.snapToFighters(subjects);
       return;
     }
 
-    const targets = this.computeTargets(p1, p2);
+    const targets = this.computeTargets(subjects);
     const posLerp = 1 - Math.exp(-10.5 * dtSec);
     const zoomLerp = 1 - Math.exp(-7.5 * dtSec);
 
@@ -162,12 +117,15 @@ export class DuelCameraController {
     return this.currentZoom;
   }
 
-  private computeTargets(p1: StickFighter, p2: StickFighter): CameraTargets {
+  private computeTargets(subjects: readonly Subject[]): CameraTargets {
     const viewW = Math.max(1, this.camera.width);
     const viewH = Math.max(1, this.camera.height);
 
-    const dx = Math.abs(p1.x - p2.x);
-    const highestY = Math.min(p1.y, p2.y) - 150;
+    const xs = subjects.map((subject) => subject.x);
+    const leftX = Math.min(...xs);
+    const rightX = Math.max(...xs);
+    const dx = rightX - leftX;
+    const highestY = Math.min(...subjects.map((subject) => subject.y)) - 150;
 
     const desiredWorldWidth = Math.max(
       DuelCameraController.MIN_DESIRED_WORLD_WIDTH,
@@ -182,14 +140,14 @@ export class DuelCameraController {
 
     // Allow narrow portrait phones to zoom out smoothly at max tether separation while keeping [0.38, 1.28] on landscape/desktop
     const maxTetherSpan =
-      DuelCameraController.MAX_SEPARATION + DuelCameraController.HORIZONTAL_BREATHING_ROOM;
+      MAX_SEPARATION + DuelCameraController.HORIZONTAL_BREATHING_ROOM;
     const minZoomForViewport = Math.max(
       DuelCameraController.ABSOLUTE_MIN_ZOOM,
       Math.min(DuelCameraController.DEFAULT_MIN_ZOOM, viewW / maxTetherSpan),
     );
     const targetZoom = Phaser.Math.Clamp(rawZoom, minZoomForViewport, DuelCameraController.MAX_ZOOM);
 
-    const midX = (p1.x + p2.x) * 0.5;
+    const midX = (leftX + rightX) * 0.5;
     const targetX = this.clampFocusX(midX, targetZoom);
 
     // Anchor groundY low near the bottom of the viewport at every zoom level to maximize upper sky space

@@ -39,7 +39,7 @@ Persisted in `localStorage` (`stickwarriors.profile.v2`) via `PlayerProfile`, co
 | **Intuition** | `+4.5%` passive **Auto-Guard** chance | `45%` passive Auto-Guard | Reflexively snaps neutral (`idle`/`walk`) fighters into guard, blocking 70% of hit damage (`AUTO-GUARD!`) |
 
 ### 1.3 Combat Points Meter, Specials & End-of-Round Skill Conversion
-Implemented in `src/progression/CombatPoints.ts` and `StickFighter`:
+Implemented in `src/progression/CombatPoints.ts` and `src/sim/Fighter.ts`:
 - **Meter Cap & Costs**: `MAX_COMBAT_POINTS = 300`, `SPECIAL_COST = 100`, `POINTS_PER_SKILL_POINT = 25`.
 - **Earning & Losing CP**:
   - Clean physical strikes award base move points (`jab: 6`, `cross: 8`, `front_kick: 9`, `low_sweep: 9`, `air_kick: 10`, `uppercut: 11`, `high_kick: 11`) plus `+3 × (comboCount - 1)` combo momentum.
@@ -95,7 +95,15 @@ The first tap grabs at once. The hold waits `240ms` for each further tap, then p
 - After a grapple lands, that fighter can't be grabbed again for `1.1s`.
 - The AI rival does not grapple yet.
 
-### 1.10 Known Balance Work
+### 1.10 Fight Simulation
+The rules live in `src/sim` and never touch Phaser or drawing. `npm test` runs their tests.
+- `FightSim.step(inputs)` advances the fight by 1/60 second. `inputs` maps fighter ids to an `InputState`.
+- Any number of fighters can join with `addFighter()`. Each has a `team`; teammates can't hurt each other. One strike hits only the closest opponent it reaches.
+- Each step reports events, such as strikes and pickups. `DuelScene` turns them into effects.
+- `ArenaMatch` adds Arena's rounds on top. Other modes can wrap `FightSim` with their own rules.
+- The same inputs and the same seeded `random` give the same fight, which online play and replays can rely on.
+
+### 1.11 Known Balance Work
 - Every fighter now starts with `200` HP, doubled from `100` so rounds last long enough to earn and use Specials. Longer rounds also leave more unspent Combat Points, so skill gains may need slowing.
 
 ---
