@@ -997,7 +997,7 @@ export class InputController {
 
     const p1StarsCount = Math.max(0, Math.floor(snapshot.p1StoredSpecials));
     const p1HasSpecials = p1StarsCount > 0;
-    const p1SpecialsText = p1StarsCount > 1 ? `\u2605${p1StarsCount}` : '\u2605';
+    const p1SpecialsText = p1StarsCount > 1 ? String(p1StarsCount) : '';
     if (p1SpecialsText !== this.cache.p1SpecialsText) {
       this.cache.p1SpecialsText = p1SpecialsText;
       if (this.dom.p1SpecialsStars) {
@@ -1087,7 +1087,7 @@ export class InputController {
     }
 
     const p2HasSpecials = p2StarsCount > 0;
-    const p2SpecialsText = p2StarsCount > 1 ? `\u2605${p2StarsCount}` : '\u2605';
+    const p2SpecialsText = p2StarsCount > 1 ? String(p2StarsCount) : '';
     if (p2SpecialsText !== this.cache.p2SpecialsText) {
       this.cache.p2SpecialsText = p2SpecialsText;
       if (this.dom.p2SpecialsStars) {
