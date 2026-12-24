@@ -53,6 +53,12 @@ body {
   overscroll-behavior: none;
 }
 
+/* If the page ever ends up zoomed in, let a pinch off the controls zoom it back out. */
+html.is-page-zoomed,
+html.is-page-zoomed :not(.touch-zone, .weapon-btn, .weapon-btn *) {
+  touch-action: pan-x pan-y pinch-zoom !important;
+}
+
 /* Phaser Canvas Mount */
 #game-root {
   position: fixed;
@@ -348,7 +354,7 @@ body {
   padding: 3px 12px;
   z-index: 26;
   pointer-events: auto;
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
   cursor: pointer;
   appearance: none;
   -webkit-appearance: none;
@@ -851,7 +857,7 @@ body {
   -webkit-appearance: none;
   cursor: pointer;
   pointer-events: auto;
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
   font-family: var(--font-hand);
   font-size: 0.82rem;
   font-weight: 700;
@@ -1246,7 +1252,7 @@ body {
   appearance: none;
   -webkit-appearance: none;
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
   border-style: dashed;
   transition: transform 0.07s ease, background-color 0.1s ease;
 }
@@ -1352,7 +1358,7 @@ body {
   appearance: none;
   -webkit-appearance: none;
   cursor: pointer;
-  touch-action: manipulation;
+  touch-action: pan-x pan-y;
   display: inline-flex;
   align-items: center;
   gap: 6px;
