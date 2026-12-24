@@ -267,6 +267,9 @@ export abstract class FightScene extends Phaser.Scene {
       case 'grapple':
         this.showGrapple(event);
         break;
+      case 'kick_caught':
+        this.showKickCaught(event);
+        break;
       case 'crate':
         this.showCrateHit(event);
         break;
@@ -365,7 +368,7 @@ export abstract class FightScene extends Phaser.Scene {
 
   private showGrapple(event: EventOf<'grapple'>): void {
     const { attacker, move, isLastHit, result, x, y } = event;
-    const isSlam = move === 'flip' || move === 'roll_throw';
+    const isSlam = move === 'flip' || move === 'roll_throw' || move === 'catch_throw';
     const { accentColor, inkColor } = this.appearanceOf(attacker);
     this.spawnImpactBurst(x, y, isSlam ? 50 : 36, isSlam ? 12 : 9, accentColor, inkColor, false);
     if (!isLastHit) {
@@ -377,6 +380,13 @@ export abstract class FightScene extends Phaser.Scene {
       this.spawnCallout(x, y - 48, 'STUNNED! ★', '#d97706', true);
     }
     this.cameraController.addShake(isSlam ? 10 : 6);
+  }
+
+  private showKickCaught({ catcher, x, y }: EventOf<'kick_caught'>): void {
+    const { accentColor, inkColor } = this.appearanceOf(catcher);
+    this.spawnImpactBurst(x, y, 32, 8, accentColor, inkColor, false);
+    this.spawnCallout(x, y - 40, 'CAUGHT!', this.hexToCss(accentColor), true);
+    this.cameraController.addShake(3.5);
   }
 
   private showStrike(event: EventOf<'strike'>): void {
@@ -442,6 +452,14 @@ export abstract class FightScene extends Phaser.Scene {
         return 'LOW HIT!';
       case 'air_punch':
         return 'AIR HIT!';
+      case 'spinning_backhand':
+        return 'BACKHAND!';
+      case 'spinning_elbow':
+        return 'SPINNING ELBOW!';
+      case 'side_kick':
+        return 'SIDE KICK!';
+      case 'roundhouse_kick':
+        return 'ROUNDHOUSE!';
       case 'higher_kick':
         return 'HIGH KICK!';
       case 'lower_kick':

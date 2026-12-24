@@ -1,4 +1,4 @@
-import { GRAPPLE, GRAPPLE_MOVES } from '../data/gameDesign';
+import { GRAPPLE, GRAPPLE_MOVES, KICK_CATCH } from '../data/gameDesign';
 import type { GrappleMove } from '../types';
 import type { Fighter } from './Fighter';
 
@@ -45,7 +45,7 @@ const POUND_STEP_OFF_PX = 50;
 /**
  * Runs close-range grapples. The first tap grabs at once, and the clinch lasts while taps are
  * counted, so one, two and three taps can each lead to a different move. Holding grapple and
- * rolling starts a roll throw or a ground and pound. Separate pairs can grapple at the same time.
+ * rolling starts a roll throw or a ground and pound, and a block can catch a kick. Separate pairs can grapple at the same time.
  */
 export class GrappleSystem {
   private readonly hooks: GrappleHooks;
@@ -130,6 +130,22 @@ export class GrappleSystem {
         this.startMove(this.grab(attacker, victim, 0), 'roll_throw');
       }
     }
+  }
+
+  /** Grabs the foot of a kick that `catcher` is blocking, and throws the kicker back. */
+  public tryCatchKick(catcher: Fighter, kicker: Fighter): boolean {
+    const isReachable =
+      kicker.isGrounded &&
+      Math.abs(catcher.y - kicker.y) <= 8 &&
+      !this.isInvolved(catcher) &&
+      !this.isInvolved(kicker);
+    if (isReachable) {
+      this.startMove(this.grab(catcher, kicker, 0), 'catch_throw');
+      // The pause that follows the catch should already show the foot being held
+      catcher.setGrapplePose('catch_throw', 0, 0);
+      kicker.setGrapplePose('catch_throw', 0, 0);
+    }
+    return isReachable;
   }
 
   public update(dtMs: number, fighters: readonly Fighter[]): void {
@@ -239,6 +255,13 @@ export class GrappleSystem {
     grapple.move = move;
     if (move === 'flip') {
       this.aimThrow(grapple, GRAPPLE.throwDistancePx);
+    } else if (move === 'catch_throw') {
+      const { attacker, victim, dir } = grapple;
+      grapple.throwToX = this.hooks.clampX(
+        victim.x,
+        attacker.x + dir * KICK_CATCH.throwDistancePx,
+        victim.y,
+      );
     } else if (move === 'roll_throw') {
       const { attacker, dir } = grapple;
       this.aimThrow(grapple, GRAPPLE.rollThrowDistancePx);
@@ -312,6 +335,9 @@ export class GrappleSystem {
         victim.x = grapple.throwFromX + (grapple.throwToX - grapple.throwFromX) * windup;
         victim.y = grapple.floorY - Math.sin(Math.PI * windup) * height + 40 * windup ** 3;
       }
+      if (move === 'catch_throw') {
+        this.moveCaughtKicker(grapple, windup);
+      }
       const nextEarlyHitMs = spec.earlyStrikesAtMs?.[grapple.earlyHits];
       if (nextEarlyHitMs !== undefined && grapple.moveMs >= nextEarlyHitMs) {
         grapple.earlyHits += 1;
@@ -330,6 +356,18 @@ export class GrappleSystem {
       attacker.leaveGrapple();
       this.end(grapple);
     }
+  }
+
+  /** Holds a kicker at leg's length, then sends them flying back the way they came. */
+  private moveCaughtKicker(grapple: ActiveGrapple, windup: number): void {
+    const { attacker, victim, dir, throwFromX, throwToX, floorY } = grapple;
+    const holdX = this.hooks.clampX(throwFromX, attacker.x + dir * KICK_CATCH.holdGapPx, floorY);
+    const hold = Math.min(1, windup / KICK_CATCH.holdShare);
+    const flight = Math.max(0, windup - KICK_CATCH.holdShare) / (1 - KICK_CATCH.holdShare);
+    const heldX = throwFromX + (holdX - throwFromX) * hold;
+    victim.x = heldX + (throwToX - heldX) * flight;
+    // Like the other throws, this ends lower than standing because the body lands flat
+    victim.y = floorY - Math.sin(Math.PI * flight) * KICK_CATCH.throwHeightPx + 40 * flight ** 3;
   }
 
   /** Eases both fighters to arm's length, moving the attacker if the victim is against a wall. */

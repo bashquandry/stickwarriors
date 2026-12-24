@@ -105,6 +105,7 @@ Holding grapple and rolling starts two more moves. The roll can be on the left s
 - Grabs beat blocking. They miss an opponent who is jumping, dodging, knocked down, using a special, or already striking.
 - After a grapple lands, that fighter can't be grabbed again for `1.1s`.
 - The AI rival does not grapple yet.
+- While blocking, a fighter sometimes catches a kick and throws the kicker back. See [Fight moves](FIGHT_MOVES.md), which lists every move.
 
 ### 1.10 Fight Simulation
 The rules live in `src/sim` and never touch Phaser or drawing. `npm test` runs their tests.

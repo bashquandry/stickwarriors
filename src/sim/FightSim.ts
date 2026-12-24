@@ -1,4 +1,4 @@
-import { GRAPPLE_MOVES, PERFECT_BLOCK } from '../data/gameDesign';
+import { GRAPPLE_MOVES, KICK_CATCH, PERFECT_BLOCK } from '../data/gameDesign';
 import {
   penaltyForDamage,
   pointsForHit,
@@ -44,6 +44,8 @@ export type FightEvent =
       x: number;
       y: number;
     }
+  /** A blocked kick was caught. The throw that follows is a 'grapple' event. */
+  | { type: 'kick_caught'; catcher: Fighter; kicker: Fighter; x: number; y: number }
   | { type: 'crate'; attacker: Fighter; hit: CrateHit }
   | {
       type: 'pickup';
@@ -386,7 +388,7 @@ export class FightSim {
     isLastHit: boolean,
   ): void {
     const spec = GRAPPLE_MOVES[move];
-    const isSlam = move === 'flip' || move === 'roll_throw';
+    const isSlam = move === 'flip' || move === 'roll_throw' || move === 'catch_throw';
     const { x, y } = grappleHitPoint(attacker, victim, move);
     const result = victim.receiveHit(
       {
@@ -443,6 +445,16 @@ export class FightSim {
     }
 
     const { defender, x, y } = target;
+    if (
+      defender.canCatchKick(attack.kind) &&
+      this.random() < KICK_CATCH.chance &&
+      this.grapples.tryCatchKick(defender, attacker)
+    ) {
+      this.freeze(0.07);
+      this.events.push({ type: 'kick_caught', catcher: defender, kicker: attacker, x, y });
+      return;
+    }
+
     attacker.markAttackConnected();
     const result = defender.receiveHit(attack, attacker.x);
     const heavy = isHeavyAttack(attack);
@@ -472,6 +484,7 @@ function grappleHitPoint(
   switch (move) {
     case 'flip':
     case 'roll_throw':
+    case 'catch_throw':
       return { x: victim.x, y: victim.y - 12 };
     case 'ground_pound':
       // The head of someone lying down
@@ -491,6 +504,10 @@ function isHeavyAttack(attack: AttackBox): boolean {
     attack.kind === 'low_sweep' ||
     attack.kind === 'high_kick' ||
     attack.kind === 'higher_kick' ||
+    attack.kind === 'side_kick' ||
+    attack.kind === 'roundhouse_kick' ||
+    attack.kind === 'spinning_backhand' ||
+    attack.kind === 'spinning_elbow' ||
     attack.kind === 'air_kick' ||
     attack.kind === 'slide_attack' ||
     attack.kind === 'special_rush' ||

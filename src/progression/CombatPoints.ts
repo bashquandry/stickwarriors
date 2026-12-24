@@ -10,6 +10,8 @@ const BASE_HIT_POINTS: Record<Exclude<AttackKind, 'special_rush' | 'cyber_shot'>
   body_shot: 7,
   low_punch: 6,
   air_punch: 9,
+  spinning_backhand: 10,
+  spinning_elbow: 10,
   front_kick: 9,
   high_kick: 11,
   higher_kick: 12,
@@ -17,6 +19,8 @@ const BASE_HIT_POINTS: Record<Exclude<AttackKind, 'special_rush' | 'cyber_shot'>
   leg_kick: 8,
   low_sweep: 9,
   stomp: 8,
+  side_kick: 11,
+  roundhouse_kick: 13,
   air_kick: 10,
   slide_attack: 9,
 };

@@ -9,6 +9,8 @@ export type AttackKind =
   | 'body_shot'
   | 'low_punch'
   | 'air_punch'
+  | 'spinning_backhand'
+  | 'spinning_elbow'
   | 'front_kick'
   | 'high_kick'
   | 'higher_kick'
@@ -16,6 +18,8 @@ export type AttackKind =
   | 'leg_kick'
   | 'low_sweep'
   | 'stomp'
+  | 'side_kick'
+  | 'roundhouse_kick'
   | 'air_kick'
   | 'slide_attack'
   | 'special_rush'
@@ -42,8 +46,17 @@ export type FighterAction =
   | 'ko'
   | 'victory';
 
-/** Close-range moves. Taps choose the first three; holding grapple and rolling starts the others. */
-export type GrappleMove = 'headbutt' | 'knee' | 'flip' | 'roll_throw' | 'ground_pound';
+/**
+ * Close-range moves. Taps choose the first three, holding grapple and rolling starts the next two,
+ * and a block sometimes turns into a catch throw.
+ */
+export type GrappleMove =
+  | 'headbutt'
+  | 'knee'
+  | 'flip'
+  | 'roll_throw'
+  | 'ground_pound'
+  | 'catch_throw';
 
 /** A held grapple button, and whether the press came straight after a tap. */
 export type GrappleHold = 'held' | 'after_tap';

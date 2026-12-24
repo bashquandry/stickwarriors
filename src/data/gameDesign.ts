@@ -51,6 +51,33 @@ export const PERFECT_BLOCK = {
   combatPoints: 8,
 } as const;
 
+/**
+ * How often a standing punch or kick comes out as a flashier one, from 0 (never) to 1 (always).
+ * Starting values, meant to be tuned. src/sim/moveVariety.ts says which moves can change.
+ */
+export const MOVE_VARIETY = {
+  /** Mid-level kicks that become a side kick. */
+  sideKickChance: 0.1,
+  /** High kicks that become a roundhouse kick. */
+  roundhouseChance: 0.1,
+  /** Straight punches, hooks and elbows that become a spinning backhand or spinning elbow. */
+  spinningPunchChance: 0.1,
+  /** Within this distance the spin lands an elbow. Further away it's a backhand. */
+  spinningElbowRangePx: 64,
+} as const;
+
+/** Catching a kick while blocking, and throwing the kicker back. */
+export const KICK_CATCH = {
+  /** Share of blocked kicks that are caught. A starting value, meant to be tuned. */
+  chance: 0.05,
+  /** Distance the kicker is held at before the throw. */
+  holdGapPx: 80,
+  /** Share of the time before landing spent holding the foot. The rest is the throw. */
+  holdShare: 0.42,
+  throwDistancePx: 190,
+  throwHeightPx: 44,
+} as const;
+
 /** Attack power left while the matching limb is hurt: a limp for kicks, a numb arm for punches. */
 export const HURT_LIMB_DAMAGE = 0.7;
 
@@ -83,7 +110,7 @@ export const GRAPPLE = {
 } as const;
 
 export interface GrappleMoveSpec {
-  /** Taps that choose the move, or null when it's started by holding grapple and rolling. */
+  /** Taps that choose the move, or null when it's started another way. */
   taps: number | null;
   /** Progression tier that will unlock the move. Every move is available for now, for testing. */
   tier: number;
@@ -179,6 +206,20 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     limb: 'arm',
     combatPoints: 4,
     callout: 'POW!',
+  },
+  catch_throw: {
+    taps: null,
+    tier: 1,
+    damage: 10,
+    stunDamage: 0,
+    knockbackX: 120,
+    knockbackY: -120,
+    hitstunMs: 700,
+    strikeAtMs: 560,
+    durationMs: 760,
+    limb: 'arm',
+    combatPoints: 10,
+    callout: 'THROWN!',
   },
 };
 
