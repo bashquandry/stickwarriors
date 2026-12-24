@@ -1,0 +1,449 @@
+import { GRAPPLE_MOVES, PERFECT_BLOCK } from '../data/gameDesign';
+import {
+  penaltyForDamage,
+  pointsForHit,
+  pointsForSuccessfulBlock,
+} from '../progression/CombatPoints';
+import type { AttackBox, GrappleMove, InputState, ItemSpawn, StageConfig } from '../types';
+import { Fighter, type FighterOptions, type HitResult } from './Fighter';
+import { STEPS_PER_SEC, STEP_SEC } from './FixedStepper';
+import { GrappleSystem } from './GrappleSystem';
+import { neutralInput } from './input';
+import { clamp } from './math';
+import { Obstacles, type CrateHit } from './Obstacles';
+import { Pickups, type Pickup } from './Pickups';
+
+/** The furthest apart fighters can get, so a camera can always show all of them. */
+export const MAX_SEPARATION = 1040;
+
+const STAGE_INNER_MARGIN = 50;
+const FIGHTER_COLLISION_HALF_WIDTH = 18;
+const MIN_BODY_GAP = 38;
+const SPEED_BOOST_MS = 6500;
+
+/** Things that happened during a step, for effects, sound and scoring. */
+export type FightEvent =
+  | {
+      type: 'strike';
+      attacker: Fighter;
+      defender: Fighter;
+      attack: AttackBox;
+      result: HitResult;
+      heavy: boolean;
+      x: number;
+      y: number;
+    }
+  | {
+      type: 'grapple';
+      attacker: Fighter;
+      victim: Fighter;
+      move: GrappleMove;
+      result: HitResult;
+      x: number;
+      y: number;
+    }
+  | { type: 'crate'; attacker: Fighter; hit: CrateHit }
+  | {
+      type: 'pickup';
+      fighter: Fighter;
+      pickup: Pickup;
+      /** False when the fighter's path can't use the weapon and they throw it away. */
+      usable: boolean;
+    };
+
+export interface FightSimOptions {
+  /** Source of chance, in [0, 1). Pass a seeded one to make a fight repeatable. */
+  random?: () => number;
+  maxSeparation?: number;
+}
+
+/**
+ * The rules of a fight between any number of fighters. It knows nothing about drawing, screens
+ * or real time: each call to step() moves the fight on by STEP_SEC. The same inputs and the same
+ * source of chance always give the same fight.
+ */
+export class FightSim {
+  public readonly fighters: Fighter[] = [];
+  public readonly obstacles: Obstacles;
+  public readonly pickups = new Pickups();
+
+  private readonly stage: StageConfig;
+  private readonly random: () => number;
+  private readonly maxSeparation: number;
+  private readonly grapples: GrappleSystem;
+  private events: FightEvent[] = [];
+  private stepCount = 0;
+  private hitstopSec = 0;
+
+  public constructor(stage: StageConfig, options: FightSimOptions = {}) {
+    this.stage = stage;
+    this.random = options.random ?? Math.random;
+    this.maxSeparation = options.maxSeparation ?? MAX_SEPARATION;
+    this.obstacles = new Obstacles(stage);
+    this.grapples = new GrappleSystem({
+      clampX: (fromX, toX, feetY) =>
+        clamp(
+          this.obstacles.clampHorizontal(fromX, toX, feetY, FIGHTER_COLLISION_HALF_WIDTH),
+          stage.worldLeft + 24,
+          stage.worldRight - 24,
+        ),
+      onStrike: (attacker, victim, move) => this.landGrapple(attacker, victim, move),
+    });
+  }
+
+  /** Time since the fight began. It keeps running through hitstop. */
+  public get timeMs(): number {
+    return (this.stepCount * 1000) / STEPS_PER_SEC;
+  }
+
+  /** True during the short pause that gives a hit its weight. */
+  public get isFrozen(): boolean {
+    return this.hitstopSec > 0;
+  }
+
+  /** Fighters act in the order they were added, so when two strikes land at once the first wins. */
+  public addFighter(options: FighterOptions): Fighter {
+    if (this.fighters.some((fighter) => fighter.id === options.id)) {
+      throw new Error(`Fighter "${options.id}" is already in the fight`);
+    }
+    const fighter = new Fighter(this.stage, options, this.random);
+    this.fighters.push(fighter);
+    return fighter;
+  }
+
+  public removeFighter(fighter: Fighter): void {
+    const index = this.fighters.indexOf(fighter);
+    if (index >= 0) {
+      this.grapples.release(fighter);
+      this.fighters.splice(index, 1);
+    }
+  }
+
+  /** Returns what happened since the last call. */
+  public takeEvents(): FightEvent[] {
+    const events = this.events;
+    this.events = [];
+    return events;
+  }
+
+  public freeze(seconds: number): void {
+    this.hitstopSec = Math.max(this.hitstopSec, seconds);
+  }
+
+  /** Clears the stage for a new round. Fighters are placed separately, with Fighter.reset(). */
+  public resetStage(): void {
+    this.grapples.cancelAll();
+    this.hitstopSec = 0;
+    this.events = [];
+    this.obstacles.reset();
+    this.pickups.clear();
+  }
+
+  public cancelGrapples(): void {
+    this.grapples.cancelAll();
+  }
+
+  /** The closest opponent still standing, or the closest one at all when none are. */
+  public nearestOpponent(self: Fighter): Fighter | null {
+    let best: Fighter | null = null;
+    for (const other of this.fighters) {
+      if (other.team === self.team) {
+        continue;
+      }
+      if (best === null) {
+        best = other;
+        continue;
+      }
+      const isStanding = other.hp > 0;
+      const isBestStanding = best.hp > 0;
+      if (
+        isStanding === isBestStanding
+          ? Math.abs(other.x - self.x) < Math.abs(best.x - self.x)
+          : isStanding
+      ) {
+        best = other;
+      }
+    }
+    return best;
+  }
+
+  /** True when a grapple tap from this fighter would grab someone now. */
+  public canGrab(fighter: Fighter): boolean {
+    return this.grapples.findVictim(fighter, this.fighters) !== null;
+  }
+
+  /**
+   * Advances the fight by one step.
+   *
+   * @param inputs Controls by fighter id. A fighter with no entry stands still.
+   * @param isLive False between rounds: fighters keep moving but ignore input and can't be hurt.
+   */
+  public step(inputs: ReadonlyMap<string, InputState>, isLive = true): void {
+    this.stepCount += 1;
+    for (const fighter of this.fighters) {
+      fighter.prevX = fighter.x;
+      fighter.prevY = fighter.y;
+    }
+    this.pickups.step(STEP_SEC, this.timeMs);
+
+    if (this.isFrozen) {
+      if (isLive) {
+        for (const fighter of this.fighters) {
+          const input = inputs.get(fighter.id);
+          if (input) {
+            fighter.rememberAttackInput(input);
+          }
+        }
+      }
+      this.hitstopSec = Math.max(0, this.hitstopSec - STEP_SEC);
+      return;
+    }
+
+    for (const fighter of this.fighters) {
+      const input = isLive ? inputs.get(fighter.id) : undefined;
+      this.moveFighter(fighter, input ?? neutralInput());
+    }
+    this.separateBodies();
+    this.limitSpread();
+
+    if (!isLive) {
+      return;
+    }
+    this.grapples.update(STEP_SEC * 1000, this.fighters);
+    for (const fighter of this.fighters) {
+      this.strikeCrate(fighter);
+    }
+    for (const fighter of this.fighters) {
+      this.collectPickup(fighter);
+    }
+    for (const fighter of this.fighters) {
+      this.strikeOpponent(fighter);
+    }
+  }
+
+  private moveFighter(fighter: Fighter, input: InputState): void {
+    const prevX = fighter.x;
+    const prevY = fighter.y;
+    const findSupport = (): number | null =>
+      this.obstacles.getSupportY(fighter.x, FIGHTER_COLLISION_HALF_WIDTH, prevY, fighter.y);
+
+    fighter.supportY = findSupport();
+    const opponentX = this.nearestOpponent(fighter)?.x ?? fighter.x;
+    fighter.update(STEP_SEC, this.timeMs, input, opponentX);
+    fighter.x = this.obstacles.clampHorizontal(
+      prevX,
+      fighter.x,
+      fighter.y,
+      FIGHTER_COLLISION_HALF_WIDTH,
+    );
+
+    fighter.supportY = findSupport();
+    if (
+      fighter.supportY !== null &&
+      prevY <= fighter.supportY + 14 &&
+      fighter.y >= fighter.supportY &&
+      fighter.vy >= 0
+    ) {
+      fighter.y = fighter.supportY;
+      fighter.vy = 0;
+      fighter.isGrounded = true;
+    }
+  }
+
+  /**
+   * Gently pushes overlapping fighters apart so bodies don't stack on one spot, while still
+   * letting dodges, rolls and backflips pass through.
+   */
+  private separateBodies(): void {
+    const isSolid = (fighter: Fighter): boolean =>
+      fighter.action !== 'dodge' &&
+      fighter.action !== 'roll' &&
+      fighter.action !== 'backflip' &&
+      fighter.action !== 'ko' &&
+      !this.grapples.isInvolved(fighter);
+
+    const startXs = this.fighters.map((fighter) => fighter.x);
+    for (let i = 0; i < this.fighters.length; i++) {
+      for (let j = i + 1; j < this.fighters.length; j++) {
+        const a = this.fighters[i];
+        const b = this.fighters[j];
+        const dx = b.x - a.x;
+        const absDx = Math.abs(dx);
+        if (
+          absDx >= MIN_BODY_GAP ||
+          Math.abs(a.y - b.y) >= 115 ||
+          !isSolid(a) ||
+          !isSolid(b)
+        ) {
+          continue;
+        }
+        const dir = absDx > 0.01 ? (dx > 0 ? 1 : -1) : a.facing;
+        const overlap = MIN_BODY_GAP - absDx;
+        const push = Math.min(overlap * 0.5, 420 * STEP_SEC + overlap * 0.3);
+        a.x -= dir * push;
+        b.x += dir * push;
+      }
+    }
+    this.fighters.forEach((fighter, i) => {
+      fighter.x = this.obstacles.clampHorizontal(
+        startXs[i],
+        fighter.x,
+        fighter.y,
+        FIGHTER_COLLISION_HALF_WIDTH,
+      );
+    });
+  }
+
+  /** Keeps fighters on the stage, and no further apart than the camera can show. */
+  private limitSpread(): void {
+    const minX = this.stage.worldLeft + STAGE_INNER_MARGIN;
+    const maxX = this.stage.worldRight - STAGE_INNER_MARGIN;
+    for (const fighter of this.fighters) {
+      fighter.x = clamp(fighter.x, minX, maxX);
+    }
+
+    // Pulling in the outermost pair can leave someone else outermost, so repeat for each fighter
+    for (let pass = 1; pass < this.fighters.length; pass++) {
+      const left = this.fighters.reduce((best, f) => (f.x < best.x ? f : best));
+      const right = this.fighters.reduce((best, f) => (f.x > best.x ? f : best));
+      const excess = right.x - left.x - this.maxSeparation;
+      if (excess <= 0) {
+        return;
+      }
+      // Whoever is moving away gives up the most ground
+      const leftOutward = Math.max(0, -left.vx);
+      const rightOutward = Math.max(0, right.vx);
+      const totalOutward = leftOutward + rightOutward;
+      const leftShare = totalOutward > 0.001 ? leftOutward / totalOutward : 0.5;
+      left.x += excess * leftShare;
+      right.x -= excess * (1 - leftShare);
+    }
+  }
+
+  private strikeCrate(attacker: Fighter): void {
+    const attack = attacker.getActiveAttackBox();
+    const hit = attack && this.obstacles.hitTest(attack, this.timeMs);
+    if (!hit) {
+      return;
+    }
+    if (hit.drop) {
+      this.pickups.spawn(hit.drop);
+    }
+    this.events.push({ type: 'crate', attacker, hit });
+  }
+
+  private collectPickup(fighter: Fighter): void {
+    const hurt = fighter.getHurtBox();
+    const pickup = hurt && this.pickups.collect(hurt);
+    if (!pickup) {
+      return;
+    }
+    const usable = this.useItem(fighter, pickup.kind);
+    this.events.push({ type: 'pickup', fighter, pickup, usable });
+  }
+
+  private useItem(fighter: Fighter, kind: ItemSpawn['kind']): boolean {
+    switch (kind) {
+      case 'special_charge':
+        fighter.storedSpecials += 1;
+        return true;
+      case 'speed_boost':
+        fighter.applySpeedBoost(SPEED_BOOST_MS);
+        return true;
+      case 'cyber_gun':
+        return fighter.tryPickupWeapon('cyber_gun') === 'equipped';
+    }
+  }
+
+  private landGrapple(attacker: Fighter, victim: Fighter, move: GrappleMove): void {
+    const spec = GRAPPLE_MOVES[move];
+    const isSlam = move === 'flip';
+    const x = isSlam ? victim.x : (attacker.x + victim.x) * 0.5;
+    const y = isSlam ? victim.y - 12 : victim.y - (move === 'headbutt' ? 114 : 74);
+    const result = victim.receiveHit(
+      {
+        x,
+        y,
+        width: 1,
+        height: 1,
+        kind: move,
+        aimZone: move === 'headbutt' ? 'high' : 'mid',
+        damage: attacker.landGrappleMove(move),
+        knockbackX: spec.knockbackX,
+        knockbackY: spec.knockbackY,
+        hitstunMs: spec.hitstunMs,
+        stunDamage: spec.stunDamage,
+      },
+      attacker.x,
+    );
+    attacker.addCombatPoints(spec.combatPoints);
+    victim.addCombatPoints(-penaltyForDamage(result.damageDealt));
+    this.freeze(isSlam ? 0.09 : 0.055);
+    this.events.push({ type: 'grapple', attacker, victim, move, result, x, y });
+  }
+
+  /** Lands an active strike on the closest opponent it reaches. Each strike hits one fighter. */
+  private strikeOpponent(attacker: Fighter): void {
+    if (attacker.hasConnectedCurrentAttack()) {
+      return;
+    }
+    const attack = attacker.getActiveAttackBox();
+    if (!attack) {
+      return;
+    }
+
+    let target: { defender: Fighter; x: number; y: number; distance: number } | null = null;
+    for (const defender of this.fighters) {
+      const hurt = defender.team === attacker.team ? null : defender.getHurtBox();
+      if (!hurt) {
+        continue;
+      }
+      const left = Math.max(attack.x, hurt.x);
+      const right = Math.min(attack.x + attack.width, hurt.x + hurt.width);
+      const top = Math.max(attack.y, hurt.y);
+      const bottom = Math.min(attack.y + attack.height, hurt.y + hurt.height);
+      const distance = Math.abs(defender.x - attacker.x);
+      if (left < right && top < bottom && (target === null || distance < target.distance)) {
+        target = { defender, x: (left + right) * 0.5, y: (top + bottom) * 0.5, distance };
+      }
+    }
+    if (target === null) {
+      return;
+    }
+
+    const { defender, x, y } = target;
+    attacker.markAttackConnected();
+    const result = defender.receiveHit(attack, attacker.x);
+    const heavy = isHeavyAttack(attack);
+
+    if (result.perfectBlock) {
+      defender.addCombatPoints(PERFECT_BLOCK.combatPoints);
+      attacker.stagger(PERFECT_BLOCK.staggerMs, attacker.x < defender.x ? -1 : 1);
+      this.freeze(0.08);
+    } else {
+      attacker.addCombatPoints(pointsForHit(attack.kind, attacker.comboCount, result.blocked));
+      if (result.blocked) {
+        defender.addCombatPoints(pointsForSuccessfulBlock());
+      } else {
+        defender.addCombatPoints(-penaltyForDamage(result.damageDealt));
+        this.freeze(result.stunned ? 0.095 : heavy ? 0.052 : 0.022);
+      }
+    }
+    this.events.push({ type: 'strike', attacker, defender, attack, result, heavy, x, y });
+  }
+}
+
+function isHeavyAttack(attack: AttackBox): boolean {
+  return (
+    attack.damage >= 10 ||
+    attack.kind === 'uppercut' ||
+    attack.kind === 'hook' ||
+    attack.kind === 'low_sweep' ||
+    attack.kind === 'high_kick' ||
+    attack.kind === 'higher_kick' ||
+    attack.kind === 'air_kick' ||
+    attack.kind === 'slide_attack' ||
+    attack.kind === 'special_rush' ||
+    attack.kind === 'cyber_shot'
+  );
+}

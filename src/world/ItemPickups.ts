@@ -1,16 +1,7 @@
 import type Phaser from 'phaser';
 import { SketchGraphics } from '../rendering/SketchGraphics';
-import type { HurtBox, ItemKind, ItemSpawn } from '../types';
-
-interface ActivePickup {
-  id: number;
-  baseX: number;
-  baseY: number;
-  bobY: number;
-  kind: ItemKind;
-  ageSec: number;
-  phase: number;
-}
+import type { Pickup, Pickups } from '../sim/Pickups';
+import type { ItemKind } from '../types';
 
 interface CollectFlash {
   x: number;
@@ -20,10 +11,6 @@ interface CollectFlash {
   durationSec: number;
   seed: number;
 }
-
-const MAX_ACTIVE_PICKUPS = 12;
-const PICKUP_HALF_W = 24;
-const PICKUP_HALF_H = 26;
 
 const COLOR_MAIN_INK = 0x182030;
 const COLOR_CHARGE_GOLD = 0xd97706;
@@ -43,49 +30,22 @@ const COLOR_SHADOW = 0xd4cbb8;
  */
 export class ItemPickups {
   private readonly graphics: Phaser.GameObjects.Graphics;
-  private pickups: ActivePickup[];
+  private readonly state: Pickups;
   private flashes: CollectFlash[];
-  private nextId: number;
   private destroyed: boolean;
 
-  public constructor(scene: Phaser.Scene) {
+  public constructor(scene: Phaser.Scene, state: Pickups) {
+    this.state = state;
     this.graphics = scene.add.graphics();
     this.graphics.setScrollFactor(1.0, 1.0);
     this.graphics.setDepth(18);
 
-    this.pickups = [];
     this.flashes = [];
-    this.nextId = 1;
     this.destroyed = false;
   }
 
   /**
-   * Spawns a new bobbing item pickup at (s.x, s.y).
-   */
-  public spawn(s: ItemSpawn): void {
-    if (this.destroyed) {
-      return;
-    }
-
-    if (this.pickups.length >= MAX_ACTIVE_PICKUPS) {
-      this.pickups.shift();
-    }
-
-    const id = this.nextId++;
-    const phase = (id * 1.618) % (Math.PI * 2);
-    this.pickups.push({
-      id,
-      baseX: s.x,
-      baseY: s.y,
-      bobY: s.y,
-      kind: s.kind,
-      ageSec: 0,
-      phase,
-    });
-  }
-
-  /**
-   * Advances bobbing animations & collection bursts and renders all active doodle pickups.
+   * Advances collection bursts and renders all active doodle pickups.
    */
   public update(dtSec: number, timeMs: number): void {
     if (this.destroyed) {
@@ -93,12 +53,6 @@ export class ItemPickups {
     }
 
     const safeDt = dtSec > 0 ? Math.min(dtSec, 0.05) : 0;
-
-    for (let i = 0; i < this.pickups.length; i++) {
-      const p = this.pickups[i];
-      p.ageSec += safeDt;
-      p.bobY = p.baseY + Math.sin(timeMs * 0.0046 + p.phase) * 5.5;
-    }
 
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       const fl = this.flashes[i];
@@ -111,12 +65,12 @@ export class ItemPickups {
     const g = this.graphics;
     g.clear();
 
-    if (this.pickups.length === 0 && this.flashes.length === 0) {
+    if (this.state.active.length === 0 && this.flashes.length === 0) {
       return;
     }
 
-    for (let i = 0; i < this.pickups.length; i++) {
-      const p = this.pickups[i];
+    for (let i = 0; i < this.state.active.length; i++) {
+      const p = this.state.active[i];
       const itemSeed = p.id * 29.3;
       const popScale = p.ageSec < 0.16 ? 0.55 + (p.ageSec / 0.16) * 0.45 : 1.0;
       this.drawPickup(g, p, itemSeed, timeMs, popScale);
@@ -141,48 +95,22 @@ export class ItemPickups {
     }
   }
 
-  /**
-   * Checks AABB overlap between a fighter's HurtBox and active pickups.
-   * Removes and returns the first overlapping pickup's ItemKind, or null if none overlap.
-   */
-  public collect(hurt: HurtBox): ItemKind | null {
-    if (this.destroyed || this.pickups.length === 0) {
-      return null;
-    }
-
-    const hurtRight = hurt.x + hurt.width;
-    const hurtBottom = hurt.y + hurt.height;
-
-    for (let i = 0; i < this.pickups.length; i++) {
-      const p = this.pickups[i];
-      const pLeft = p.baseX - PICKUP_HALF_W;
-      const pRight = p.baseX + PICKUP_HALF_W;
-      const pTop = p.bobY - PICKUP_HALF_H;
-      const pBottom = p.bobY + PICKUP_HALF_H;
-
-      if (hurt.x < pRight && hurtRight > pLeft && hurt.y < pBottom && hurtBottom > pTop) {
-        const collected = p.kind;
-        this.flashes.push({
-          x: p.baseX,
-          y: p.bobY,
-          color: this.getAccentColor(collected),
-          elapsedSec: 0,
-          durationSec: 0.24,
-          seed: p.id * 13.1,
-        });
-        this.pickups.splice(i, 1);
-        return collected;
-      }
-    }
-
-    return null;
+  /** Bursts where a fighter just collected an item. */
+  public showCollected(pickup: Pickup): void {
+    this.flashes.push({
+      x: pickup.baseX,
+      y: pickup.bobY,
+      color: this.getAccentColor(pickup.kind),
+      elapsedSec: 0,
+      durationSec: 0.24,
+      seed: pickup.id * 13.1,
+    });
   }
 
   /**
-   * Clears all active item pickups and visual bursts.
+   * Clears visual bursts.
    */
   public clear(): void {
-    this.pickups = [];
     this.flashes = [];
     if (!this.destroyed) {
       this.graphics.clear();
@@ -197,7 +125,6 @@ export class ItemPickups {
       return;
     }
     this.destroyed = true;
-    this.pickups = [];
     this.flashes = [];
     this.graphics.destroy();
   }
@@ -215,7 +142,7 @@ export class ItemPickups {
 
   private drawPickup(
     g: Phaser.GameObjects.Graphics,
-    p: ActivePickup,
+    p: Pickup,
     seed: number,
     timeMs: number,
     scale: number,

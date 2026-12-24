@@ -1,19 +1,7 @@
 import Phaser from 'phaser';
-import type {
-  AttackBox,
-  AvatarAppearance,
-  CombatPath,
-  GrappleMove,
-  InputState,
-  StageConfig,
-} from '../types';
-import { COMBAT_PATHS, MAX_STAT, BASE_MAX_HP, GRAPPLE_MOVES, PERFECT_BLOCK, POINTS_PER_SKILL_POINT } from '../data/gameDesign';
-import {
-  penaltyForDamage,
-  pointsForHit,
-  pointsForSuccessfulBlock,
-  skillPointsFromUnused,
-} from '../progression/CombatPoints';
+import type { AttackBox, AvatarAppearance, CombatPath, InputState, StageConfig } from '../types';
+import { COMBAT_PATHS, MAX_STAT, GRAPPLE_MOVES, POINTS_PER_SKILL_POINT } from '../data/gameDesign';
+import { skillPointsFromUnused } from '../progression/CombatPoints';
 import { PlayerProfile } from '../progression/PlayerProfile';
 import { SketchGraphics } from '../rendering/SketchGraphics';
 import { NotebookStage } from '../world/NotebookStage';
@@ -22,10 +10,14 @@ import { ItemPickups } from '../world/ItemPickups';
 import { StickFighter } from '../entities/StickFighter';
 import { SparringAI, type SparringMode } from '../ai/SparringAI';
 import { InputController } from '../input/InputController';
-import { GrappleSystem } from '../combat/GrappleSystem';
 import { DuelCameraController } from '../camera/DuelCameraController';
+import { ArenaMatch } from '../sim/ArenaMatch';
+import type { Fighter } from '../sim/Fighter';
+import { FightSim, type FightEvent } from '../sim/FightSim';
+import { FixedStepper, STEP_SEC } from '../sim/FixedStepper';
+import { InputLatch } from '../sim/input';
 
-type RoundPhase = 'intro' | 'fight' | 'ko' | 'skill_alloc';
+type EventOf<T extends FightEvent['type']> = Extract<FightEvent, { type: T }>;
 
 interface ImpactBurst {
   x: number;
@@ -49,26 +41,26 @@ interface FloatingCallout {
   baseScale: number;
 }
 
-const NEUTRAL_INPUT: InputState = {
-  moveX: 0,
-  aimY: 0,
-  jumpJustPressed: false,
-  crouchHeld: false,
-  punchJustPressed: false,
-  kickJustPressed: false,
-  dodgeJustPressed: false,
-  specialJustPressed: false,
-  blockHeld: false,
-};
-
 const AI_MODE_SEQUENCE: ReadonlyArray<SparringMode> = ['ai_brawler', 'active_guard', 'dummy'];
 
-const FIGHTER_COLLISION_HALF_WIDTH = 18;
+const PLAYER_TEAM = 1;
+const RIVAL_TEAM = 2;
+
+function rivalAppearance(roundNumber: number): AvatarAppearance {
+  // Rival visual progression on Round 2+ (armored torso + hand shapes + helmet)
+  return {
+    inkColor: 0x7f1d1d,
+    accentColor: 0xdc2626,
+    headSolid: roundNumber >= 3,
+    headAccessory: roundNumber >= 2 ? 'helmet' : 'cap',
+    hasArmor: roundNumber >= 2,
+  };
+}
 
 /**
- * Main 1v1 notebook stick-fighter Arena scene orchestrating persistent player profile,
- * dynamic 2D stage obstacles & item pickups, Combat Points / Specials / Skill allocation,
- * dynamic duel camera, hitstop/impact callout juice, and Best-of-3 round flow.
+ * Main 1v1 notebook stick-fighter Arena scene. The fight itself runs in src/sim. This scene
+ * feeds it input in fixed steps, draws its state, turns its events into effects, and handles
+ * the player's saved profile and between-round Skill allocation.
  */
 export class DuelScene extends Phaser.Scene {
   public readonly stageConfig: StageConfig = {
@@ -81,11 +73,13 @@ export class DuelScene extends Phaser.Scene {
   public stage!: NotebookStage;
   public obstacles!: ObstacleField;
   public pickups!: ItemPickups;
-  public p1!: StickFighter;
-  public p2!: StickFighter;
+  public match!: ArenaMatch;
+  public p1!: Fighter;
+  public p2!: Fighter;
+  private p1View!: StickFighter;
+  private p2View!: StickFighter;
   public sparringAi!: SparringAI;
   public inputController!: InputController;
-  private grapples!: GrappleSystem;
   public cameraController!: DuelCameraController;
 
   private fxGraphics!: Phaser.GameObjects.Graphics;
@@ -93,14 +87,10 @@ export class DuelScene extends Phaser.Scene {
   private callouts: FloatingCallout[] = [];
   private calloutSalt = 0;
 
-  private roundNumber = 1;
-  private p1RoundsWon = 0;
-  private p2RoundsWon = 0;
-  private phase: RoundPhase = 'intro';
-  private phaseTimerSec = 0;
+  private readonly stepper = new FixedStepper();
+  private readonly inputLatch = new InputLatch();
   private fightBannerTimerSec = 0;
   private bannerText = '';
-  private hitstopTimerSec = 0;
 
   public constructor() {
     super({ key: 'DuelScene' });
@@ -110,18 +100,17 @@ export class DuelScene extends Phaser.Scene {
     this.profile = PlayerProfile.load();
 
     this.stage = new NotebookStage(this, this.stageConfig);
-    this.obstacles = new ObstacleField(this, this.stageConfig);
-    this.pickups = new ItemPickups(this);
 
-    this.p1 = new StickFighter(this, this.stageConfig, {
+    const sim = new FightSim(this.stageConfig);
+    this.obstacles = new ObstacleField(this, this.stageConfig, sim.obstacles);
+    this.pickups = new ItemPickups(this, sim.pickups);
+
+    this.p1 = sim.addFighter({
       id: 'p1',
       name: 'YOU',
-      inkColor: this.profile.appearance.inkColor,
-      accentColor: this.profile.appearance.accentColor,
+      team: PLAYER_TEAM,
       startX: -180,
       facing: 1,
-      maxHp: BASE_MAX_HP,
-      appearance: this.profile.appearance,
       combatPath: this.profile.combatPath,
       stats: this.profile.stats,
       canPerfectBlock: true,
@@ -132,23 +121,17 @@ export class DuelScene extends Phaser.Scene {
       this.p1.xp = this.profile.totalXp % 100;
     }
 
-    this.p2 = new StickFighter(this, this.stageConfig, {
+    this.p2 = sim.addFighter({
       id: 'p2',
       name: 'RIVAL',
-      inkColor: 0x7f1d1d,
-      accentColor: 0xdc2626,
+      team: RIVAL_TEAM,
       startX: 180,
       facing: -1,
-      maxHp: BASE_MAX_HP,
-      appearance: {
-        inkColor: 0x7f1d1d,
-        accentColor: 0xdc2626,
-        headSolid: false,
-        headAccessory: 'cap',
-        hasArmor: false,
-      },
       combatPath: 'fighter',
     });
+
+    this.p1View = new StickFighter(this, this.p1, this.profile.appearance);
+    this.p2View = new StickFighter(this, this.p2, rivalAppearance(1));
 
     this.sparringAi = new SparringAI('ai_brawler');
 
@@ -157,7 +140,7 @@ export class DuelScene extends Phaser.Scene {
       onResetMatch: () => this.resetMatch(),
       onChangeAppearance: (patch: Partial<AvatarAppearance>) => {
         this.profile.setAppearance(patch);
-        this.p1.setAppearance(this.profile.appearance);
+        this.p1View.setAppearance(this.profile.appearance);
         this.inputController.syncProfileState(
           this.profile.appearance,
           this.profile.combatPath,
@@ -187,26 +170,16 @@ export class DuelScene extends Phaser.Scene {
 
     this.cameraController = new DuelCameraController(this.cameras.main, this.stageConfig);
 
-    this.grapples = new GrappleSystem({
-      clampX: (fromX, toX, feetY) =>
-        Math.min(
-          this.stageConfig.worldRight - 24,
-          Math.max(
-            this.stageConfig.worldLeft + 24,
-            this.obstacles.clampHorizontal(fromX, toX, feetY, FIGHTER_COLLISION_HALF_WIDTH),
-          ),
-        ),
-      onStrike: (attacker, victim, move) => this.resolveGrappleStrike(attacker, victim, move),
-    });
-
     this.fxGraphics = this.add.graphics();
     this.fxGraphics.setDepth(26);
 
     // Start immediately playable in 1v1 Arena Mode without blocking startup behind a modal.
-    this.roundNumber = 1;
-    this.p1RoundsWon = 0;
-    this.p2RoundsWon = 0;
-    this.startRound(true);
+    this.match = new ArenaMatch(sim, [
+      { fighter: this.p1, x: -180, facing: 1 },
+      { fighter: this.p2, x: 180, facing: -1 },
+    ]);
+    this.onRoundStart();
+    this.cameraController.snapToFighters([this.p1, this.p2]);
 
     this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this);
@@ -219,83 +192,72 @@ export class DuelScene extends Phaser.Scene {
     const dtSec = Math.min(delta / 1000, 0.05);
 
     // Always consume per-frame input edge flags cleanly
-    const rawP1Input = this.inputController.poll();
+    const playerInput = this.inputController.poll();
 
     this.stage.update(time);
-    this.obstacles.update(time);
 
-    if (this.inputController.isModalOpen()) {
-      this.cameraController.update(dtSec, this.p1, this.p2);
-      this.pushHudSnapshot();
-      return;
-    }
-
-    this.pickups.update(dtSec, time);
-
-    if (this.hitstopTimerSec > 0) {
-      if (this.phase === 'fight') {
-        this.p1.rememberAttackInput(rawP1Input);
+    const isPaused = this.inputController.isModalOpen();
+    if (isPaused) {
+      this.inputLatch.clear();
+    } else {
+      this.inputLatch.push(playerInput);
+      const steps = this.stepper.advance(dtSec);
+      for (let i = 0; i < steps && !this.inputController.isModalOpen(); i++) {
+        this.stepMatch();
       }
-      this.hitstopTimerSec = Math.max(0, this.hitstopTimerSec - dtSec);
-      this.cameraController.update(dtSec, this.p1, this.p2);
       this.updateEffects(dtSec);
-      this.pushHudSnapshot();
-      return;
     }
 
-    this.advanceRoundTimers(dtSec);
+    this.drawFight(dtSec, isPaused);
+    this.pushHudSnapshot();
+  }
 
-    const canAct = this.phase === 'fight';
-    const p1Input = canAct ? rawP1Input : NEUTRAL_INPUT;
-    const p2Input = canAct ? this.sparringAi.computeInput(dtSec, this.p2, this.p1) : NEUTRAL_INPUT;
+  /** Runs one fixed step of the fight and shows what happened in it. */
+  private stepMatch(): void {
+    const { match } = this;
+    const inputs = new Map<string, InputState>([[this.p1.id, this.inputLatch.take()]]);
+    if (match.acceptsInput) {
+      inputs.set(this.p2.id, this.sparringAi.computeInput(STEP_SEC, this.p2, this.p1));
+    }
 
-    this.stepFighterWithObstacles(this.p1, dtSec, time, p1Input, this.p2.x);
-    this.stepFighterWithObstacles(this.p2, dtSec, time, p2Input, this.p1.x);
+    const phaseBefore = match.phase;
+    const wasFrozen = match.sim.isFrozen;
+    match.step(inputs);
 
-    // Persist whenever P1 spends a stored special charge
+    if (match.phase === 'fight' && !wasFrozen && phaseBefore === 'fight') {
+      this.fightBannerTimerSec -= STEP_SEC;
+      if (this.fightBannerTimerSec <= 0) {
+        this.bannerText = '';
+      }
+    }
+    for (const event of match.sim.takeEvents()) {
+      this.showEvent(event);
+    }
+    // Persist whenever P1 gains or spends a stored special charge
     if (this.p1.storedSpecials !== this.profile.storedSpecials) {
       this.profile.storedSpecials = this.p1.storedSpecials;
       this.profile.save();
     }
-
-    const p1PreSepX = this.p1.x;
-    const p2PreSepX = this.p2.x;
-    this.applySoftBodySeparation(dtSec);
-    this.p1.x = this.obstacles.clampHorizontal(
-      p1PreSepX,
-      this.p1.x,
-      this.p1.y,
-      FIGHTER_COLLISION_HALF_WIDTH,
-    );
-    this.p2.x = this.obstacles.clampHorizontal(
-      p2PreSepX,
-      this.p2.x,
-      this.p2.y,
-      FIGHTER_COLLISION_HALF_WIDTH,
-    );
-    this.cameraController.constrainFighters(this.p1, this.p2);
-
-    if (this.phase === 'fight') {
-      this.grapples.update(dtSec * 1000, this.p1, this.p2);
-      this.inputController.setGrappleReady(this.grapples.canGrab(this.p1, this.p2));
-
-      this.checkObstacleHit(this.p1, time);
-      this.checkObstacleHit(this.p2, time);
-
-      this.checkPickupCollection(this.p1, time);
-      this.checkPickupCollection(this.p2, time);
-
-      this.resolveAttack(this.p1, this.p2, time);
-      this.resolveAttack(this.p2, this.p1, time);
-
-      if (this.p1.hp <= 0 || this.p2.hp <= 0) {
-        this.enterKoPhase(time);
+    if (match.phase !== phaseBefore) {
+      if (match.phase === 'ko') {
+        this.showKo();
+      } else if (match.phase === 'between_rounds') {
+        this.finishRound();
       }
     }
+  }
 
-    this.cameraController.update(dtSec, this.p1, this.p2);
-    this.updateEffects(dtSec);
-    this.pushHudSnapshot();
+  private drawFight(dtSec: number, isPaused: boolean): void {
+    const { blend } = this.stepper;
+    const { sim } = this.match;
+    // Effects are drawn for the time on screen, which can be just behind the latest step
+    const drawnTimeMs = sim.timeMs - (1 - blend) * STEP_SEC * 1000;
+    this.obstacles.update(drawnTimeMs);
+    this.pickups.update(isPaused ? 0 : dtSec, drawnTimeMs);
+    this.p1View.draw(blend);
+    this.p2View.draw(blend);
+    this.cameraController.update(dtSec, [this.p1View, this.p2View]);
+    this.inputController.setGrappleReady(this.match.phase === 'fight' && sim.canGrab(this.p1));
   }
 
   public cycleAiMode(): void {
@@ -307,497 +269,219 @@ export class DuelScene extends Phaser.Scene {
   }
 
   public resetMatch(): void {
-    this.p1RoundsWon = 0;
-    this.p2RoundsWon = 0;
-    this.roundNumber = 1;
-
-    this.pickups.clear();
-    this.obstacles.reset();
-
     // Reset session-only Combat Points while preserving persistent profile stats, path, appearance & stored specials
     this.p1.addCombatPoints(-this.p1.combatPoints);
     this.p2.addCombatPoints(-this.p2.combatPoints);
     this.p2.storedSpecials = 0;
     this.p1.storedSpecials = this.profile.storedSpecials;
 
-    this.startRound(true);
+    this.match.restart();
+    this.onRoundStart();
+    this.cameraController.snapToFighters([this.p1, this.p2]);
     this.pushHudSnapshot();
   }
 
-  private stepFighterWithObstacles(
-    fighter: StickFighter,
-    dtSec: number,
-    timeMs: number,
-    input: InputState,
-    opponentX: number,
-  ): void {
-    const prevX = fighter.x;
-    const prevY = fighter.y;
-
-    fighter.supportY = this.obstacles.getSupportY(
-      fighter.x,
-      FIGHTER_COLLISION_HALF_WIDTH,
-      prevY,
-      fighter.y,
-    );
-    fighter.update(dtSec, timeMs, input, opponentX);
-
-    fighter.x = this.obstacles.clampHorizontal(
-      prevX,
-      fighter.x,
-      fighter.y,
-      FIGHTER_COLLISION_HALF_WIDTH,
-    );
-
-    fighter.supportY = this.obstacles.getSupportY(
-      fighter.x,
-      FIGHTER_COLLISION_HALF_WIDTH,
-      prevY,
-      fighter.y,
-    );
-    if (
-      fighter.supportY !== null &&
-      prevY <= fighter.supportY + 14 &&
-      fighter.y >= fighter.supportY &&
-      fighter.vy >= 0
-    ) {
-      fighter.y = fighter.supportY;
-      fighter.vy = 0;
-      fighter.isGrounded = true;
+  private showEvent(event: FightEvent): void {
+    switch (event.type) {
+      case 'strike':
+        this.showStrike(event);
+        break;
+      case 'grapple':
+        this.showGrapple(event);
+        break;
+      case 'crate':
+        this.showCrateHit(event);
+        break;
+      case 'pickup':
+        this.showPickup(event);
+        break;
     }
   }
 
-  private checkObstacleHit(attacker: StickFighter, timeMs: number): void {
-    const attackBox = attacker.getActiveAttackBox();
-    if (!attackBox) {
-      return;
-    }
-    const drop = this.obstacles.hitTest(attackBox);
-    if (drop) {
-      this.pickups.spawn(drop);
+  private appearanceOf(fighter: Fighter): AvatarAppearance {
+    return (fighter === this.p1 ? this.p1View : this.p2View).getAppearance();
+  }
+
+  private showCrateHit({ attacker, hit }: EventOf<'crate'>): void {
+    this.obstacles.showCrateHit(hit);
+    if (hit.drop) {
+      const { x, y } = hit.drop;
+      const { inkColor } = this.appearanceOf(attacker);
       this.cameraController.addShake(5);
-      const app = attacker.getAppearance();
-      this.spawnImpactBurst(drop.x, drop.y, 38, 9, 0xd97706, app.inkColor, timeMs, false);
-      this.spawnCallout(drop.x, drop.y - 25, 'CRATE SMASHED!', '#b45309', true);
+      this.spawnImpactBurst(x, y, 38, 9, 0xd97706, inkColor, false);
+      this.spawnCallout(x, y - 25, 'CRATE SMASHED!', '#b45309', true);
     }
   }
 
-  private checkPickupCollection(fighter: StickFighter, timeMs: number): void {
-    const hurt = fighter.getHurtBox();
-    if (!hurt) {
-      return;
-    }
-    const item = this.pickups.collect(hurt);
-    if (!item) {
-      return;
-    }
-
-    const calloutY = fighter.y - 125;
-    if (item === 'special_charge') {
-      fighter.storedSpecials += 1;
-      if (fighter === this.p1) {
-        this.profile.storedSpecials = this.p1.storedSpecials;
-        this.profile.save();
+  private showPickup({ fighter, pickup, usable }: EventOf<'pickup'>): void {
+    this.pickups.showCollected(pickup);
+    const { x, y } = fighter;
+    const isPlayer = fighter === this.p1;
+    const calloutY = y - 125;
+    if (pickup.kind === 'special_charge') {
+      this.spawnImpactBurst(x, y - 68, 30, 8, 0xd97706, 0x172554, false);
+      this.spawnCallout(x, calloutY, '★ SPECIAL ITEM!', '#d97706', true);
+    } else if (pickup.kind === 'speed_boost') {
+      this.spawnImpactBurst(x, y - 68, 28, 7, 0x059669, 0x064e3b, false);
+      this.spawnCallout(x, calloutY, 'SPEED BOOST!', '#059669', true);
+    } else if (usable) {
+      this.spawnImpactBurst(x, y - 68, 32, 8, 0x0284c7, 0x172554, false);
+      this.spawnCallout(x, calloutY, 'CYBER GUN ARMED!', '#0284c7', true);
+      if (isPlayer) {
+        this.inputController.showToast('Cyber Gun armed! Press Special (I) to fire energy shots.');
       }
-      this.spawnImpactBurst(fighter.x, fighter.y - 68, 30, 8, 0xd97706, 0x172554, timeMs, false);
-      this.spawnCallout(fighter.x, calloutY, '★ SPECIAL ITEM!', '#d97706', true);
-      return;
-    }
-
-    if (item === 'speed_boost') {
-      fighter.applySpeedBoost(6500);
-      this.spawnImpactBurst(fighter.x, fighter.y - 68, 28, 7, 0x059669, 0x064e3b, timeMs, false);
-      this.spawnCallout(fighter.x, calloutY, 'SPEED BOOST!', '#059669', true);
-      return;
-    }
-
-    if (item === 'cyber_gun') {
-      const outcome = fighter.tryPickupWeapon('cyber_gun');
-      if (outcome === 'equipped') {
-        this.spawnImpactBurst(fighter.x, fighter.y - 68, 32, 8, 0x0284c7, 0x172554, timeMs, false);
-        this.spawnCallout(fighter.x, calloutY, 'CYBER GUN ARMED!', '#0284c7', true);
-        if (fighter === this.p1) {
-          this.inputController.showToast('Cyber Gun armed! Press Special (I) to fire energy shots.');
-        }
-      } else {
-        this.cameraController.addShake(3.5);
-        this.spawnImpactBurst(fighter.x, fighter.y - 78, 34, 9, 0xb91c1c, 0x1f2937, timeMs, false);
-        this.spawnCallout(fighter.x, calloutY, 'WRONG PATH! *THROWS GUN*', '#b91c1c', true);
-        if (fighter === this.p1) {
-          this.inputController.showToast('Only Cyber Path can fire Cyber weapons!');
-        }
+    } else {
+      this.cameraController.addShake(3.5);
+      this.spawnImpactBurst(x, y - 78, 34, 9, 0xb91c1c, 0x1f2937, false);
+      this.spawnCallout(x, calloutY, 'WRONG PATH! *THROWS GUN*', '#b91c1c', true);
+      if (isPlayer) {
+        this.inputController.showToast('Only Cyber Path can fire Cyber weapons!');
       }
     }
   }
 
-  private startRound(snapCamera: boolean): void {
-    this.grapples.cancel();
-    this.inputController.setGrappleReady(false);
+  /** Applies the player's saved build and the rival's look once a round has been set up. */
+  private onRoundStart(): void {
     this.clearEffects();
-    this.hitstopTimerSec = 0;
-
     this.obstacles.reset();
     this.pickups.clear();
 
-    this.p1.setAppearance(this.profile.appearance);
+    this.p1View.setAppearance(this.profile.appearance);
     this.p1.setCombatPath(this.profile.combatPath);
     this.p1.applySkillStats(this.profile.stats);
     this.p1.storedSpecials = this.profile.storedSpecials;
+    this.p2View.setAppearance(rivalAppearance(this.match.roundNumber));
 
-    // Rival visual progression on Round 2+ (armored torso + hand shapes + helmet)
-    if (this.roundNumber >= 2) {
-      this.p2.setAppearance({
-        inkColor: 0x7f1d1d,
-        accentColor: 0xdc2626,
-        headSolid: this.roundNumber >= 3,
-        headAccessory: 'helmet',
-        hasArmor: true,
-      });
-    } else {
-      this.p2.setAppearance({
-        inkColor: 0x7f1d1d,
-        accentColor: 0xdc2626,
-        headSolid: false,
-        headAccessory: 'cap',
-        hasArmor: false,
-      });
-    }
-
-    this.p1.supportY = null;
-    this.p2.supportY = null;
-    this.p1.reset(-180, 1);
-    this.p2.reset(180, -1);
-
-    this.cameraController.constrainFighters(this.p1, this.p2);
-    if (snapCamera) {
-      this.cameraController.snapToFighters(this.p1, this.p2);
-    }
-
-    this.phase = 'intro';
-    this.phaseTimerSec = 0.6;
     this.fightBannerTimerSec = 0.65;
-    this.bannerText = `${this.getRoundLabel(this.roundNumber).toUpperCase()} — FIGHT!`;
+    this.bannerText = `${this.getRoundLabel(this.match.roundNumber).toUpperCase()} — FIGHT!`;
   }
 
-  private advanceRoundTimers(dtSec: number): void {
-    if (this.phase === 'intro') {
-      this.phaseTimerSec -= dtSec;
-      if (this.phaseTimerSec <= 0) {
-        this.phase = 'fight';
-        this.phaseTimerSec = 0;
-      }
+  /** Turns unspent Combat Points into Skill Points, then moves on to the next round. */
+  private finishRound(): void {
+    const { stats } = this.profile;
+    const remainingStatCap =
+      MAX_STAT * 4 - (stats.speed + stats.strength + stats.endurance + stats.intuition);
+    const earnedSkillPts = Math.min(
+      Math.max(0, remainingStatCap),
+      skillPointsFromUnused(this.p1.combatPoints),
+    );
+    if (earnedSkillPts <= 0) {
+      this.advanceToNextRound();
       return;
     }
 
-    if (this.phase === 'fight') {
-      if (this.fightBannerTimerSec > 0) {
-        this.fightBannerTimerSec = Math.max(0, this.fightBannerTimerSec - dtSec);
-        if (this.fightBannerTimerSec === 0) {
-          this.bannerText = '';
+    this.p1.addCombatPoints(-earnedSkillPts * POINTS_PER_SKILL_POINT);
+    this.pushHudSnapshot();
+    this.inputController.showSkillAllocation({
+      points: earnedSkillPts,
+      currentStats: { ...stats },
+      unusedCombatPoints: this.p1.combatPoints,
+      onConfirm: (added) => {
+        if (this.match.phase !== 'between_rounds') {
+          return;
         }
-      }
-      return;
-    }
-
-    if (this.phase === 'ko') {
-      this.phaseTimerSec -= dtSec;
-      if (this.phaseTimerSec <= 0) {
-        const remainingStatCap =
-          MAX_STAT * 4 -
-          (this.profile.stats.speed +
-            this.profile.stats.strength +
-            this.profile.stats.endurance +
-            this.profile.stats.intuition);
-        const earnedSkillPts = Math.min(
-          Math.max(0, remainingStatCap),
-          skillPointsFromUnused(this.p1.combatPoints),
+        this.profile.applyStatPoints(added);
+        this.inputController.syncProfileState(
+          this.profile.appearance,
+          this.profile.combatPath,
+          this.profile.stats,
         );
-
-        if (earnedSkillPts > 0) {
-          this.phase = 'skill_alloc';
-          this.phaseTimerSec = 0;
-          this.p1.addCombatPoints(-earnedSkillPts * POINTS_PER_SKILL_POINT);
-          this.pushHudSnapshot();
-
-          this.inputController.showSkillAllocation({
-            points: earnedSkillPts,
-            currentStats: { ...this.profile.stats },
-            unusedCombatPoints: this.p1.combatPoints,
-            onConfirm: (added) => {
-              if (this.phase !== 'skill_alloc') {
-                return;
-              }
-              this.profile.applyStatPoints(added);
-              this.p1.applySkillStats(this.profile.stats);
-              this.inputController.syncProfileState(
-                this.profile.appearance,
-                this.profile.combatPath,
-                this.profile.stats,
-              );
-              this.advanceToNextRound();
-            },
-          });
-        } else {
-          this.advanceToNextRound();
-        }
-      }
-    }
+        this.advanceToNextRound();
+      },
+    });
   }
 
   private advanceToNextRound(): void {
-    if (this.p1RoundsWon >= 2 || this.p2RoundsWon >= 2) {
-      this.p1RoundsWon = 0;
-      this.p2RoundsWon = 0;
-      this.roundNumber = 1;
-    } else if (this.roundNumber < 3) {
-      this.roundNumber += 1;
-    }
-    this.startRound(false);
+    this.match.startNextRound();
+    this.onRoundStart();
     this.pushHudSnapshot();
   }
 
-  private enterKoPhase(timeMs: number): void {
-    this.grapples.cancel();
-    this.inputController.setGrappleReady(false);
-    this.phase = 'ko';
-    this.phaseTimerSec = 2.0;
+  private showKo(): void {
     this.fightBannerTimerSec = 0;
-    this.hitstopTimerSec = 0.085;
     this.cameraController.addShake(10.5);
 
     this.profile.totalXp = Math.max(0, (this.p1.skillLevel - 1) * 100 + this.p1.xp);
-    this.profile.storedSpecials = this.p1.storedSpecials;
     this.profile.save();
 
-    const p1Down = this.p1.hp <= 0;
-    const p2Down = this.p2.hp <= 0;
-    const p1App = this.p1.getAppearance();
-    const p2App = this.p2.getAppearance();
-
-    if (p2Down && !p1Down) {
-      this.p1RoundsWon += 1;
-      this.p1.setVictory();
-      this.spawnImpactBurst(
-        this.p2.x,
-        this.p2.y - 78,
-        56,
-        11,
-        p1App.accentColor,
-        p1App.inkColor,
-        timeMs,
-        false,
-      );
-      this.spawnCallout(this.p2.x, this.p2.y - 115, 'K.O.!', this.hexToCss(p1App.accentColor), true);
-      this.bannerText = this.p1RoundsWon >= 2 ? 'K.O.! — YOU WIN THE MATCH!' : 'K.O.!';
-    } else if (p1Down && !p2Down) {
-      this.p2RoundsWon += 1;
-      this.p2.setVictory();
-      this.spawnImpactBurst(
-        this.p1.x,
-        this.p1.y - 78,
-        56,
-        11,
-        p2App.accentColor,
-        p2App.inkColor,
-        timeMs,
-        false,
-      );
-      this.spawnCallout(this.p1.x, this.p1.y - 115, 'K.O.!', '#b91c1c', true);
-      this.bannerText = this.p2RoundsWon >= 2 ? 'K.O.! — RIVAL WINS MATCH!' : 'K.O.!';
-    } else {
+    const winningTeam = this.match.lastWinner;
+    if (winningTeam === null) {
       const midX = (this.p1.x + this.p2.x) * 0.5;
       const midY = Math.min(this.p1.y, this.p2.y) - 95;
-      this.spawnImpactBurst(midX, midY, 54, 10, 0x1f2937, 0xb91c1c, timeMs, false);
+      this.spawnImpactBurst(midX, midY, 54, 10, 0x1f2937, 0xb91c1c, false);
       this.spawnCallout(midX, midY - 20, 'DOUBLE K.O.!', '#1f2937', true);
       this.bannerText = 'DOUBLE K.O.!';
-    }
-  }
-
-  /**
-   * Gently pushes overlapping fighters apart within 38px so bodies don't stack on one pixel,
-   * while allowing clean cross-ups during evasive dodges, rolls, and backflips.
-   */
-  private applySoftBodySeparation(dtSec: number): void {
-    if (
-      this.grapples.isActive() ||
-      this.p1.action === 'dodge' ||
-      this.p2.action === 'dodge' ||
-      this.p1.action === 'roll' ||
-      this.p2.action === 'roll' ||
-      this.p1.action === 'backflip' ||
-      this.p2.action === 'backflip' ||
-      this.p1.action === 'ko' ||
-      this.p2.action === 'ko'
-    ) {
       return;
     }
 
-    const minHorizontalSep = 38;
-    const verticalDiff = Math.abs(this.p1.y - this.p2.y);
-    if (verticalDiff >= 115) {
-      return;
-    }
-
-    const dx = this.p2.x - this.p1.x;
-    const absDx = Math.abs(dx);
-    if (absDx >= minHorizontalSep) {
-      return;
-    }
-
-    const dir = absDx > 0.01 ? (dx > 0 ? 1 : -1) : this.p1.facing;
-    const overlap = minHorizontalSep - absDx;
-    const push = Math.min(overlap * 0.5, 420 * dtSec + overlap * 0.3);
-
-    this.p1.x -= dir * push;
-    this.p2.x += dir * push;
-  }
-
-  private resolveGrappleStrike(
-    attacker: StickFighter,
-    victim: StickFighter,
-    move: GrappleMove,
-  ): void {
-    const spec = GRAPPLE_MOVES[move];
-    const isSlam = move === 'flip';
-    const hitX = isSlam ? victim.x : (attacker.x + victim.x) * 0.5;
-    const hitY = isSlam ? victim.y - 12 : victim.y - (move === 'headbutt' ? 114 : 74);
-    const result = victim.receiveHit(
-      {
-        x: hitX,
-        y: hitY,
-        width: 1,
-        height: 1,
-        kind: move,
-        aimZone: move === 'headbutt' ? 'high' : 'mid',
-        damage: attacker.landGrappleMove(move),
-        knockbackX: spec.knockbackX,
-        knockbackY: spec.knockbackY,
-        hitstunMs: spec.hitstunMs,
-        stunDamage: spec.stunDamage,
-      },
-      attacker.x,
+    const playerWon = winningTeam === PLAYER_TEAM;
+    const loser = playerWon ? this.p2 : this.p1;
+    const { accentColor, inkColor } = this.appearanceOf(playerWon ? this.p1 : this.p2);
+    this.spawnImpactBurst(loser.x, loser.y - 78, 56, 11, accentColor, inkColor, false);
+    this.spawnCallout(
+      loser.x,
+      loser.y - 115,
+      'K.O.!',
+      playerWon ? this.hexToCss(accentColor) : '#b91c1c',
+      true,
     );
+    const matchText = playerWon ? 'K.O.! — YOU WIN THE MATCH!' : 'K.O.! — RIVAL WINS MATCH!';
+    this.bannerText = this.match.hasWonMatch(winningTeam) ? matchText : 'K.O.!';
+  }
 
-    attacker.addCombatPoints(spec.combatPoints);
-    victim.addCombatPoints(-penaltyForDamage(result.damageDealt));
-
-    const { accentColor, inkColor } = attacker.getAppearance();
-    this.spawnImpactBurst(hitX, hitY, isSlam ? 50 : 36, isSlam ? 12 : 9, accentColor, inkColor, this.time.now, false);
-    this.spawnCallout(hitX, hitY - 22, spec.callout, this.hexToCss(accentColor), true);
+  private showGrapple({ attacker, move, result, x, y }: EventOf<'grapple'>): void {
+    const isSlam = move === 'flip';
+    const { accentColor, inkColor } = this.appearanceOf(attacker);
+    this.spawnImpactBurst(x, y, isSlam ? 50 : 36, isSlam ? 12 : 9, accentColor, inkColor, false);
+    this.spawnCallout(x, y - 22, GRAPPLE_MOVES[move].callout, this.hexToCss(accentColor), true);
     if (result.stunned) {
-      this.spawnCallout(hitX, hitY - 48, 'STUNNED! ★', '#d97706', true);
+      this.spawnCallout(x, y - 48, 'STUNNED! ★', '#d97706', true);
     }
-    this.hitstopTimerSec = Math.max(this.hitstopTimerSec, isSlam ? 0.09 : 0.055);
     this.cameraController.addShake(isSlam ? 10 : 6);
   }
 
-  private resolveAttack(attacker: StickFighter, defender: StickFighter, timeMs: number): void {
-    if (attacker.hasConnectedCurrentAttack()) {
-      return;
-    }
-
-    const attack = attacker.getActiveAttackBox();
-    if (!attack) {
-      return;
-    }
-
-    const hurt = defender.getHurtBox();
-    if (!hurt) {
-      return;
-    }
-
-    const overlapLeft = Math.max(attack.x, hurt.x);
-    const overlapRight = Math.min(attack.x + attack.width, hurt.x + hurt.width);
-    const overlapTop = Math.max(attack.y, hurt.y);
-    const overlapBottom = Math.min(attack.y + attack.height, hurt.y + hurt.height);
-
-    if (overlapLeft >= overlapRight || overlapTop >= overlapBottom) {
-      return;
-    }
-
-    if (this.p1.storedSpecials !== this.profile.storedSpecials) {
-      this.profile.storedSpecials = this.p1.storedSpecials;
-      this.profile.save();
-    }
-
-    attacker.markAttackConnected();
-    const result = defender.receiveHit(attack, attacker.x);
-    if (!result.landed && !result.blocked) {
-      return;
-    }
-
-    const hitX = (overlapLeft + overlapRight) * 0.5;
-    const hitY = (overlapTop + overlapBottom) * 0.5;
-    const defenderApp = defender.getAppearance();
-    const attackerApp = attacker.getAppearance();
+  private showStrike(event: EventOf<'strike'>): void {
+    const { attacker, defender, attack, result, heavy, x, y } = event;
+    const defenderInk = this.appearanceOf(defender).inkColor;
 
     if (result.perfectBlock) {
-      defender.addCombatPoints(PERFECT_BLOCK.combatPoints);
-      attacker.stagger(PERFECT_BLOCK.staggerMs, attacker.x < defender.x ? -1 : 1);
-      this.spawnImpactBurst(hitX, hitY, 44, 12, 0xfacc15, defenderApp.inkColor, timeMs, false);
-      this.hitstopTimerSec = Math.max(this.hitstopTimerSec, 0.08);
+      this.spawnImpactBurst(x, y, 44, 12, 0xfacc15, defenderInk, false);
       this.cameraController.addShake(4.5);
       return;
     }
-
-    attacker.addCombatPoints(pointsForHit(attack.kind, attacker.comboCount, result.blocked));
-
     if (result.blocked) {
-      defender.addCombatPoints(pointsForSuccessfulBlock());
       const burstColor = result.autoBlocked ? 0x0f766e : 0x334155;
-      this.spawnImpactBurst(hitX, hitY, 26, 7, burstColor, defenderApp.inkColor, timeMs, true);
+      this.spawnImpactBurst(x, y, 26, 7, burstColor, defenderInk, true);
       this.cameraController.addShake(result.autoBlocked ? 2.8 : 2.2);
       return;
     }
 
-    if (result.landed) {
-      defender.addCombatPoints(-penaltyForDamage(result.damageDealt));
+    const { accentColor, inkColor } = this.appearanceOf(attacker);
+    const label = this.pickCalloutText(attack);
+    const isRush = attack.kind === 'special_rush';
+    this.spawnImpactBurst(
+      x,
+      y,
+      isRush ? 46 : heavy ? 38 : 26,
+      isRush ? 11 : heavy ? 9 : 7,
+      accentColor,
+      inkColor,
+      false,
+    );
+    this.spawnCallout(x, y - 20, label, this.hexToCss(accentColor), heavy);
 
-      const isHeavy =
-        attack.damage >= 10 ||
-        attack.kind === 'uppercut' ||
-        attack.kind === 'hook' ||
-        attack.kind === 'low_sweep' ||
-        attack.kind === 'high_kick' ||
-        attack.kind === 'higher_kick' ||
-        attack.kind === 'air_kick' ||
-        attack.kind === 'slide_attack' ||
-        attack.kind === 'special_rush' ||
-        attack.kind === 'cyber_shot';
-
-      const label = this.pickCalloutText(attack);
-      const penCssColor = this.hexToCss(attackerApp.accentColor);
-
-      this.spawnImpactBurst(
-        hitX,
-        hitY,
-        attack.kind === 'special_rush' ? 46 : isHeavy ? 38 : 26,
-        attack.kind === 'special_rush' ? 11 : isHeavy ? 9 : 7,
-        attackerApp.accentColor,
-        attackerApp.inkColor,
-        timeMs,
-        false,
-      );
-      this.spawnCallout(hitX, hitY - 20, label, penCssColor, isHeavy);
-
-      let hitstop = isHeavy ? 0.052 : 0.022;
-      let shake = isHeavy ? (attack.damage >= 13 ? 8.2 : 5.8) : 3.0;
-
-      if (result.stunned) {
-        this.spawnCallout(hitX, hitY - 46, 'STUNNED! ★', '#d97706', true);
-        hitstop = Math.max(hitstop, 0.095);
-        shake = Math.max(shake, 9.6);
-      } else if (result.hobbleApplied === 'limp') {
-        this.spawnCallout(hitX, hitY - 44, 'LEG HOBBLED!', '#b45309', false);
-      } else if (result.hobbleApplied === 'arm_hurt') {
-        this.spawnCallout(hitX, hitY - 44, 'ARM DISABLED!', '#b45309', false);
-      } else if (result.hobbleApplied === 'slow_react') {
-        this.spawnCallout(hitX, hitY - 44, 'BLAST DAZED!', '#b45309', false);
-      }
-
-      this.hitstopTimerSec = Math.max(this.hitstopTimerSec, hitstop);
-      this.cameraController.addShake(shake);
+    let shake = heavy ? (attack.damage >= 13 ? 8.2 : 5.8) : 3.0;
+    if (result.stunned) {
+      this.spawnCallout(x, y - 46, 'STUNNED! ★', '#d97706', true);
+      shake = Math.max(shake, 9.6);
+    } else if (result.hobbleApplied === 'limp') {
+      this.spawnCallout(x, y - 44, 'LEG HOBBLED!', '#b45309', false);
+    } else if (result.hobbleApplied === 'arm_hurt') {
+      this.spawnCallout(x, y - 44, 'ARM DISABLED!', '#b45309', false);
+    } else if (result.hobbleApplied === 'slow_react') {
+      this.spawnCallout(x, y - 44, 'BLAST DAZED!', '#b45309', false);
     }
+    this.cameraController.addShake(shake);
   }
 
   private pickCalloutText(attack: AttackBox): string {
@@ -853,7 +537,6 @@ export class DuelScene extends Phaser.Scene {
     rays: number,
     primaryColor: number,
     secondaryColor: number,
-    timeMs: number,
     blocked: boolean,
   ): void {
     this.bursts.push({
@@ -865,7 +548,7 @@ export class DuelScene extends Phaser.Scene {
       rays,
       primaryColor,
       secondaryColor,
-      seed: Math.floor(timeMs * 0.13) + this.bursts.length * 37 + this.calloutSalt * 17,
+      seed: Math.floor(this.match.sim.timeMs * 0.13) + this.bursts.length * 37 + this.calloutSalt * 17,
       blocked,
     });
   }
@@ -1008,11 +691,14 @@ export class DuelScene extends Phaser.Scene {
   }
 
   private getHudRoundText(): string {
-    const label = this.getRoundLabel(this.roundNumber);
-    if (this.p1RoundsWon === 0 && this.p2RoundsWon === 0 && this.roundNumber === 1) {
+    const { roundNumber } = this.match;
+    const label = this.getRoundLabel(roundNumber);
+    const p1Wins = this.match.roundsWon(PLAYER_TEAM);
+    const p2Wins = this.match.roundsWon(RIVAL_TEAM);
+    if (p1Wins === 0 && p2Wins === 0 && roundNumber === 1) {
       return label;
     }
-    return `${label} (${this.p1RoundsWon}-${this.p2RoundsWon})`;
+    return `${label} (${p1Wins}-${p2Wins})`;
   }
 
   private pushHudSnapshot(): void {
@@ -1047,8 +733,8 @@ export class DuelScene extends Phaser.Scene {
   }
 
   private handleResize(): void {
-    if (this.p1 && this.p2 && this.cameraController) {
-      this.cameraController.snapToFighters(this.p1, this.p2);
+    if (this.match && this.cameraController) {
+      this.cameraController.snapToFighters([this.p1, this.p2]);
     }
   }
 
@@ -1058,12 +744,8 @@ export class DuelScene extends Phaser.Scene {
     if (this.inputController) {
       this.inputController.destroy();
     }
-    if (this.p1) {
-      this.p1.destroy();
-    }
-    if (this.p2) {
-      this.p2.destroy();
-    }
+    this.p1View?.destroy();
+    this.p2View?.destroy();
     if (this.pickups) {
       this.pickups.destroy();
     }
