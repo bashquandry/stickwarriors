@@ -62,6 +62,32 @@ describe('ArenaMatch', () => {
     expect([a.x, b.x, b.hp, b.action]).toEqual([-30, 30, b.maxHp, 'idle']);
   });
 
+  it('counts down 3, 2, 1 before the next round, ignoring input until it starts', () => {
+    const { match, a, b } = arena();
+    expect(match.countdown).toBeNull();
+    winRound(match, a, b);
+    stepUntil(match, 'between_rounds');
+    match.startNextRound();
+
+    const shown: Array<number | null> = [match.countdown];
+    const isFighting = (): boolean => match.phase === 'fight';
+    let steps = 0;
+    while (!isFighting()) {
+      expect(a.x).toBe(-30);
+      const accepted = match.acceptsInput;
+      match.step(new Map([['a', press({ moveX: -1 })]]));
+      expect(accepted).toBe(isFighting());
+      steps += 1;
+      expect(steps).toBeLessThan(600);
+      if (match.countdown !== shown[shown.length - 1]) {
+        shown.push(match.countdown);
+      }
+    }
+    expect(shown).toEqual([3, 2, 1, null]);
+    expect(Math.abs(steps - 180)).toBeLessThanOrEqual(1);
+    expect(a.x).toBeLessThan(-30);
+  });
+
   it('is won by the first to two rounds, and then starts over', () => {
     const { match, a, b } = arena();
     winRound(match, b, a);

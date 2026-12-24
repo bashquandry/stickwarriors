@@ -15,7 +15,7 @@ Every round asks the player to balance immediate tactical power against permanen
 Test Level v2 delivers the vertical-slice **1v1 Arena Mode** combat and progression sandbox, proving out the core feel, persistent profile loop, environmental interaction, and path-identity rules.
 
 ### 1.1 Playable 1v1 Arena Mode & Dual-Platform Controls
-- **Immediate 1v1 Duel Loop**: Best-of-3 round flow with dynamic 1v1 auto-zooming framing (`DuelCameraController`), hitstop impact frames, floating hand-lettered comic callouts, and three live Sparring AI behaviors (`AI Brawler`, `Active Guard`, `Training Dummy`).
+- **Immediate 1v1 Duel Loop**: Best-of-3 round flow with a 3, 2, 1 countdown between rounds, dynamic 1v1 auto-zooming framing (`DuelCameraController`), hitstop impact frames, floating hand-lettered comic callouts, and three live Sparring AI behaviors (`AI Brawler`, `Active Guard`, `Training Dummy`).
 - **Desktop & Mobile Parity**: Full keyboard controls (`WASD`/Arrows, `Space` jump, `Ctrl` crouch, `J` punch, `K` kick, `L` tap-dodge / hold-guard, `I` Special) paired with two hand-drawn thumb sticks on mobile.
 - **Two-Stick Touch Controls** (tuned in `src/input/stickConfig.ts`):
   - The sticks stay fixed in the bottom corners. The thumb is measured from the drawn center, so touching a zone directly triggers it.
@@ -50,7 +50,7 @@ Implemented in `src/progression/CombatPoints.ts` and `src/sim/Fighter.ts`:
   - Taking unblocked damage deducts `round(damage × 1.2)` CP, rewarding clean defense when banking for Skill Points.
   - Specials (`special_rush`, `cyber_shot`) spend meter/charges and refund `0 CP`.
 - **Haymaker Rush Special**: Spending `100 CP` (or `1` stored Special charge) launches a 3-pulse super-armored forward rush dealing heavy damage, knockback, stun buildup, and blast daze.
-- **Between-Round Skill Allocation**: At round end, unused CP converts at `floor(unusedCP / 25)` into permanent Skill Points presented in the notebook Skill Allocation modal before the next round begins.
+- **Between-Round Skill Allocation**: At round end, unused CP converts at `floor(unusedCP / 25)` into permanent Skill Points presented in the notebook Skill Allocation modal before the countdown to the next round.
 
 ### 1.4 Persistent Special Carryover vs. Session-Only Arena Power-Ups
 - **Persistent Special Charges (`special_charge` / `★`)**: Picked-up Special Charge items increment `storedSpecials` and **carry across rounds and levels** in `PlayerProfile` if unspent.
