@@ -428,10 +428,6 @@ export class InputController {
   private rightStickOrigin: StickOrigin | null = null;
   private rightZone: StickZone | null = null;
   private grappleTapsQueued = 0;
-  private lastGrappleTapMs = -Infinity;
-  private grappleThumb: GrappleThumb | null = null;
-  private grappleRollQueued: { dir: 1 | -1; hold: GrappleHold } | null = null;
-  private kbGrappleHold: GrappleHold | null = null;
   /** When the current touch began, or null once it can no longer be a tap. */
   private rightTapStartMs: number | null = null;
   private rightStickArmedFromInner = true;
@@ -442,6 +438,12 @@ export class InputController {
   private rightSpecialHoldMs = 0;
   private rightSpecialLastTickMs = 0;
   private rightSpecialFiredThisHold = false;
+
+  // Holding grapple, by touch or keyboard
+  private lastGrappleTapMs = -Infinity;
+  private grappleThumb: GrappleThumb | null = null;
+  private grappleRollQueued: { dir: 1 | -1; hold: GrappleHold } | null = null;
+  private kbGrappleHold: GrappleHold | null = null;
 
   // Touch one-frame edge triggers
   private touchJumpQueued = false;
@@ -2206,9 +2208,9 @@ export class InputController {
     this.touchDodgeQueued = false;
     this.touchSpecialQueued = false;
     this.grappleTapsQueued = 0;
-    this.grappleRollQueued = null;
     this.touchSectorQueued = null;
     this.touchDownDiagQueued = false;
+    this.grappleRollQueued = null;
   }
 
   private resetAllInputs(): void {
