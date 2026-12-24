@@ -125,7 +125,19 @@ Endless waves until the player falls, then an end screen with the wave reached, 
 - **Between waves**: the player heals 30%. Every third wave is a break: 60% healing, a new crate, and unused Combat Points become Skill Points.
 - Falling ends the run without turning unused Combat Points into Skill Points.
 
-### 1.12 Known Balance Work
+### 1.12 Online 1v1
+Two players join the same best of three with a four-letter code. The code lives in `src/net`, `src/scenes/OnlineScene.ts`, `src/ui/OnlineLobby.ts` and `server/relay.ts`.
+
+- **How it stays in step**: each device runs the whole fight itself, and only controls are sent. A step runs once both players' controls for it have arrived (`LockstepSession`). The host picks one random seed for both, so chance-based moves match.
+- **Controls act a little late on purpose**, by 2 to 12 steps (33 to 200ms) depending on the connection, so most messages arrive before they are needed.
+- **Relay**: `attachRelay()` pairs players by code and passes messages on without reading them. It runs inside `npm run dev` and `npm run preview`. Playing over the internet needs it on a hosted server, behind the same address as the game. The menu hides Online 1v1 where no relay answers.
+- **Safety check**: the two games compare the state of the fight twice a second, and stop the match if they ever differ.
+- **Even fight**: Skills and stored Specials don't count, and nothing earned online is saved. Look and Combat Path do count, as chosen before the match.
+- **Fair at the same instant**: when two strikes land on the same step, both hit, and both fighters can be knocked out. When both fighters grab on the same step, they take turns at winning it. These rules apply in every mode.
+- Raise `GAME_VERSION` in `MatchConnection.ts` whenever fight rules or messages change, so old and new versions refuse to play each other.
+- Rules in `src/sim` must not use `Math.random`, or `Math.sin` and other functions that browsers may round differently. Use the fight's own `random` and the versions in `src/sim/math.ts`.
+
+### 1.13 Known Balance Work
 - Every fighter now starts with `200` HP, doubled from `100` so rounds last long enough to earn and use Specials. Longer rounds also leave more unspent Combat Points, so skill gains may need slowing.
 
 ---

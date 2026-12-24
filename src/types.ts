@@ -77,7 +77,7 @@ export type RightStickSector =
   | 'stomp';
 
 export type CombatPath = 'unchosen' | 'fighter' | 'soldier' | 'cyber' | 'mystic';
-export type GameMode = 'arena' | 'journey' | 'horde';
+export type GameMode = 'arena' | 'journey' | 'horde' | 'online';
 export type SkillStat = 'speed' | 'strength' | 'endurance' | 'intuition';
 
 export interface SkillStats {

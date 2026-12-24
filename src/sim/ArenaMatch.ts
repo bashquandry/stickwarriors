@@ -31,13 +31,20 @@ export class ArenaMatch {
   public lastWinner: number | null = null;
 
   private readonly positions: readonly StartPosition[];
+  private readonly opening: 'intro' | 'countdown';
   private readonly wins = new Map<number, number>();
   private phaseTimerSec = 0;
 
-  public constructor(sim: FightSim, positions: readonly StartPosition[]) {
+  /** @param opening How a match starts: a short 'intro', or a full 'countdown' like later rounds. */
+  public constructor(
+    sim: FightSim,
+    positions: readonly StartPosition[],
+    opening: 'intro' | 'countdown' = 'intro',
+  ) {
     this.sim = sim;
     this.positions = positions;
-    this.startRound('intro', INTRO_SEC);
+    this.opening = opening;
+    this.startRound(opening);
   }
 
   public roundsWon(team: number): number {
@@ -84,22 +91,22 @@ export class ArenaMatch {
     } else {
       this.roundNumber = Math.min(FINAL_ROUND, this.roundNumber + 1);
     }
-    this.startRound('countdown', COUNTDOWN_SEC);
+    this.startRound('countdown');
   }
 
   public restart(): void {
     this.wins.clear();
     this.roundNumber = 1;
-    this.startRound('intro', INTRO_SEC);
+    this.startRound(this.opening);
   }
 
-  private startRound(phase: 'intro' | 'countdown', seconds: number): void {
+  private startRound(phase: 'intro' | 'countdown'): void {
     this.sim.resetStage();
     for (const { fighter, x, facing } of this.positions) {
       fighter.reset(x, facing);
     }
     this.phase = phase;
-    this.phaseTimerSec = seconds;
+    this.phaseTimerSec = phase === 'intro' ? INTRO_SEC : COUNTDOWN_SEC;
   }
 
   private advanceTimer(): void {

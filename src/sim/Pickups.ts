@@ -1,4 +1,5 @@
 import type { HurtBox, ItemKind, ItemSpawn } from '../types';
+import { sin } from './math';
 
 export interface Pickup {
   id: number;
@@ -38,7 +39,7 @@ export class Pickups {
   public step(dtSec: number, timeMs: number): void {
     for (const pickup of this.active) {
       pickup.ageSec += dtSec;
-      pickup.bobY = pickup.baseY + Math.sin(timeMs * 0.0046 + pickup.phase) * 5.5;
+      pickup.bobY = pickup.baseY + sin(timeMs * 0.0046 + pickup.phase) * 5.5;
     }
   }
 

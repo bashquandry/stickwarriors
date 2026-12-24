@@ -5,7 +5,8 @@ import type { InputState } from '../types';
 import { FightSim, MAX_SEPARATION } from './FightSim';
 import { STEP_SEC } from './FixedStepper';
 import { CRATE_X } from './Obstacles';
-import { addFighter, noLuck, press, run, seededRandom, STAGE } from './testHelpers';
+import { seededRandom } from './random';
+import { addFighter, noLuck, press, run, STAGE } from './testHelpers';
 
 const PUNCH = press({ punchJustPressed: true });
 const BLOCK = press({ blockHeld: true });
@@ -312,6 +313,64 @@ function brawl(seed: number): number[] {
   }
   return trace;
 }
+
+describe('fairness', () => {
+  it('lands both strikes when two fighters hit each other on the same step', () => {
+    const { sim, a, b } = duel();
+    const events = run(sim, 30, { a: PUNCH, b: PUNCH });
+    expect(events.map((event) => event.type)).toEqual(['strike', 'strike']);
+    expect(a.hp).toBeLessThan(BASE_MAX_HP);
+    expect(a.hp).toBe(b.hp);
+    expect(a.combatPoints).toBe(b.combatPoints);
+    expect(a.comboCount).toBe(b.comboCount);
+    expect(a.x).toBeCloseTo(-b.x);
+  });
+
+  it('knocks both out when both final strikes land at once', () => {
+    const { sim, a, b } = duel();
+    a.hp = 1;
+    b.hp = 1;
+    run(sim, 30, { a: PUNCH, b: PUNCH });
+    expect([a.action, b.action]).toEqual(['ko', 'ko']);
+  });
+
+  it('gives each fighter an equal share of grabs made on the same step', () => {
+    const winners = [0, 1].map((waitSteps) => {
+      const { sim, a } = duel();
+      run(sim, waitSteps);
+      const grab = press({ grappleTaps: 1 });
+      run(sim, 2, { a: grab, b: grab });
+      return a.action;
+    });
+    expect(winners.sort()).toEqual(['grabbed', 'grapple']);
+  });
+
+  it('does not depend on who joined the fight first', () => {
+    const fight = (first: string, second: string): number[] => {
+      const sim = new FightSim(STAGE, { random: noLuck });
+      const side: Record<string, number> = { left: -120, right: 120 };
+      for (const id of [first, second]) {
+        addFighter(sim, id, side[id], side[id]);
+      }
+      const trace: number[] = [];
+      for (let i = 0; i < 40; i++) {
+        const isKick = i % 3 === 0;
+        run(sim, 25, {
+          left: press({ moveX: 1, punchJustPressed: !isKick, kickJustPressed: isKick }),
+          right: press({ moveX: -1, punchJustPressed: isKick, kickJustPressed: !isKick }),
+        }, { left: press({ moveX: 1 }), right: press({ moveX: -1 }) });
+        for (const id of ['left', 'right']) {
+          const { x, y, hp, combatPoints } = sim.fighters.find((f) => f.id === id)!;
+          trace.push(x, y, hp, combatPoints);
+        }
+      }
+      return trace;
+    };
+    const trace = fight('left', 'right');
+    expect(trace.at(-2)).toBeLessThan(BASE_MAX_HP);
+    expect(fight('right', 'left')).toEqual(trace);
+  });
+});
 
 describe('repeatability', () => {
   it('gives the same six-fighter brawl from the same seed, and a different one otherwise', () => {

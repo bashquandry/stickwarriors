@@ -45,6 +45,7 @@ export const PLAYER_TEAM = 1;
 export const MODE_SCENES: Partial<Record<GameMode, string>> = {
   arena: 'ArenaScene',
   horde: 'HordeScene',
+  online: 'OnlineScene',
 };
 
 /**
@@ -78,6 +79,9 @@ export abstract class FightScene extends Phaser.Scene {
   private callouts: FloatingCallout[] = [];
   private calloutSalt = 0;
 
+  /** True while the next step is due but can't run yet. */
+  protected isWaiting = false;
+
   private readonly stepper = new FixedStepper();
   private readonly inputLatch = new InputLatch();
 
@@ -105,27 +109,12 @@ export abstract class FightScene extends Phaser.Scene {
 
     this.stage = new NotebookStage(this, this.stageConfig);
 
-    const sim = new FightSim(this.stageConfig);
+    const sim = this.createSim();
     this.sim = sim;
     this.obstacles = new ObstacleField(this, this.stageConfig, sim.obstacles);
     this.pickups = new ItemPickups(this, sim.pickups);
 
-    this.p1 = sim.addFighter({
-      id: 'p1',
-      name: 'YOU',
-      team: PLAYER_TEAM,
-      startX: -180,
-      facing: 1,
-      combatPath: this.profile.combatPath,
-      stats: this.profile.stats,
-      canPerfectBlock: true,
-    });
-    this.p1.storedSpecials = this.profile.storedSpecials;
-    if (this.profile.totalXp > 0) {
-      this.p1.skillLevel = 1 + Math.floor(this.profile.totalXp / 100);
-      this.p1.xp = this.profile.totalXp % 100;
-    }
-
+    this.p1 = this.createPlayer();
     this.addView(this.p1, this.profile.appearance);
 
     this.inputController = new InputController(this, {
@@ -134,7 +123,9 @@ export abstract class FightScene extends Phaser.Scene {
       onSelectMode: (mode: GameMode) => this.selectMode(mode),
       onChangeAppearance: (patch: Partial<AvatarAppearance>) => {
         this.profile.setAppearance(patch);
-        this.views.get(this.p1)?.setAppearance(this.profile.appearance);
+        if (this.canChangeFighter) {
+          this.views.get(this.p1)?.setAppearance(this.profile.appearance);
+        }
         this.inputController.syncProfileState(
           this.profile.appearance,
           this.profile.combatPath,
@@ -144,8 +135,10 @@ export abstract class FightScene extends Phaser.Scene {
       },
       onChangeCombatPath: (path: CombatPath) => {
         this.profile.setCombatPath(path);
-        this.p1.setCombatPath(path);
-        this.p1.storedSpecials = this.profile.storedSpecials;
+        if (this.canChangeFighter) {
+          this.p1.setCombatPath(path);
+          this.p1.storedSpecials = this.profile.storedSpecials;
+        }
         this.inputController.syncProfileState(
           this.profile.appearance,
           this.profile.combatPath,
@@ -186,13 +179,18 @@ export abstract class FightScene extends Phaser.Scene {
 
     this.stage.update(time);
 
-    const isPaused = this.inputController.isModalOpen();
+    const isPaused = this.isPaused;
     if (isPaused) {
       this.inputLatch.clear();
     } else {
       this.inputLatch.push(playerInput);
       const steps = this.stepper.advance(dtSec);
-      for (let i = 0; i < steps && !this.inputController.isModalOpen(); i++) {
+      for (let i = 0; i < steps && !this.isPaused; i++) {
+        this.isWaiting = !this.canStep;
+        if (this.isWaiting) {
+          this.stepper.postpone(steps - i);
+          break;
+        }
         this.stepFight(this.inputLatch.take());
         this.saveStoredSpecials();
       }
@@ -203,8 +201,46 @@ export abstract class FightScene extends Phaser.Scene {
     this.pushHudSnapshot();
   }
 
+  protected createSim(): FightSim {
+    return new FightSim(this.stageConfig);
+  }
+
+  /** Adds the fighter controlled on this device, with their saved progress. */
+  protected createPlayer(): Fighter {
+    const player = this.sim.addFighter({
+      id: 'p1',
+      name: 'YOU',
+      team: PLAYER_TEAM,
+      startX: -180,
+      facing: 1,
+      combatPath: this.profile.combatPath,
+      stats: this.profile.stats,
+      canPerfectBlock: true,
+    });
+    player.storedSpecials = this.profile.storedSpecials;
+    if (this.profile.totalXp > 0) {
+      player.skillLevel = 1 + Math.floor(this.profile.totalXp / 100);
+      player.xp = this.profile.totalXp % 100;
+    }
+    return player;
+  }
+
+  protected get isPaused(): boolean {
+    return this.inputController.isModalOpen();
+  }
+
+  /** False while the fight can't go on yet. Input made in the meantime is kept for later. */
+  protected get canStep(): boolean {
+    return true;
+  }
+
+  /** Whether menu changes to the player's look and Combat Path apply to the current fight. */
+  protected get canChangeFighter(): boolean {
+    return true;
+  }
+
   /** Persists whenever the player gains or spends a stored special charge. */
-  private saveStoredSpecials(): void {
+  protected saveStoredSpecials(): void {
     if (this.p1.storedSpecials !== this.profile.storedSpecials) {
       this.profile.storedSpecials = this.p1.storedSpecials;
       this.profile.save();
@@ -245,7 +281,8 @@ export abstract class FightScene extends Phaser.Scene {
   }
 
   protected drawFight(dtSec: number, isPaused: boolean): void {
-    const { blend } = this.stepper;
+    // With no newer step to move toward, fighters are drawn where the latest one left them
+    const blend = this.isWaiting ? 1 : this.stepper.blend;
     const { sim } = this;
     // Effects are drawn for the time on screen, which can be just behind the latest step
     const drawnTimeMs = sim.timeMs - (1 - blend) * STEP_SEC * 1000;
@@ -637,6 +674,10 @@ export abstract class FightScene extends Phaser.Scene {
     this.callouts.length = 0;
   }
 
+  protected get shownBanner(): string {
+    return this.bannerText;
+  }
+
   protected pushHudSnapshot(): void {
     const rival = this.shownOpponent;
     this.inputController.updateHud({
@@ -663,7 +704,7 @@ export abstract class FightScene extends Phaser.Scene {
       p2StoredSpecials: rival?.storedSpecials ?? 0,
       p2Hobbles: rival?.getActiveHobbleLabels() ?? [],
       roundText: this.roundText,
-      bannerText: this.bannerText,
+      bannerText: this.shownBanner,
       zoom: this.cameraController.getCurrentZoom(),
       distance: Math.round(Math.abs(this.p1.x - (rival?.x ?? this.p1.x))),
       aiModeLabel: this.aiModeLabel,

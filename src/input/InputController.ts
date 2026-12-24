@@ -133,6 +133,9 @@ interface HudDomRefs {
   btnModeArena: HTMLButtonElement | null;
   btnModeJourney: HTMLButtonElement | null;
   btnModeHorde: HTMLButtonElement | null;
+  btnModeOnline: HTMLButtonElement | null;
+  /** Run by OnlineLobby. */
+  onlineModal: HTMLElement | null;
 
   avatarModal: HTMLElement | null;
   btnCloseAvatar: HTMLButtonElement | null;
@@ -548,6 +551,7 @@ export class InputController {
   private readonly onModeArenaClickBound: (e: MouseEvent) => void;
   private readonly onModeJourneyClickBound: (e: MouseEvent) => void;
   private readonly onModeHordeClickBound: (e: MouseEvent) => void;
+  private readonly onModeOnlineClickBound: (e: MouseEvent) => void;
   private readonly onHordeRetryClickBound: (e: MouseEvent) => void;
   private readonly onHordeLeaveClickBound: (e: MouseEvent) => void;
   private readonly onMenuModalClickBound: (e: MouseEvent) => void;
@@ -626,6 +630,8 @@ export class InputController {
       btnModeArena: document.getElementById('btn-mode-arena') as HTMLButtonElement | null,
       btnModeJourney: document.getElementById('btn-mode-journey') as HTMLButtonElement | null,
       btnModeHorde: document.getElementById('btn-mode-horde') as HTMLButtonElement | null,
+      btnModeOnline: document.getElementById('btn-mode-online') as HTMLButtonElement | null,
+      onlineModal: document.getElementById('online-modal'),
 
       avatarModal: document.getElementById('avatar-modal'),
       btnCloseAvatar: document.getElementById('btn-close-avatar') as HTMLButtonElement | null,
@@ -760,6 +766,10 @@ export class InputController {
       this.callbacks?.onSelectMode?.('horde');
     };
 
+    this.onModeOnlineClickBound = (): void => {
+      this.hideMainMenu();
+    };
+
     this.onHordeRetryClickBound = (): void => {
       this.hideHordeResult();
       this.callbacks?.onResetMatch();
@@ -807,11 +817,15 @@ export class InputController {
   }
 
   /**
-   * Returns true whenever any notebook overlay modal (`menu`, `avatar`, `skill-alloc`, or `horde-over`) is open.
+   * Returns true whenever any notebook overlay modal (`menu`, `avatar`, `skill-alloc`, `horde-over`, or `online`) is open.
    */
   public isModalOpen(): boolean {
     return (
-      this.menuModalOpen || this.avatarModalOpen || this.skillModalOpen || this.hordeModalOpen
+      this.menuModalOpen ||
+      this.avatarModalOpen ||
+      this.skillModalOpen ||
+      this.hordeModalOpen ||
+      this.dom.onlineModal?.hidden === false
     );
   }
 
@@ -1001,6 +1015,13 @@ export class InputController {
   public setMode(mode: GameMode): void {
     this.dom.btnModeArena?.closest('.mode-card')?.classList.toggle('mode-card--active', mode === 'arena');
     this.dom.btnModeHorde?.closest('.mode-card')?.classList.toggle('mode-card--active', mode === 'horde');
+    this.dom.btnModeOnline?.closest('.mode-card')?.classList.toggle('mode-card--active', mode === 'online');
+    if (this.dom.btnModeOnline) {
+      this.dom.btnModeOnline.disabled = mode === 'online';
+    }
+    if (this.dom.btnRematch) {
+      this.dom.btnRematch.hidden = mode === 'online';
+    }
     if (this.dom.waveCounter) {
       this.dom.waveCounter.hidden = mode !== 'horde';
     }
@@ -1461,6 +1482,7 @@ export class InputController {
     this.dom.btnModeArena?.removeEventListener('click', this.onModeArenaClickBound);
     this.dom.btnModeJourney?.removeEventListener('click', this.onModeJourneyClickBound);
     this.dom.btnModeHorde?.removeEventListener('click', this.onModeHordeClickBound);
+    this.dom.btnModeOnline?.removeEventListener('click', this.onModeOnlineClickBound);
     this.dom.btnHordeRetry?.removeEventListener('click', this.onHordeRetryClickBound);
     this.dom.btnHordeLeave?.removeEventListener('click', this.onHordeLeaveClickBound);
     this.dom.menuModal?.removeEventListener('click', this.onMenuModalClickBound);
@@ -1503,6 +1525,7 @@ export class InputController {
     this.dom.btnModeArena?.addEventListener('click', this.onModeArenaClickBound);
     this.dom.btnModeJourney?.addEventListener('click', this.onModeJourneyClickBound);
     this.dom.btnModeHorde?.addEventListener('click', this.onModeHordeClickBound);
+    this.dom.btnModeOnline?.addEventListener('click', this.onModeOnlineClickBound);
     this.dom.btnHordeRetry?.addEventListener('click', this.onHordeRetryClickBound);
     this.dom.btnHordeLeave?.addEventListener('click', this.onHordeLeaveClickBound);
     this.dom.menuModal?.addEventListener('click', this.onMenuModalClickBound);

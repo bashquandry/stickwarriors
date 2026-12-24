@@ -55,6 +55,15 @@ export type FightEvent =
       usable: boolean;
     };
 
+interface Strike {
+  attacker: Fighter;
+  defender: Fighter;
+  attack: AttackBox;
+  /** Where the strike meets the body. */
+  x: number;
+  y: number;
+}
+
 export interface FightSimOptions {
   /** Source of chance, in [0, 1). Pass a seeded one to make a fight repeatable. */
   random?: () => number;
@@ -106,7 +115,6 @@ export class FightSim {
     return this.hitstopSec > 0;
   }
 
-  /** Fighters act in the order they were added, so when two strikes land at once the first wins. */
   public addFighter(options: FighterOptions): Fighter {
     if (this.fighters.some((fighter) => fighter.id === options.id)) {
       throw new Error(`Fighter "${options.id}" is already in the fight`);
@@ -222,31 +230,34 @@ export class FightSim {
     for (const fighter of this.fighters) {
       fighter.readGrappleHold(inputOf(fighter), STEP_SEC * 1000);
     }
+    // When two fighters grab each other, or reach for one item, on the same step, only one can
+    // have it. Taking turns at going first keeps that fair, whoever joined the fight first.
+    const turnOrder = this.stepCount % 2 === 0 ? this.fighters : this.fighters.toReversed();
     if (isLive) {
-      this.grapples.startFromRolls(this.fighters);
+      this.grapples.startFromRolls(turnOrder);
     }
-    for (const fighter of this.fighters) {
-      this.moveFighter(fighter, inputOf(fighter));
-    }
+    // Everyone reacts to where opponents were before the step, so moving first is no advantage
+    const opponentXs = this.fighters.map((fighter) => this.nearestOpponent(fighter)?.x);
+    this.fighters.forEach((fighter, i) => {
+      this.moveFighter(fighter, inputOf(fighter), opponentXs[i]);
+    });
     this.separateBodies();
     this.limitSpread();
 
     if (!isLive) {
       return;
     }
-    this.grapples.update(STEP_SEC * 1000, this.fighters);
-    for (const fighter of this.fighters) {
+    this.grapples.update(STEP_SEC * 1000, turnOrder);
+    for (const fighter of turnOrder) {
       this.strikeCrate(fighter);
     }
-    for (const fighter of this.fighters) {
+    for (const fighter of turnOrder) {
       this.collectPickup(fighter);
     }
-    for (const fighter of this.fighters) {
-      this.strikeOpponent(fighter);
-    }
+    this.landStrikes();
   }
 
-  private moveFighter(fighter: Fighter, input: InputState): void {
+  private moveFighter(fighter: Fighter, input: InputState, nearestX: number | undefined): void {
     const prevX = fighter.x;
     const prevY = fighter.y;
     const findSupport = (): number | null =>
@@ -254,7 +265,7 @@ export class FightSim {
 
     fighter.supportY = findSupport();
     // With nobody to face, fighters look where they are going
-    const opponentX = this.nearestOpponent(fighter)?.x ?? fighter.x + input.moveX * 100;
+    const opponentX = nearestX ?? fighter.x + input.moveX * 100;
     fighter.update(STEP_SEC, this.timeMs, input, opponentX);
     fighter.x = this.obstacles.clampHorizontal(
       prevX,
@@ -415,17 +426,62 @@ export class FightSim {
     this.events.push({ type: 'grapple', attacker, victim, move, isLastHit, result, x, y });
   }
 
-  /** Lands an active strike on the closest opponent it reaches. Each strike hits one fighter. */
-  private strikeOpponent(attacker: Fighter): void {
-    if (attacker.hasConnectedCurrentAttack()) {
-      return;
+  /**
+   * Lands every strike that reaches someone on this step. All of them are found before any lands,
+   * so when two fighters hit each other at the same instant, both strikes count.
+   */
+  private landStrikes(): void {
+    const strikes = this.fighters
+      .map((fighter) => this.findStrike(fighter))
+      .filter((strike) => strike !== null)
+      .filter((strike) => !this.tryCatchKick(strike));
+
+    // Each stage finishes for everyone before the next, so no fighter's turn comes first
+    for (const { attacker } of strikes) {
+      attacker.markAttackConnected();
     }
-    const attack = attacker.getActiveAttackBox();
+    const combos = strikes.map(({ attacker }) => attacker.comboCount);
+    const landed = strikes
+      .map((strike, i) => ({
+        ...strike,
+        combo: combos[i],
+        result: strike.defender.receiveHit(strike.attack, strike.attacker.x),
+      }))
+      // A teammate's strike on the same step may have knocked them out first
+      .filter(({ result }) => result.landed || result.blocked);
+
+    for (const { attacker, defender, attack, combo, result } of landed) {
+      if (result.perfectBlock) {
+        defender.addCombatPoints(PERFECT_BLOCK.combatPoints);
+        continue;
+      }
+      attacker.addCombatPoints(pointsForHit(attack.kind, combo, result.blocked));
+      if (result.blocked) {
+        defender.addCombatPoints(pointsForSuccessfulBlock());
+      }
+    }
+    for (const { attacker, defender, attack, result, x, y } of landed) {
+      const heavy = isHeavyAttack(attack);
+      if (result.perfectBlock) {
+        attacker.stagger(PERFECT_BLOCK.staggerMs, attacker.x < defender.x ? -1 : 1);
+        this.freeze(0.08);
+      } else if (!result.blocked) {
+        defender.addCombatPoints(-penaltyForDamage(result.damageDealt));
+        this.freeze(result.stunned ? 0.095 : heavy ? 0.052 : 0.022);
+      }
+      this.events.push({ type: 'strike', attacker, defender, attack, result, heavy, x, y });
+    }
+  }
+
+  /** The closest opponent an active strike reaches. Each strike hits one fighter. */
+  private findStrike(attacker: Fighter): Strike | null {
+    const attack = attacker.hasConnectedCurrentAttack() ? null : attacker.getActiveAttackBox();
     if (!attack) {
-      return;
+      return null;
     }
 
-    let target: { defender: Fighter; x: number; y: number; distance: number } | null = null;
+    let closest: Strike | null = null;
+    let closestDistance = Infinity;
     for (const defender of this.fighters) {
       const hurt = defender.team === attacker.team ? null : defender.getHurtBox();
       if (!hurt) {
@@ -436,43 +492,24 @@ export class FightSim {
       const top = Math.max(attack.y, hurt.y);
       const bottom = Math.min(attack.y + attack.height, hurt.y + hurt.height);
       const distance = Math.abs(defender.x - attacker.x);
-      if (left < right && top < bottom && (target === null || distance < target.distance)) {
-        target = { defender, x: (left + right) * 0.5, y: (top + bottom) * 0.5, distance };
+      if (left < right && top < bottom && distance < closestDistance) {
+        closest = { attacker, defender, attack, x: (left + right) * 0.5, y: (top + bottom) * 0.5 };
+        closestDistance = distance;
       }
     }
-    if (target === null) {
-      return;
-    }
+    return closest;
+  }
 
-    const { defender, x, y } = target;
-    if (
+  private tryCatchKick({ attacker, defender, attack, x, y }: Strike): boolean {
+    const isCaught =
       defender.canCatchKick(attack.kind) &&
       this.random() < KICK_CATCH.chance &&
-      this.grapples.tryCatchKick(defender, attacker)
-    ) {
+      this.grapples.tryCatchKick(defender, attacker);
+    if (isCaught) {
       this.freeze(0.07);
       this.events.push({ type: 'kick_caught', catcher: defender, kicker: attacker, x, y });
-      return;
     }
-
-    attacker.markAttackConnected();
-    const result = defender.receiveHit(attack, attacker.x);
-    const heavy = isHeavyAttack(attack);
-
-    if (result.perfectBlock) {
-      defender.addCombatPoints(PERFECT_BLOCK.combatPoints);
-      attacker.stagger(PERFECT_BLOCK.staggerMs, attacker.x < defender.x ? -1 : 1);
-      this.freeze(0.08);
-    } else {
-      attacker.addCombatPoints(pointsForHit(attack.kind, attacker.comboCount, result.blocked));
-      if (result.blocked) {
-        defender.addCombatPoints(pointsForSuccessfulBlock());
-      } else {
-        defender.addCombatPoints(-penaltyForDamage(result.damageDealt));
-        this.freeze(result.stunned ? 0.095 : heavy ? 0.052 : 0.022);
-      }
-    }
-    this.events.push({ type: 'strike', attacker, defender, attack, result, heavy, x, y });
+    return isCaught;
   }
 }
 

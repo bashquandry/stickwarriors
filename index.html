@@ -321,6 +321,21 @@
                   PLAY HORDE
                 </button>
               </div>
+
+              <!-- Online 1v1. OnlineLobby shows it once the relay server answers. -->
+              <div id="mode-card-online" class="mode-card" hidden>
+                <div class="mode-card__top">
+                  <span class="mode-card__title">Online 1v1</span>
+                  <span class="roadmap-badge roadmap-badge--live">PLAYABLE</span>
+                </div>
+                <p class="mode-card__desc">
+                  Best of three against a friend. One of you creates a match, the other joins with its code. No
+                  Skills or stored Specials, so it&rsquo;s an even fight.
+                </p>
+                <button id="btn-mode-online" type="button" class="sketch-btn sketch-btn--cta">
+                  PLAY A FRIEND
+                </button>
+              </div>
             </div>
           </section>
 
@@ -612,6 +627,58 @@
             <button id="btn-horde-retry" type="button" class="sketch-btn sketch-btn--cta">
               TRY AGAIN &#x21bb;
             </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- =====================================================================
+           ONLINE MATCH PAGE (#online-modal)
+           ===================================================================== -->
+      <div
+        id="online-modal"
+        class="notebook-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="online-title"
+        hidden
+      >
+        <div class="notebook-sheet notebook-sheet--online">
+          <div class="notebook-sheet__header">
+            <div>
+              <span class="sheet-kicker">ONLINE 1v1</span>
+              <h2 id="online-title" class="sheet-title">PLAY A FRIEND</h2>
+            </div>
+          </div>
+          <div data-online-panel="choose" class="online-choose">
+            <button id="btn-online-host" type="button" class="sketch-btn sketch-btn--cta">CREATE A MATCH</button>
+            <form id="online-join-form" class="online-join">
+              <label for="online-code-input">or join with a code</label>
+              <div class="online-join__row">
+                <input
+                  id="online-code-input"
+                  class="online-code-input"
+                  type="text"
+                  autocomplete="off"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                />
+                <button id="btn-online-join" type="submit" class="sketch-btn sketch-btn--cta">JOIN</button>
+              </div>
+            </form>
+          </div>
+          <div data-online-panel="code" hidden>
+            <p class="online-text">Tell your friend this code:</p>
+            <p id="online-code" class="online-big"></p>
+          </div>
+          <div data-online-panel="result" hidden>
+            <p id="online-score" class="online-big"></p>
+            <button id="btn-online-rematch" type="button" class="sketch-btn sketch-btn--cta">
+              REMATCH &#x21bb;
+            </button>
+          </div>
+          <p id="online-note" class="online-text online-note" role="status"></p>
+          <div class="notebook-sheet__footer">
+            <button id="btn-online-close" type="button" class="sketch-btn">Cancel</button>
           </div>
         </div>
       </div>

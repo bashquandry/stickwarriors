@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { ArenaScene } from './scenes/ArenaScene';
 import { HordeScene } from './scenes/HordeScene';
+import { OnlineScene } from './scenes/OnlineScene';
+import { OnlineLobby } from './ui/OnlineLobby';
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -16,10 +18,19 @@ const config: Phaser.Types.Core.GameConfig = {
     antialias: true,
     pixelArt: false,
   },
-  scene: [ArenaScene, HordeScene],
+  scene: [ArenaScene, HordeScene, OnlineScene],
 };
 
 const game = new Phaser.Game(config);
+
+function switchScene(key: string, data?: object): void {
+  game.scene.getScenes(true)[0]?.scene.start(key, data);
+}
+
+new OnlineLobby({
+  onStart: (data) => switchScene('OnlineScene', data),
+  onLeave: () => switchScene('ArenaScene'),
+});
 
 (window as unknown as Record<string, unknown>).__STICK_WARRIORS__ = {
   game,
