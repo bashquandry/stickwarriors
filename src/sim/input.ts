@@ -23,7 +23,8 @@ function hasPress(input: InputState): boolean {
     input.specialJustPressed ||
     Boolean(input.rightStickAttack) ||
     Boolean(input.downDiagonalJustPressed) ||
-    (input.grappleTaps ?? 0) > 0
+    (input.grappleTaps ?? 0) > 0 ||
+    Boolean(input.grappleRoll)
   );
 }
 
@@ -56,6 +57,8 @@ export class InputLatch {
       downDiagonalJustPressed: waiting.downDiagonalJustPressed || input.downDiagonalJustPressed,
       rightStickAttack: input.rightStickAttack ?? waiting.rightStickAttack,
       grappleTaps: (waiting.grappleTaps ?? 0) + (input.grappleTaps ?? 0),
+      grappleHold: input.grappleHold ?? waiting.grappleHold,
+      grappleRoll: input.grappleRoll ?? waiting.grappleRoll,
     };
   }
 
@@ -72,6 +75,7 @@ export class InputLatch {
       downDiagonalJustPressed: false,
       rightStickAttack: null,
       grappleTaps: 0,
+      grappleRoll: null,
     };
     return input;
   }

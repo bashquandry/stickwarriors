@@ -5,8 +5,8 @@ import type { Fighter } from './Fighter';
 export interface GrappleHooks {
   /** Limits a sideways move at walls, crates and the edge of the stage. */
   clampX: (fromX: number, toX: number, feetY: number) => number;
-  /** Called at the instant the headbutt, knee or slam lands. */
-  onStrike: (attacker: Fighter, victim: Fighter, move: GrappleMove) => void;
+  /** Called at the instant each hit lands. A move's last hit is the one that lets go. */
+  onStrike: (attacker: Fighter, victim: Fighter, move: GrappleMove, isLastHit: boolean) => void;
 }
 
 interface ActiveGrapple {
@@ -18,27 +18,34 @@ interface ActiveGrapple {
   move: GrappleMove | null;
   moveMs: number;
   struck: boolean;
+  earlyHits: number;
   throwFromX: number;
   throwToX: number;
+  /** Path of an attacker who moves during the grapple. */
+  attackerFromX: number;
+  attackerToX: number;
   floorY: number;
 }
 
+const TAP_MOVES = (Object.keys(GRAPPLE_MOVES) as GrappleMove[])
+  .map((move) => ({ move, taps: GRAPPLE_MOVES[move].taps ?? 0 }))
+  .filter(({ taps }) => taps > 0)
+  .sort((a, b) => a.taps - b.taps);
+const MOST_TAPS = Math.max(...TAP_MOVES.map(({ taps }) => taps));
+
 /** Picks the strongest move earned by a number of taps. */
 function moveForTaps(taps: number): GrappleMove {
-  const moves = Object.keys(GRAPPLE_MOVES) as GrappleMove[];
-  return moves.reduce((best, move) =>
-    GRAPPLE_MOVES[move].taps <= taps && GRAPPLE_MOVES[move].taps > GRAPPLE_MOVES[best].taps
-      ? move
-      : best,
-  );
+  return (TAP_MOVES.findLast((option) => option.taps <= taps) ?? TAP_MOVES[0]).move;
 }
 
-const MOST_TAPS = Math.max(...Object.values(GRAPPLE_MOVES).map((spec) => spec.taps));
+/** Where the attacker kneels over a pinned opponent, measured toward the opponent's head. */
+const POUND_SEAT_PX = 8;
+const POUND_STEP_OFF_PX = 50;
 
 /**
- * Runs close-range grapples. The first tap grabs at once, and the hold lasts while taps are
- * counted, so one, two and three taps can each lead to a different move. Separate pairs can
- * grapple at the same time.
+ * Runs close-range grapples. The first tap grabs at once, and the clinch lasts while taps are
+ * counted, so one, two and three taps can each lead to a different move. Holding grapple and
+ * rolling starts a roll throw or a ground and pound. Separate pairs can grapple at the same time.
  */
 export class GrappleSystem {
   private readonly hooks: GrappleHooks;
@@ -71,6 +78,58 @@ export class GrappleSystem {
       (best, other) => (best === null || distance(other) < distance(best) ? other : best),
       null,
     );
+  }
+
+  /** The closest stunned opponent on the ground that this fighter could get on top of now. */
+  public findPoundTarget(attacker: Fighter, fighters: readonly Fighter[]): Fighter | null {
+    if (!attacker.canStartGrapple() || this.isInvolved(attacker)) {
+      return null;
+    }
+    const distance = (other: Fighter): number => Math.abs(attacker.x - other.x);
+    const inReach = fighters.filter((other) => {
+      const seatX = this.poundSeatX(other);
+      return (
+        other.team !== attacker.team &&
+        other.hp > 0 &&
+        other.isFloored &&
+        !this.isInvolved(other) &&
+        distance(other) <= GRAPPLE.poundRangePx &&
+        Math.abs(attacker.y - other.y) <= 8 &&
+        Math.abs(this.hooks.clampX(attacker.x, seatX, attacker.y) - seatX) < 1
+      );
+    });
+    return inReach.reduce<Fighter | null>(
+      (best, other) => (best === null || distance(other) < distance(best) ? other : best),
+      null,
+    );
+  }
+
+  /**
+   * Starts moves made by holding grapple and rolling. This must run before fighters move, or the
+   * same roll would also dodge or slide.
+   */
+  public startFromRolls(fighters: readonly Fighter[]): void {
+    for (const attacker of fighters) {
+      const roll = attacker.grappleRoll;
+      if (roll === null) {
+        continue;
+      }
+
+      const downed = this.findPoundTarget(attacker, fighters);
+      // Standing right over the opponent, either direction counts as forward
+      if (
+        downed &&
+        (Math.abs(downed.x - attacker.x) < 24 || Math.sign(downed.x - attacker.x) === roll.dir)
+      ) {
+        this.startPound(attacker, downed);
+        continue;
+      }
+
+      const victim = roll.hold === 'after_tap' ? this.findVictim(attacker, fighters) : null;
+      if (victim && (victim.x >= attacker.x ? 1 : -1) !== roll.dir) {
+        this.startMove(this.grab(attacker, victim, 0), 'roll_throw');
+      }
+    }
   }
 
   public update(dtMs: number, fighters: readonly Fighter[]): void {
@@ -137,24 +196,76 @@ export class GrappleSystem {
       return;
     }
 
+    this.grab(attacker, victim, total);
+  }
+
+  private grab(attacker: Fighter, victim: Fighter, taps: number): ActiveGrapple {
+    const dir = victim.x >= attacker.x ? 1 : -1;
+    return this.begin(attacker, victim, dir, dir === 1 ? -1 : 1, taps);
+  }
+
+  private begin(
+    attacker: Fighter,
+    victim: Fighter,
+    dir: 1 | -1,
+    victimFacing: 1 | -1,
+    taps: number,
+  ): ActiveGrapple {
     this.waiting.delete(attacker);
     this.waiting.delete(victim);
-    const dir = victim.x >= attacker.x ? 1 : -1;
     attacker.enterGrapple('grapple', dir);
-    victim.enterGrapple('grabbed', dir === 1 ? -1 : 1);
-    this.active.push({
+    victim.enterGrapple('grabbed', victimFacing);
+    const grapple: ActiveGrapple = {
       attacker,
       victim,
       dir,
-      taps: total,
+      taps,
       sinceTapMs: 0,
       move: null,
       moveMs: 0,
       struck: false,
+      earlyHits: 0,
       throwFromX: victim.x,
       throwToX: victim.x,
+      attackerFromX: attacker.x,
+      attackerToX: attacker.x,
       floorY: victim.y,
-    });
+    };
+    this.active.push(grapple);
+    return grapple;
+  }
+
+  private startMove(grapple: ActiveGrapple, move: GrappleMove): void {
+    grapple.move = move;
+    if (move === 'flip') {
+      this.aimThrow(grapple, GRAPPLE.throwDistancePx);
+    } else if (move === 'roll_throw') {
+      const { attacker, dir } = grapple;
+      this.aimThrow(grapple, GRAPPLE.rollThrowDistancePx);
+      grapple.attackerFromX = attacker.x;
+      grapple.attackerToX = this.hooks.clampX(
+        attacker.x,
+        attacker.x - dir * GRAPPLE.rollBackPx,
+        attacker.y,
+      );
+    }
+  }
+
+  private poundSeatX(victim: Fighter): number {
+    return victim.x - victim.facing * POUND_SEAT_PX;
+  }
+
+  private startPound(attacker: Fighter, victim: Fighter): void {
+    // A fallen fighter's head points away from where they face, and the attacker faces the head
+    const grapple = this.begin(attacker, victim, victim.facing === 1 ? -1 : 1, victim.facing, 0);
+    grapple.attackerToX = this.poundSeatX(victim);
+    this.startMove(grapple, 'ground_pound');
+  }
+
+  /** True when the attacker, holding on after a tap, rolls away from the opponent. */
+  private isRollingBack({ attacker, dir }: ActiveGrapple): boolean {
+    const roll = attacker.grappleRoll;
+    return roll !== null && roll.hold === 'after_tap' && roll.dir !== dir;
   }
 
   private advance(grapple: ActiveGrapple, dtMs: number): void {
@@ -167,13 +278,19 @@ export class GrappleSystem {
     if (grapple.move === null) {
       this.pullIntoHold(grapple, dtMs);
       grapple.sinceTapMs += dtMs;
-      if (grapple.taps < MOST_TAPS && grapple.sinceTapMs < GRAPPLE.tapWindowMs) {
-        return;
+      if (this.isRollingBack(grapple)) {
+        this.startMove(grapple, 'roll_throw');
+      } else {
+        const waitMs =
+          attacker.grappleHold === 'after_tap' ? GRAPPLE.maxClinchMs : GRAPPLE.tapWindowMs;
+        if (grapple.taps < MOST_TAPS && grapple.sinceTapMs < waitMs) {
+          return;
+        }
+        this.startMove(grapple, moveForTaps(grapple.taps));
       }
-      grapple.move = moveForTaps(grapple.taps);
-      if (grapple.move === 'flip') {
-        this.aimThrow(grapple);
-      }
+    }
+    if (grapple.move === null) {
+      return;
     }
 
     const move = grapple.move;
@@ -184,21 +301,28 @@ export class GrappleSystem {
       1,
       Math.max(0, grapple.moveMs - spec.strikeAtMs) / (spec.durationMs - spec.strikeAtMs),
     );
-    attacker.setGrapplePose(move, windup, recovery);
+    attacker.setGrapplePose(move, windup, recovery, grapple.moveMs);
+    this.moveAttacker(grapple, windup, recovery);
 
     if (!grapple.struck) {
-      victim.setGrapplePose(move, windup, 0);
-      if (move === 'flip') {
+      victim.setGrapplePose(move, windup, 0, grapple.moveMs);
+      if (move === 'flip' || move === 'roll_throw') {
         // Up and over in an arc, ending lower than standing because the body lands flat
+        const height = move === 'flip' ? GRAPPLE.throwHeightPx : GRAPPLE.rollThrowHeightPx;
         victim.x = grapple.throwFromX + (grapple.throwToX - grapple.throwFromX) * windup;
-        victim.y =
-          grapple.floorY - Math.sin(Math.PI * windup) * GRAPPLE.throwHeightPx + 40 * windup ** 3;
+        victim.y = grapple.floorY - Math.sin(Math.PI * windup) * height + 40 * windup ** 3;
+      }
+      const nextEarlyHitMs = spec.earlyStrikesAtMs?.[grapple.earlyHits];
+      if (nextEarlyHitMs !== undefined && grapple.moveMs >= nextEarlyHitMs) {
+        grapple.earlyHits += 1;
+        this.hooks.onStrike(attacker, victim, move, false);
+        return;
       }
       if (windup >= 1) {
         grapple.struck = true;
         victim.y = grapple.floorY;
         victim.preventGrabs(GRAPPLE.regrabDelayMs);
-        this.hooks.onStrike(attacker, victim, move);
+        this.hooks.onStrike(attacker, victim, move, true);
       }
     }
 
@@ -220,18 +344,30 @@ export class GrappleSystem {
     }
   }
 
+  /** Slides the attacker back under a roll throw, or onto a pinned opponent and off again. */
+  private moveAttacker(grapple: ActiveGrapple, windup: number, recovery: number): void {
+    const { attacker, victim, attackerFromX, attackerToX } = grapple;
+    if (grapple.move === 'roll_throw') {
+      attacker.x = attackerFromX + (attackerToX - attackerFromX) * windup;
+    } else if (grapple.move === 'ground_pound') {
+      const mount = Math.min(1, grapple.moveMs / GRAPPLE.poundMountMs);
+      const side = attackerFromX >= victim.x ? 1 : -1;
+      const wantedX =
+        recovery > 0
+          ? attackerToX + (victim.x + side * POUND_STEP_OFF_PX - attackerToX) * recovery
+          : attackerFromX + (attackerToX - attackerFromX) * mount;
+      attacker.x = this.hooks.clampX(attacker.x, wantedX, attacker.y);
+    }
+  }
+
   /** Throws behind the attacker, or back in front when there's no room behind. */
-  private aimThrow(grapple: ActiveGrapple): void {
+  private aimThrow(grapple: ActiveGrapple, distancePx: number): void {
     const { attacker, victim, dir } = grapple;
-    const behind = this.hooks.clampX(
-      attacker.x,
-      attacker.x - dir * GRAPPLE.throwDistancePx,
-      attacker.y,
-    );
-    const hasRoom = Math.abs(behind - attacker.x) >= GRAPPLE.throwDistancePx * 0.7;
+    const behind = this.hooks.clampX(attacker.x, attacker.x - dir * distancePx, attacker.y);
+    const hasRoom = Math.abs(behind - attacker.x) >= distancePx * 0.7;
     grapple.throwFromX = victim.x;
     grapple.throwToX = hasRoom
       ? behind
-      : this.hooks.clampX(victim.x, attacker.x + dir * GRAPPLE.throwDistancePx, victim.y);
+      : this.hooks.clampX(victim.x, attacker.x + dir * distancePx, victim.y);
   }
 }

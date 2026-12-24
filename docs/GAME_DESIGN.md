@@ -90,7 +90,18 @@ The first tap grabs at once. The hold waits `240ms` for each further tap, then p
 | 2 | Knee | `14` | Knocks back further; weaker with a limp | 1 (starter) |
 | 3 | Flip | `20` | Throws the opponent over and knocks them down; weaker with a numb arm | 3 |
 
-- All three are unlocked for testing. More moves, such as trips and elbows, will unlock through progression.
+Holding grapple and rolling starts two more moves. The roll can be on the left stick (down-back or down-forward) or with the thumb that's holding the center.
+
+| Input | Move | Damage | Effect | Planned tier |
+| :--- | :--- | :--- | :--- | :--- |
+| Tap, press again within `300ms` and hold, then roll back | Roll throw | `18` | Rolls backward and throws the opponent overhead; weaker with a limp | 2 |
+| Hold, then roll down-forward near a stunned opponent on the ground | Ground and pound | `4 × 6` | Gets on top, punches four times, steps off; weaker with a numb arm | 2 |
+
+- Holding after a tap also keeps an opponent in the clinch, for up to `1s`.
+- The flip and the roll throw leave the opponent stunned on the ground for `2s`. Ordinary strikes still miss them there; only a ground and pound reaches them.
+- With no room behind, both throws land the opponent in front instead.
+- If no one is in range, the roll, slide or strike happens as usual.
+- All five are unlocked for testing. More moves, such as trips and elbows, will unlock through progression.
 - Grabs beat blocking. They miss an opponent who is jumping, dodging, knocked down, using a special, or already striking.
 - After a grapple lands, that fighter can't be grabbed again for `1.1s`.
 - The AI rival does not grapple yet.
