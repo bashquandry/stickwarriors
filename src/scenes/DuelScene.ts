@@ -257,6 +257,7 @@ export class DuelScene extends Phaser.Scene {
     this.p1View.draw(blend);
     this.p2View.draw(blend);
     this.cameraController.update(dtSec, [this.p1View, this.p2View]);
+    this.inputController.setWeapon(this.p1.armedCyberShots, this.p1.hasGunOut);
     this.inputController.setGrappleReady(this.match.phase === 'fight' && sim.canGrab(this.p1));
   }
 
@@ -328,7 +329,7 @@ export class DuelScene extends Phaser.Scene {
       this.spawnImpactBurst(x, y - 68, 32, 8, 0x0284c7, 0x172554, false);
       this.spawnCallout(x, calloutY, 'CYBER GUN ARMED!', '#0284c7', true);
       if (isPlayer) {
-        this.inputController.showToast('Cyber Gun armed! Press Special (I) to fire energy shots.');
+        this.inputController.showToast('Cyber Gun loaded! Tap the gun button (F) to fire, or swap (Q) to put it away.');
       }
     } else {
       this.cameraController.addShake(3.5);

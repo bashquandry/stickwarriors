@@ -18,7 +18,7 @@ Test Level v2 delivers the vertical-slice **1v1 Arena Mode** combat and progress
 - **Immediate 1v1 Duel Loop**: Best-of-3 round flow with dynamic 1v1 auto-zooming framing (`DuelCameraController`), hitstop impact frames, floating hand-lettered comic callouts, and three live Sparring AI behaviors (`AI Brawler`, `Active Guard`, `Training Dummy`).
 - **Desktop & Mobile Parity**: Full keyboard controls (`WASD`/Arrows, `Space` jump, `Ctrl` crouch, `J` punch, `K` kick, `L` tap-dodge / hold-guard, `I` Special) paired with two hand-drawn thumb sticks on mobile.
 - **Two-Stick Touch Controls** (tuned in `src/input/stickConfig.ts`):
-  - Each stick centers itself wherever the thumb lands on its half of the screen.
+  - The sticks stay fixed in the bottom corners. The thumb is measured from the drawn center, so touching a zone directly triggers it.
   - **Left stick**: move, jump, leap, backflip, crouch, roll (down-back) and slide attack (down-forward).
   - **Right stick, kick side** (top to bottom): high, higher, straight, lower, leg kick (sweep while crouching), stomp.
   - **Right stick, hit side** (bottom to top): low hit, body shot, straight punch, elbow, hook, uppercut.
@@ -58,7 +58,7 @@ Implemented in `src/progression/CombatPoints.ts` and `src/sim/Fighter.ts`:
 
 ### 1.5 Path-Locked Weapon Frustration Demo (`Cyber Gun`)
 - Stage crates drop the sketched **`cyber_gun`** energy pistol to demonstrate strict Combat Path weapon proficiency:
-  - **Cyber Path**: Smoothly arms `2` ranged **`cyber_shot`** lightning-beam charges fired via the Special input.
+  - **Cyber Path**: Smoothly arms `2` ranged **`cyber_shot`** lightning-beam charges fired with the **Fire** button (`F`). The **Swap** button (`Q`) switches between the gun and bare hands. Both buttons show only while the gun is loaded, and Special always throws the Haymaker Rush.
   - **Non-Cyber Paths (`Street Brawler`, `Fighter`, `Soldier`, `Mystic`)**: Triggers a `680ms` comic **`frustrated`** state — the stick warrior shakes the unfamiliar raygun under a scribbled `@#$!` spiral before hurling it away onto the notebook floor (`WRONG PATH! *THROWS GUN*`).
 
 ### 1.6 Dynamic 2D Stage Structures & Living 5-Layer Notebook Parallax

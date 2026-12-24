@@ -192,6 +192,15 @@ export class FightSim {
     }
     this.pickups.step(STEP_SEC, this.timeMs);
 
+    // Swapping is instant, so it also works through hitstop and in the middle of a move
+    if (isLive) {
+      for (const fighter of this.fighters) {
+        if (inputs.get(fighter.id)?.swapWeaponJustPressed) {
+          fighter.swapWeapon();
+        }
+      }
+    }
+
     if (this.isFrozen) {
       if (isLive) {
         for (const fighter of this.fighters) {
