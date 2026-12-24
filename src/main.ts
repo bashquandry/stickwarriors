@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { DuelScene } from './scenes/DuelScene';
+import { ArenaScene } from './scenes/ArenaScene';
+import { HordeScene } from './scenes/HordeScene';
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -15,12 +16,12 @@ const config: Phaser.Types.Core.GameConfig = {
     antialias: true,
     pixelArt: false,
   },
-  scene: [DuelScene],
+  scene: [ArenaScene, HordeScene],
 };
 
 const game = new Phaser.Game(config);
 
 (window as unknown as Record<string, unknown>).__STICK_WARRIORS__ = {
   game,
-  getScene: () => game.scene.getScene('DuelScene'),
+  getScene: () => game.scene.getScenes(true)[0],
 };

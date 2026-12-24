@@ -32,6 +32,8 @@ export interface HudSnapshot {
   p1SpeedBoostMs: number;
   p1Hobbles: string[];
   p1PathLabel: string;
+  /** False when there is no opponent to show, such as between waves. */
+  p2Visible: boolean;
   p2Name: string;
   p2Hp: number;
   p2MaxHp: number;
@@ -50,8 +52,16 @@ export interface HudSnapshot {
 export interface HudCallbacks {
   onCycleAiMode: () => void;
   onResetMatch: () => void;
+  onSelectMode?: (mode: GameMode) => void;
   onChangeAppearance?: (patch: Partial<AvatarAppearance>) => void;
   onChangeCombatPath?: (path: CombatPath) => void;
+}
+
+export interface HordeResult {
+  /** The wave the player fell on. */
+  wave: number;
+  wavesCleared: number;
+  knockouts: number;
 }
 
 export interface SkillAllocationPrompt {
@@ -90,6 +100,10 @@ interface HudDomRefs {
   roundBanner: HTMLElement | null;
   roundBannerText: HTMLElement | null;
 
+  waveCounter: HTMLElement | null;
+  waveNumber: HTMLElement | null;
+  waveLeft: HTMLElement | null;
+
   notebookToast: HTMLElement | null;
   notebookToastText: HTMLElement | null;
 
@@ -126,6 +140,14 @@ interface HudDomRefs {
   skillPointsRemaining: HTMLElement | null;
   skillUnusedCpNote: HTMLElement | null;
   btnConfirmSkills: HTMLButtonElement | null;
+
+  hordeModal: HTMLElement | null;
+  hordeResultTitle: HTMLElement | null;
+  hordeWavesCleared: HTMLElement | null;
+  hordeKnockouts: HTMLElement | null;
+  hordeTally: SVGPathElement | null;
+  btnHordeRetry: HTMLButtonElement | null;
+  btnHordeLeave: HTMLButtonElement | null;
 }
 
 interface HudRenderCache {
@@ -144,6 +166,7 @@ interface HudRenderCache {
   p1ComboText: string;
   p1ComboVisible: boolean;
 
+  p2Visible: boolean;
   p2Name: string;
   p2HpText: string;
   p2HpOffset: string;
@@ -156,6 +179,8 @@ interface HudRenderCache {
   p2ComboText: string;
   p2ComboVisible: boolean;
 
+  waveText: string;
+  waveLeftText: string;
   roundText: string;
   zoomText: string;
   distanceText: string;
@@ -351,6 +376,34 @@ function normalizeStatusBadgeLabel(raw: string): string {
   return upper;
 }
 
+const TALLY_LIMIT = 100;
+
+/** Draws a count as school-notebook tally marks: four strokes, then a fifth across them. */
+function tallyMarks(count: number): { path: string; width: number; height: number } {
+  const groupsPerRow = 10;
+  const shown = Math.min(count, TALLY_LIMIT);
+  // A small, repeatable wobble so no two strokes match
+  const wobble = (i: number): number => ((i * 7919) % 5) - 2;
+  let path = '';
+  for (let i = 0; i < shown; i++) {
+    const group = Math.floor(i / 5);
+    const x = 4 + (group % groupsPerRow) * 34;
+    const y = 4 + Math.floor(group / groupsPerRow) * 28;
+    if (i % 5 === 4) {
+      path += `M${x - 3} ${y + 16 + wobble(i)}L${x + 23} ${y + 3 + wobble(i + 3)}`;
+    } else {
+      const strokeX = x + (i % 5) * 6;
+      path += `M${strokeX + wobble(i) * 0.6} ${y + wobble(i + 1) * 0.6}L${strokeX + wobble(i + 2) * 0.6} ${y + 20}`;
+    }
+  }
+  const groups = Math.ceil(shown / 5);
+  return {
+    path,
+    width: Math.min(groups, groupsPerRow) * 34,
+    height: Math.max(1, Math.ceil(groups / groupsPerRow)) * 28,
+  };
+}
+
 /**
  * Dual-stick radial input controller, compact top circular gauges bridge,
  * consolidated bottom-center menu/settings modal, and end-of-round skill drawer.
@@ -362,13 +415,13 @@ export class InputController {
   private readonly cache: HudRenderCache;
 
   private destroyed = false;
-  private touchControlsVisible = true;
+  private touchControlsVisible: boolean;
 
   // Modal & toast state
   private menuModalOpen = false;
   private avatarModalOpen = false;
   private skillModalOpen = false;
-  private onSelectArenaCallback: ((mode: GameMode) => void) | undefined;
+  private hordeModalOpen = false;
   private activeSkillPrompt: SkillAllocationPrompt | null = null;
   private pendingSkillAdds: SkillStats = {
     speed: 0,
@@ -481,6 +534,8 @@ export class InputController {
   private readonly onModeArenaClickBound: (e: MouseEvent) => void;
   private readonly onModeJourneyClickBound: (e: MouseEvent) => void;
   private readonly onModeHordeClickBound: (e: MouseEvent) => void;
+  private readonly onHordeRetryClickBound: (e: MouseEvent) => void;
+  private readonly onHordeLeaveClickBound: (e: MouseEvent) => void;
   private readonly onMenuModalClickBound: (e: MouseEvent) => void;
   private readonly onAvatarModalClickBound: (e: MouseEvent) => void;
   private readonly onSkillModalClickBound: (e: MouseEvent) => void;
@@ -520,6 +575,10 @@ export class InputController {
       hudDistance: document.getElementById('hud-distance'),
       roundBanner: document.getElementById('round-banner'),
       roundBannerText: document.getElementById('round-banner-text'),
+
+      waveCounter: document.getElementById('wave-counter'),
+      waveNumber: document.getElementById('wave-number'),
+      waveLeft: document.getElementById('wave-left'),
 
       notebookToast: document.getElementById('notebook-toast'),
       notebookToastText: document.getElementById('notebook-toast-text'),
@@ -561,6 +620,14 @@ export class InputController {
       skillPointsRemaining: document.getElementById('skill-points-remaining'),
       skillUnusedCpNote: document.getElementById('skill-unused-cp-note'),
       btnConfirmSkills: document.getElementById('btn-confirm-skills') as HTMLButtonElement | null,
+
+      hordeModal: document.getElementById('horde-over-modal'),
+      hordeResultTitle: document.getElementById('horde-over-title'),
+      hordeWavesCleared: document.getElementById('horde-waves-cleared'),
+      hordeKnockouts: document.getElementById('horde-knockouts'),
+      hordeTally: document.getElementById('horde-tally') as SVGPathElement | null,
+      btnHordeRetry: document.getElementById('btn-horde-retry') as HTMLButtonElement | null,
+      btnHordeLeave: document.getElementById('btn-horde-leave') as HTMLButtonElement | null,
     };
 
     this.cache = {
@@ -579,6 +646,7 @@ export class InputController {
       p1ComboText: '',
       p1ComboVisible: false,
 
+      p2Visible: true,
       p2Name: '',
       p2HpText: '',
       p2HpOffset: '',
@@ -591,6 +659,8 @@ export class InputController {
       p2ComboText: '',
       p2ComboVisible: false,
 
+      waveText: '',
+      waveLeftText: '',
       roundText: '',
       zoomText: '',
       distanceText: '',
@@ -657,7 +727,7 @@ export class InputController {
       const arenaMode = GAME_MODES.arena;
       this.hideMainMenu();
       if (arenaMode.playableInTestLevel) {
-        this.onSelectArenaCallback?.('arena');
+        this.callbacks?.onSelectMode?.('arena');
       }
       this.showToast('1v1 Arena Active — persistent Skills carry across rounds & modes!');
     };
@@ -672,12 +742,18 @@ export class InputController {
     };
 
     this.onModeHordeClickBound = (): void => {
-      const horde = GAME_MODES.horde;
-      if (!horde.playableInTestLevel) {
-        this.showToast(
-          'Horde Mode queued for Milestone 4 — sharpen your build & path in 1v1 Arena!',
-        );
-      }
+      this.hideMainMenu();
+      this.callbacks?.onSelectMode?.('horde');
+    };
+
+    this.onHordeRetryClickBound = (): void => {
+      this.hideHordeResult();
+      this.callbacks?.onResetMatch();
+    };
+
+    this.onHordeLeaveClickBound = (): void => {
+      this.hideHordeResult();
+      this.callbacks?.onSelectMode?.('arena');
     };
 
     this.onMenuModalClickBound = (e: MouseEvent): void => {
@@ -708,16 +784,21 @@ export class InputController {
       this.destroy();
     };
 
+    // Another mode's scene may have left the page showing its own state
+    this.touchControlsVisible = !this.dom.touchControls?.classList.contains('is-hidden');
+    this.resetHudDom();
     this.attachListeners();
     this.syncTouchVisibilityDom();
     this.renderProfileControls();
   }
 
   /**
-   * Returns true whenever any notebook overlay modal (`menu`, `avatar`, or `skill-alloc`) is open.
+   * Returns true whenever any notebook overlay modal (`menu`, `avatar`, `skill-alloc`, or `horde-over`) is open.
    */
   public isModalOpen(): boolean {
-    return this.menuModalOpen || this.avatarModalOpen || this.skillModalOpen;
+    return (
+      this.menuModalOpen || this.avatarModalOpen || this.skillModalOpen || this.hordeModalOpen
+    );
   }
 
   /**
@@ -806,12 +887,9 @@ export class InputController {
   /**
    * Opens the consolidated Notebook Menu, Settings & Fighter Lab modal (`#notebook-menu-modal`).
    */
-  public showMainMenu(onSelectArena?: (mode: GameMode) => void): void {
-    if (this.skillModalOpen) {
+  public showMainMenu(): void {
+    if (this.skillModalOpen || this.hordeModalOpen) {
       return;
-    }
-    if (onSelectArena) {
-      this.onSelectArenaCallback = onSelectArena;
     }
     if (this.avatarModalOpen) {
       this.avatarModalOpen = false;
@@ -842,7 +920,7 @@ export class InputController {
    * Opens the standalone Avatar & Combat Path customizer drawer (`#avatar-modal`).
    */
   public showAvatarDrawer(): void {
-    if (this.skillModalOpen) {
+    if (this.skillModalOpen || this.hordeModalOpen) {
       return;
     }
     if (this.menuModalOpen) {
@@ -897,6 +975,96 @@ export class InputController {
       this.dom.skillAllocModal.hidden = false;
     }
     this.resetAllInputs();
+  }
+
+  /** Shows the parts of the page that belong to a play mode, and marks its card in the menu. */
+  public setMode(mode: GameMode): void {
+    this.dom.btnModeArena?.closest('.mode-card')?.classList.toggle('mode-card--active', mode === 'arena');
+    this.dom.btnModeHorde?.closest('.mode-card')?.classList.toggle('mode-card--active', mode === 'horde');
+    if (this.dom.waveCounter) {
+      this.dom.waveCounter.hidden = mode !== 'horde';
+    }
+    if (this.dom.btnAiMode) {
+      this.dom.btnAiMode.hidden = mode !== 'arena';
+    }
+  }
+
+  public setWave(wave: number, enemiesLeft: number): void {
+    const waveText = `Wave ${wave}`;
+    const leftText = `${enemiesLeft} left`;
+    if (waveText !== this.cache.waveText && this.dom.waveNumber) {
+      this.cache.waveText = waveText;
+      this.dom.waveNumber.textContent = waveText;
+    }
+    if (leftText !== this.cache.waveLeftText && this.dom.waveLeft) {
+      this.cache.waveLeftText = leftText;
+      this.dom.waveLeft.textContent = leftText;
+    }
+  }
+
+  /** Opens the end-of-run page, with buttons to try again or go back to Arena. */
+  public showHordeResult({ wave, wavesCleared, knockouts }: HordeResult): void {
+    this.hideMainMenu();
+    this.hideAvatarDrawer();
+    this.hordeModalOpen = true;
+    const { hordeResultTitle, hordeWavesCleared, hordeKnockouts, hordeTally, hordeModal } = this.dom;
+    if (hordeResultTitle) {
+      hordeResultTitle.textContent = `YOU FELL ON WAVE ${wave}`;
+    }
+    if (hordeWavesCleared) {
+      hordeWavesCleared.textContent = String(wavesCleared);
+    }
+    if (hordeKnockouts) {
+      hordeKnockouts.textContent = String(knockouts);
+    }
+    if (hordeTally) {
+      const { path, width, height } = tallyMarks(knockouts);
+      hordeTally.setAttribute('d', path);
+      const svg = hordeTally.ownerSVGElement;
+      svg?.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      svg?.setAttribute('width', String(width));
+      svg?.setAttribute('height', String(height));
+      svg?.toggleAttribute('hidden', knockouts === 0);
+    }
+    if (hordeModal) {
+      hordeModal.hidden = false;
+    }
+  }
+
+  private hideHordeResult(): void {
+    this.hordeModalOpen = false;
+    if (this.dom.hordeModal) {
+      this.dom.hordeModal.hidden = true;
+    }
+    this.resetAllInputs();
+  }
+
+  /** Puts the page in the state that a new render cache assumes. */
+  private resetHudDom(): void {
+    const { dom } = this;
+    for (const gauge of [dom.p1CircleHud, dom.p2CircleHud]) {
+      gauge?.classList.remove('is-low-hp', 'is-special-ready');
+    }
+    if (dom.p2CircleHud) {
+      dom.p2CircleHud.style.visibility = '';
+    }
+    dom.rightCombatStick?.classList.remove('is-special-ready', 'is-grapple-ready');
+    dom.rightSpecialHoldArc?.classList.remove('is-ready');
+    dom.roundBanner?.classList.remove('is-visible');
+    for (const element of [
+      dom.p1SpecialsStars,
+      dom.p2SpecialsStars,
+      dom.p1Combo,
+      dom.p2Combo,
+      dom.btnFire,
+      dom.btnSwapWeapon,
+    ]) {
+      if (element) {
+        element.hidden = true;
+      }
+    }
+    dom.p1StatusRow?.replaceChildren();
+    dom.p2StatusRow?.replaceChildren();
   }
 
   /**
@@ -1087,6 +1255,13 @@ export class InputController {
     }
 
     // Player 2 Name & Circular Gauge
+    if (snapshot.p2Visible !== this.cache.p2Visible) {
+      this.cache.p2Visible = snapshot.p2Visible;
+      if (this.dom.p2CircleHud) {
+        this.dom.p2CircleHud.style.visibility = snapshot.p2Visible ? '' : 'hidden';
+      }
+    }
+
     if (snapshot.p2Name !== this.cache.p2Name) {
       this.cache.p2Name = snapshot.p2Name;
       if (this.dom.p2Name) {
@@ -1266,6 +1441,8 @@ export class InputController {
     this.dom.btnModeArena?.removeEventListener('click', this.onModeArenaClickBound);
     this.dom.btnModeJourney?.removeEventListener('click', this.onModeJourneyClickBound);
     this.dom.btnModeHorde?.removeEventListener('click', this.onModeHordeClickBound);
+    this.dom.btnHordeRetry?.removeEventListener('click', this.onHordeRetryClickBound);
+    this.dom.btnHordeLeave?.removeEventListener('click', this.onHordeLeaveClickBound);
     this.dom.menuModal?.removeEventListener('click', this.onMenuModalClickBound);
     this.dom.avatarModal?.removeEventListener('click', this.onAvatarModalClickBound);
     this.dom.skillAllocModal?.removeEventListener('click', this.onSkillModalClickBound);
@@ -1306,6 +1483,8 @@ export class InputController {
     this.dom.btnModeArena?.addEventListener('click', this.onModeArenaClickBound);
     this.dom.btnModeJourney?.addEventListener('click', this.onModeJourneyClickBound);
     this.dom.btnModeHorde?.addEventListener('click', this.onModeHordeClickBound);
+    this.dom.btnHordeRetry?.addEventListener('click', this.onHordeRetryClickBound);
+    this.dom.btnHordeLeave?.addEventListener('click', this.onHordeLeaveClickBound);
     this.dom.menuModal?.addEventListener('click', this.onMenuModalClickBound);
     this.dom.avatarModal?.addEventListener('click', this.onAvatarModalClickBound);
     this.dom.skillAllocModal?.addEventListener('click', this.onSkillModalClickBound);

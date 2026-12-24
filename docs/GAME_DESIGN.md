@@ -26,7 +26,7 @@ Test Level v2 delivers the vertical-slice **1v1 Arena Mode** combat and progress
   - **Tap the center** up close to grapple (`G` on a keyboard). The center lights up when the opponent is in range.
   - The sticks show icons only: fist, foot, explosion, shield and grabbing hand. The full move list is in the menu.
 - **Special-Ready Flames**: hand-drawn flames surround any fighter with a Special ready.
-- **Mode Selector & Lab Drawers**: In-game notebook overlays expose Arena Mode alongside roadmap previews for Journey Mode and Horde Mode, plus live Avatar & Combat Path switching without losing match flow.
+- **Mode Selector & Lab Drawers**: In-game notebook overlays expose Arena Mode and Horde Mode alongside a roadmap preview for Journey Mode, plus live Avatar & Combat Path switching without losing match flow.
 
 ### 1.2 Persistent 4-Stat Skill Structure (`0..10` per Stat)
 Persisted in `localStorage` (`stickwarriors.profile.v2`) via `PlayerProfile`, core fighter attributes carry across matches and modes (`MAX_STAT = 10`):
@@ -99,11 +99,21 @@ The first tap grabs at once. The hold waits `240ms` for each further tap, then p
 The rules live in `src/sim` and never touch Phaser or drawing. `npm test` runs their tests.
 - `FightSim.step(inputs)` advances the fight by 1/60 second. `inputs` maps fighter ids to an `InputState`.
 - Any number of fighters can join with `addFighter()`. Each has a `team`; teammates can't hurt each other. One strike hits only the closest opponent it reaches.
-- Each step reports events, such as strikes and pickups. `DuelScene` turns them into effects.
-- `ArenaMatch` adds Arena's rounds on top. Other modes can wrap `FightSim` with their own rules.
+- Each step reports events, such as strikes and pickups. `FightScene` turns them into effects.
+- `ArenaMatch` adds Arena's rounds on top, and `HordeMatch` adds Horde's waves.
+- `FightScene` holds what every mode's screen shares. `ArenaScene` and `HordeScene` add the rest.
 - The same inputs and the same seeded `random` give the same fight, which online play and replays can rely on.
 
-### 1.11 Known Balance Work
+### 1.11 Horde Mode
+Endless waves until the player falls, then an end screen with the wave reached, knockouts and a retry. Values live in `src/data/hordeWaves.ts`. **They are all first guesses**, apart from the rank multipliers in `ENEMY_RANKS`.
+
+- **Waves**: wave 1 is 2 Grunts, and each wave adds one enemy, up to 10. Minions join from wave 2 and Warriors from wave 4. One Elite leads every fifth wave.
+- **Crowd**: 2 enemies are on the page at once at first, then 3, then 4. Only the closest 1 to 3 may attack; the rest keep their distance until their turn.
+- **Enemy strength**: health is the rank's share of a normal fighter's, times `0.45`. Skills are the rank's share of the player's own, plus a point every 4 waves. Lower ranks also attack, block and use Specials less often, and Grunts never chain strikes.
+- **Between waves**: the player heals 30%. Every third wave is a break: 60% healing, a new crate, and unused Combat Points become Skill Points.
+- Falling ends the run without turning unused Combat Points into Skill Points.
+
+### 1.12 Known Balance Work
 - Every fighter now starts with `200` HP, doubled from `100` so rounds last long enough to earn and use Specials. Longer rounds also leave more unspent Combat Points, so skill gains may need slowing.
 
 ---
@@ -120,9 +130,10 @@ The data schemas in `src/data/gameDesign.ts` and state transitions in `src/progr
   - **Level 15**: `2.5×` (`+150%`)
   - **Level 30**: `4.0×` (`+300%` apex betrayal showdown)
 
-### 2.2 Horde Mode — Endless Wave Survival & Build Breaks (Milestone 4 / Stage 3)
-- **Wave Escalation**: Continuous multi-enemy survival waves drawing from the 4-tier Enemy Rank pool across widening notebook arenas.
-- **Tactical Build Breaks & Supply Crates**: Scheduled breathers after wave milestones drop multi-item supply crates, letting players allocate newly banked Skill Points, swap path loadouts, and place/repair field barricades before the next surge.
+### 2.2 Horde Mode — Next Additions (Milestone 4 / Stage 3)
+The playable version is described in 1.11. Still to come:
+- **Widening Arenas**: Later waves open up more of the notebook.
+- **Fuller Build Breaks**: Multi-item supply crates, swapping path loadouts, and placing/repairing field barricades before the next surge.
 
 ### 2.3 Complete 4-Path Loadout Decks & "Got Your Back" Defense Items
 `COMBAT_PATHS` defines exact slot budgets per specialization:

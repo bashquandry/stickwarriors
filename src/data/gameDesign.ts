@@ -292,9 +292,9 @@ export const GAME_MODES: Record<GameMode, GameModeSpec> = {
     id: 'horde',
     title: 'Horde Mode',
     subtitle: 'Wave Survival & Build Breaks',
-    playableInTestLevel: false,
+    playableInTestLevel: true,
     summary:
-      'Escalating Grunt-to-Elite wave endurance punctuated by tactical build breaks to allocate earned Skill Points and restock path loadouts.',
+      'Endless waves of Grunts, Minions, Warriors and Elites, with a break every few waves to spend earned Skill Points.',
   },
 };
 

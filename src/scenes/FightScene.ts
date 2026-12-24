@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
-import type { AttackBox, AvatarAppearance, CombatPath, InputState, StageConfig } from '../types';
-import { COMBAT_PATHS, MAX_STAT, GRAPPLE_MOVES, POINTS_PER_SKILL_POINT } from '../data/gameDesign';
+import type { AttackBox, AvatarAppearance, CombatPath, GameMode, InputState, StageConfig } from '../types';
+import { COMBAT_PATHS, GRAPPLE_MOVES, MAX_STAT, POINTS_PER_SKILL_POINT } from '../data/gameDesign';
 import { skillPointsFromUnused } from '../progression/CombatPoints';
 import { PlayerProfile } from '../progression/PlayerProfile';
 import { SketchGraphics } from '../rendering/SketchGraphics';
@@ -8,10 +8,8 @@ import { NotebookStage } from '../world/NotebookStage';
 import { ObstacleField } from '../world/Obstacles';
 import { ItemPickups } from '../world/ItemPickups';
 import { StickFighter } from '../entities/StickFighter';
-import { SparringAI, type SparringMode } from '../ai/SparringAI';
 import { InputController } from '../input/InputController';
 import { DuelCameraController } from '../camera/DuelCameraController';
-import { ArenaMatch } from '../sim/ArenaMatch';
 import type { Fighter } from '../sim/Fighter';
 import { FightSim, type FightEvent } from '../sim/FightSim';
 import { FixedStepper, STEP_SEC } from '../sim/FixedStepper';
@@ -41,28 +39,20 @@ interface FloatingCallout {
   baseScale: number;
 }
 
-const AI_MODE_SEQUENCE: ReadonlyArray<SparringMode> = ['ai_brawler', 'active_guard', 'dummy'];
+export const PLAYER_TEAM = 1;
 
-const PLAYER_TEAM = 1;
-const RIVAL_TEAM = 2;
-
-function rivalAppearance(roundNumber: number): AvatarAppearance {
-  // Rival visual progression on Round 2+ (armored torso + hand shapes + helmet)
-  return {
-    inkColor: 0x7f1d1d,
-    accentColor: 0xdc2626,
-    headSolid: roundNumber >= 3,
-    headAccessory: roundNumber >= 2 ? 'helmet' : 'cap',
-    hasArmor: roundNumber >= 2,
-  };
-}
+/** Scene keys by play mode. */
+export const MODE_SCENES: Partial<Record<GameMode, string>> = {
+  arena: 'ArenaScene',
+  horde: 'HordeScene',
+};
 
 /**
- * Main 1v1 notebook stick-fighter Arena scene. The fight itself runs in src/sim. This scene
- * feeds it input in fixed steps, draws its state, turns its events into effects, and handles
- * the player's saved profile and between-round Skill allocation.
+ * Everything the play modes share. The fight itself runs in src/sim. This scene feeds it input
+ * in fixed steps, draws its state, turns its events into effects, and handles the player's saved
+ * profile and Skill allocation. Each mode adds its own opponents and flow.
  */
-export class DuelScene extends Phaser.Scene {
+export abstract class FightScene extends Phaser.Scene {
   public readonly stageConfig: StageConfig = {
     worldLeft: -900,
     worldRight: 900,
@@ -73,15 +63,16 @@ export class DuelScene extends Phaser.Scene {
   public stage!: NotebookStage;
   public obstacles!: ObstacleField;
   public pickups!: ItemPickups;
-  public match!: ArenaMatch;
+  public sim!: FightSim;
   public p1!: Fighter;
-  public p2!: Fighter;
-  private p1View!: StickFighter;
-  private p2View!: StickFighter;
-  public sparringAi!: SparringAI;
   public inputController!: InputController;
   public cameraController!: DuelCameraController;
 
+  protected readonly views = new Map<Fighter, StickFighter>();
+  protected bannerText = '';
+  protected bannerTimerSec = 0;
+
+  private readonly mode: GameMode;
   private fxGraphics!: Phaser.GameObjects.Graphics;
   private bursts: ImpactBurst[] = [];
   private callouts: FloatingCallout[] = [];
@@ -89,12 +80,25 @@ export class DuelScene extends Phaser.Scene {
 
   private readonly stepper = new FixedStepper();
   private readonly inputLatch = new InputLatch();
-  private fightBannerTimerSec = 0;
-  private bannerText = '';
 
-  public constructor() {
-    super({ key: 'DuelScene' });
+  protected constructor(mode: GameMode) {
+    super({ key: MODE_SCENES[mode] });
+    this.mode = mode;
   }
+
+  /** Sets up this mode's opponents and starts its first fight. */
+  protected abstract startMode(): void;
+  /** Runs one fixed step of the fight and shows what happened in it. */
+  protected abstract stepFight(playerInput: InputState): void;
+  /** Starts this mode over from the beginning. */
+  protected abstract restart(): void;
+  protected abstract cycleAiMode(): void;
+  /** Whether the player can hurt and grab opponents now. */
+  protected abstract get isFightOn(): boolean;
+  /** The opponent shown on the right-hand gauge. */
+  protected abstract get shownOpponent(): Fighter | null;
+  protected abstract get roundText(): string;
+  protected abstract get aiModeLabel(): string;
 
   public create(): void {
     this.profile = PlayerProfile.load();
@@ -102,6 +106,7 @@ export class DuelScene extends Phaser.Scene {
     this.stage = new NotebookStage(this, this.stageConfig);
 
     const sim = new FightSim(this.stageConfig);
+    this.sim = sim;
     this.obstacles = new ObstacleField(this, this.stageConfig, sim.obstacles);
     this.pickups = new ItemPickups(this, sim.pickups);
 
@@ -121,26 +126,15 @@ export class DuelScene extends Phaser.Scene {
       this.p1.xp = this.profile.totalXp % 100;
     }
 
-    this.p2 = sim.addFighter({
-      id: 'p2',
-      name: 'RIVAL',
-      team: RIVAL_TEAM,
-      startX: 180,
-      facing: -1,
-      combatPath: 'fighter',
-    });
-
-    this.p1View = new StickFighter(this, this.p1, this.profile.appearance);
-    this.p2View = new StickFighter(this, this.p2, rivalAppearance(1));
-
-    this.sparringAi = new SparringAI('ai_brawler');
+    this.addView(this.p1, this.profile.appearance);
 
     this.inputController = new InputController(this, {
       onCycleAiMode: () => this.cycleAiMode(),
-      onResetMatch: () => this.resetMatch(),
+      onResetMatch: () => this.restart(),
+      onSelectMode: (mode: GameMode) => this.selectMode(mode),
       onChangeAppearance: (patch: Partial<AvatarAppearance>) => {
         this.profile.setAppearance(patch);
-        this.p1View.setAppearance(this.profile.appearance);
+        this.views.get(this.p1)?.setAppearance(this.profile.appearance);
         this.inputController.syncProfileState(
           this.profile.appearance,
           this.profile.combatPath,
@@ -162,6 +156,7 @@ export class DuelScene extends Phaser.Scene {
       },
     });
 
+    this.inputController.setMode(this.mode);
     this.inputController.syncProfileState(
       this.profile.appearance,
       this.profile.combatPath,
@@ -173,13 +168,8 @@ export class DuelScene extends Phaser.Scene {
     this.fxGraphics = this.add.graphics();
     this.fxGraphics.setDepth(26);
 
-    // Start immediately playable in 1v1 Arena Mode without blocking startup behind a modal.
-    this.match = new ArenaMatch(sim, [
-      { fighter: this.p1, x: -180, facing: 1 },
-      { fighter: this.p2, x: 180, facing: -1 },
-    ]);
-    this.onRoundStart();
-    this.cameraController.snapToFighters([this.p1, this.p2]);
+    this.startMode();
+    this.snapCamera();
 
     this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.cleanup, this);
@@ -203,7 +193,8 @@ export class DuelScene extends Phaser.Scene {
       this.inputLatch.push(playerInput);
       const steps = this.stepper.advance(dtSec);
       for (let i = 0; i < steps && !this.inputController.isModalOpen(); i++) {
-        this.stepMatch();
+        this.stepFight(this.inputLatch.take());
+        this.saveStoredSpecials();
       }
       this.updateEffects(dtSec);
     }
@@ -212,74 +203,60 @@ export class DuelScene extends Phaser.Scene {
     this.pushHudSnapshot();
   }
 
-  /** Runs one fixed step of the fight and shows what happened in it. */
-  private stepMatch(): void {
-    const { match } = this;
-    const inputs = new Map<string, InputState>([[this.p1.id, this.inputLatch.take()]]);
-    if (match.acceptsInput) {
-      inputs.set(this.p2.id, this.sparringAi.computeInput(STEP_SEC, this.p2, this.p1));
-    }
-
-    const phaseBefore = match.phase;
-    const wasFrozen = match.sim.isFrozen;
-    match.step(inputs);
-
-    if (match.phase === 'fight' && !wasFrozen && phaseBefore === 'fight') {
-      this.fightBannerTimerSec -= STEP_SEC;
-      if (this.fightBannerTimerSec <= 0) {
-        this.bannerText = '';
-      }
-    }
-    for (const event of match.sim.takeEvents()) {
-      this.showEvent(event);
-    }
-    // Persist whenever P1 gains or spends a stored special charge
+  /** Persists whenever the player gains or spends a stored special charge. */
+  private saveStoredSpecials(): void {
     if (this.p1.storedSpecials !== this.profile.storedSpecials) {
       this.profile.storedSpecials = this.p1.storedSpecials;
       this.profile.save();
     }
-    if (match.phase !== phaseBefore) {
-      if (match.phase === 'ko') {
-        this.showKo();
-      } else if (match.phase === 'between_rounds') {
-        this.finishRound();
-      }
+  }
+
+  protected showEvents(): void {
+    for (const event of this.sim.takeEvents()) {
+      this.showEvent(event);
     }
   }
 
-  private drawFight(dtSec: number, isPaused: boolean): void {
+  protected addView(fighter: Fighter, appearance: AvatarAppearance): StickFighter {
+    const view = new StickFighter(this, fighter, appearance);
+    this.views.set(fighter, view);
+    return view;
+  }
+
+  protected removeView(fighter: Fighter): void {
+    this.views.get(fighter)?.destroy();
+    this.views.delete(fighter);
+  }
+
+  /** What the camera keeps in view. */
+  protected get cameraSubjects(): readonly { readonly x: number; readonly y: number }[] {
+    return [...this.views.values()];
+  }
+
+  protected snapCamera(): void {
+    this.cameraController.snapToFighters(this.sim.fighters);
+  }
+
+  private selectMode(mode: GameMode): void {
+    const sceneKey = MODE_SCENES[mode];
+    if (sceneKey && mode !== this.mode) {
+      this.scene.start(sceneKey);
+    }
+  }
+
+  protected drawFight(dtSec: number, isPaused: boolean): void {
     const { blend } = this.stepper;
-    const { sim } = this.match;
+    const { sim } = this;
     // Effects are drawn for the time on screen, which can be just behind the latest step
     const drawnTimeMs = sim.timeMs - (1 - blend) * STEP_SEC * 1000;
     this.obstacles.update(drawnTimeMs);
     this.pickups.update(isPaused ? 0 : dtSec, drawnTimeMs);
-    this.p1View.draw(blend);
-    this.p2View.draw(blend);
-    this.cameraController.update(dtSec, [this.p1View, this.p2View]);
+    for (const view of this.views.values()) {
+      view.draw(blend);
+    }
+    this.cameraController.update(dtSec, this.cameraSubjects);
     this.inputController.setWeapon(this.p1.armedCyberShots, this.p1.hasGunOut);
-    this.inputController.setGrappleReady(this.match.phase === 'fight' && sim.canGrab(this.p1));
-  }
-
-  public cycleAiMode(): void {
-    const current = this.sparringAi.getMode();
-    const currentIdx = AI_MODE_SEQUENCE.indexOf(current);
-    const nextMode = AI_MODE_SEQUENCE[(currentIdx + 1) % AI_MODE_SEQUENCE.length];
-    this.sparringAi.setMode(nextMode);
-    this.pushHudSnapshot();
-  }
-
-  public resetMatch(): void {
-    // Reset session-only Combat Points while preserving persistent profile stats, path, appearance & stored specials
-    this.p1.addCombatPoints(-this.p1.combatPoints);
-    this.p2.addCombatPoints(-this.p2.combatPoints);
-    this.p2.storedSpecials = 0;
-    this.p1.storedSpecials = this.profile.storedSpecials;
-
-    this.match.restart();
-    this.onRoundStart();
-    this.cameraController.snapToFighters([this.p1, this.p2]);
-    this.pushHudSnapshot();
+    this.inputController.setGrappleReady(this.isFightOn && sim.canGrab(this.p1));
   }
 
   private showEvent(event: FightEvent): void {
@@ -299,8 +276,8 @@ export class DuelScene extends Phaser.Scene {
     }
   }
 
-  private appearanceOf(fighter: Fighter): AvatarAppearance {
-    return (fighter === this.p1 ? this.p1View : this.p2View).getAppearance();
+  protected appearanceOf(fighter: Fighter): AvatarAppearance {
+    return this.views.get(fighter)?.getAppearance() ?? this.profile.appearance;
   }
 
   private showCrateHit({ attacker, hit }: EventOf<'crate'>): void {
@@ -341,24 +318,21 @@ export class DuelScene extends Phaser.Scene {
     }
   }
 
-  /** Applies the player's saved build and the rival's look once a round has been set up. */
-  private onRoundStart(): void {
-    this.clearEffects();
-    this.obstacles.reset();
-    this.pickups.clear();
-
-    this.p1View.setAppearance(this.profile.appearance);
+  /** Gives the player's fighter its saved look, path, Skills and stored specials. */
+  protected applyProfile(): void {
+    this.views.get(this.p1)?.setAppearance(this.profile.appearance);
     this.p1.setCombatPath(this.profile.combatPath);
     this.p1.applySkillStats(this.profile.stats);
     this.p1.storedSpecials = this.profile.storedSpecials;
-    this.p2View.setAppearance(rivalAppearance(this.match.roundNumber));
-
-    this.fightBannerTimerSec = 0.65;
-    this.bannerText = `${this.getRoundLabel(this.match.roundNumber).toUpperCase()} — FIGHT!`;
   }
 
-  /** Turns unspent Combat Points into Skill Points, then moves on to the next round. */
-  private finishRound(): void {
+  protected saveXp(): void {
+    this.profile.totalXp = Math.max(0, (this.p1.skillLevel - 1) * 100 + this.p1.xp);
+    this.profile.save();
+  }
+
+  /** Turns unspent Combat Points into Skill Points for the player to spend, then calls `onDone`. */
+  protected spendCombatPoints(onDone: () => void): void {
     const { stats } = this.profile;
     const remainingStatCap =
       MAX_STAT * 4 - (stats.speed + stats.strength + stats.endurance + stats.intuition);
@@ -367,7 +341,7 @@ export class DuelScene extends Phaser.Scene {
       skillPointsFromUnused(this.p1.combatPoints),
     );
     if (earnedSkillPts <= 0) {
-      this.advanceToNextRound();
+      onDone();
       return;
     }
 
@@ -378,56 +352,15 @@ export class DuelScene extends Phaser.Scene {
       currentStats: { ...stats },
       unusedCombatPoints: this.p1.combatPoints,
       onConfirm: (added) => {
-        if (this.match.phase !== 'between_rounds') {
-          return;
-        }
         this.profile.applyStatPoints(added);
         this.inputController.syncProfileState(
           this.profile.appearance,
           this.profile.combatPath,
           this.profile.stats,
         );
-        this.advanceToNextRound();
+        onDone();
       },
     });
-  }
-
-  private advanceToNextRound(): void {
-    this.match.startNextRound();
-    this.onRoundStart();
-    this.pushHudSnapshot();
-  }
-
-  private showKo(): void {
-    this.fightBannerTimerSec = 0;
-    this.cameraController.addShake(10.5);
-
-    this.profile.totalXp = Math.max(0, (this.p1.skillLevel - 1) * 100 + this.p1.xp);
-    this.profile.save();
-
-    const winningTeam = this.match.lastWinner;
-    if (winningTeam === null) {
-      const midX = (this.p1.x + this.p2.x) * 0.5;
-      const midY = Math.min(this.p1.y, this.p2.y) - 95;
-      this.spawnImpactBurst(midX, midY, 54, 10, 0x1f2937, 0xb91c1c, false);
-      this.spawnCallout(midX, midY - 20, 'DOUBLE K.O.!', '#1f2937', true);
-      this.bannerText = 'DOUBLE K.O.!';
-      return;
-    }
-
-    const playerWon = winningTeam === PLAYER_TEAM;
-    const loser = playerWon ? this.p2 : this.p1;
-    const { accentColor, inkColor } = this.appearanceOf(playerWon ? this.p1 : this.p2);
-    this.spawnImpactBurst(loser.x, loser.y - 78, 56, 11, accentColor, inkColor, false);
-    this.spawnCallout(
-      loser.x,
-      loser.y - 115,
-      'K.O.!',
-      playerWon ? this.hexToCss(accentColor) : '#b91c1c',
-      true,
-    );
-    const matchText = playerWon ? 'K.O.! — YOU WIN THE MATCH!' : 'K.O.! — RIVAL WINS MATCH!';
-    this.bannerText = this.match.hasWonMatch(winningTeam) ? matchText : 'K.O.!';
   }
 
   private showGrapple({ attacker, move, result, x, y }: EventOf<'grapple'>): void {
@@ -527,11 +460,11 @@ export class DuelScene extends Phaser.Scene {
     }
   }
 
-  private hexToCss(hexColor: number): string {
+  protected hexToCss(hexColor: number): string {
     return `#${(hexColor & 0xffffff).toString(16).padStart(6, '0')}`;
   }
 
-  private spawnImpactBurst(
+  protected spawnImpactBurst(
     x: number,
     y: number,
     maxRadius: number,
@@ -549,12 +482,12 @@ export class DuelScene extends Phaser.Scene {
       rays,
       primaryColor,
       secondaryColor,
-      seed: Math.floor(this.match.sim.timeMs * 0.13) + this.bursts.length * 37 + this.calloutSalt * 17,
+      seed: Math.floor(this.sim.timeMs * 0.13) + this.bursts.length * 37 + this.calloutSalt * 17,
       blocked,
     });
   }
 
-  private spawnCallout(
+  protected spawnCallout(
     x: number,
     y: number,
     label: string,
@@ -670,7 +603,7 @@ export class DuelScene extends Phaser.Scene {
     }
   }
 
-  private clearEffects(): void {
+  protected clearEffects(): void {
     this.bursts.length = 0;
     if (this.fxGraphics) {
       this.fxGraphics.clear();
@@ -681,28 +614,8 @@ export class DuelScene extends Phaser.Scene {
     this.callouts.length = 0;
   }
 
-  private getRoundLabel(roundNum: number): string {
-    if (roundNum === 1) {
-      return 'Round 1';
-    }
-    if (roundNum === 2) {
-      return 'Round 2';
-    }
-    return 'Final Round';
-  }
-
-  private getHudRoundText(): string {
-    const { roundNumber } = this.match;
-    const label = this.getRoundLabel(roundNumber);
-    const p1Wins = this.match.roundsWon(PLAYER_TEAM);
-    const p2Wins = this.match.roundsWon(RIVAL_TEAM);
-    if (p1Wins === 0 && p2Wins === 0 && roundNumber === 1) {
-      return label;
-    }
-    return `${label} (${p1Wins}-${p2Wins})`;
-  }
-
-  private pushHudSnapshot(): void {
+  protected pushHudSnapshot(): void {
+    const rival = this.shownOpponent;
     this.inputController.updateHud({
       p1Name: this.p1.name,
       p1Hp: Math.max(0, Math.ceil(this.p1.hp)),
@@ -717,36 +630,38 @@ export class DuelScene extends Phaser.Scene {
       p1SpeedBoostMs: Math.max(0, Math.round(this.p1.getSpeedBoostMs())),
       p1Hobbles: this.p1.getActiveHobbleLabels(),
       p1PathLabel: COMBAT_PATHS[this.p1.combatPath].label,
-      p2Name: this.p2.name,
-      p2Hp: Math.max(0, Math.ceil(this.p2.hp)),
-      p2MaxHp: this.p2.maxHp,
-      p2Stamina: Math.max(0, Math.round(this.p2.stamina)),
-      p2Combo: this.p2.comboCount,
-      p2CombatPoints: Math.round(this.p2.combatPoints),
-      p2StoredSpecials: this.p2.storedSpecials,
-      p2Hobbles: this.p2.getActiveHobbleLabels(),
-      roundText: this.getHudRoundText(),
+      p2Visible: rival !== null,
+      p2Name: rival?.name ?? '',
+      p2Hp: Math.max(0, Math.ceil(rival?.hp ?? 0)),
+      p2MaxHp: rival?.maxHp ?? 1,
+      p2Stamina: Math.max(0, Math.round(rival?.stamina ?? 0)),
+      p2Combo: rival?.comboCount ?? 0,
+      p2CombatPoints: Math.round(rival?.combatPoints ?? 0),
+      p2StoredSpecials: rival?.storedSpecials ?? 0,
+      p2Hobbles: rival?.getActiveHobbleLabels() ?? [],
+      roundText: this.roundText,
       bannerText: this.bannerText,
       zoom: this.cameraController.getCurrentZoom(),
-      distance: Math.round(Math.abs(this.p1.x - this.p2.x)),
-      aiModeLabel: this.sparringAi.getModeLabel(),
+      distance: Math.round(Math.abs(this.p1.x - (rival?.x ?? this.p1.x))),
+      aiModeLabel: this.aiModeLabel,
     });
   }
 
   private handleResize(): void {
-    if (this.match && this.cameraController) {
-      this.cameraController.snapToFighters([this.p1, this.p2]);
+    if (this.cameraController) {
+      this.snapCamera();
     }
   }
 
-  private cleanup(): void {
+  protected cleanup(): void {
     this.scale.off(Phaser.Scale.Events.RESIZE, this.handleResize, this);
     this.clearEffects();
     if (this.inputController) {
       this.inputController.destroy();
     }
-    this.p1View?.destroy();
-    this.p2View?.destroy();
+    for (const fighter of [...this.views.keys()]) {
+      this.removeView(fighter);
+    }
     if (this.pickups) {
       this.pickups.destroy();
     }
