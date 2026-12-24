@@ -145,6 +145,7 @@ export class Fighter {
   public hobbles: ActiveHobbles;
   public stunMeter: number;
   public armedCyberShots: number;
+  private gunDrawn = false;
 
   public action: FighterAction;
   public isGrounded: boolean;
@@ -282,11 +283,19 @@ export class Fighter {
   }
 
   public canUseSpecial(): boolean {
-    return (
-      this.combatPoints >= SPECIAL_COST ||
-      this.storedSpecials > 0 ||
-      this.armedCyberShots > 0
-    );
+    return this.combatPoints >= SPECIAL_COST || this.storedSpecials > 0;
+  }
+
+  /** True while a loaded gun is in hand, rather than put away. */
+  public get hasGunOut(): boolean {
+    return this.armedCyberShots > 0 && this.gunDrawn;
+  }
+
+  /** Puts a loaded gun away, or takes it back out. */
+  public swapWeapon(): void {
+    if (this.armedCyberShots > 0 && this.action !== 'ko') {
+      this.gunDrawn = !this.gunDrawn;
+    }
   }
 
   public applySpeedBoost(durationMs: number): void {
@@ -300,6 +309,7 @@ export class Fighter {
   public tryPickupWeapon(kind: 'cyber_gun'): 'equipped' | 'frustrated' {
     if (kind === 'cyber_gun' && this.combatPath === 'cyber') {
       this.armedCyberShots += 2;
+      this.gunDrawn = true;
       return 'equipped';
     }
 
@@ -457,7 +467,13 @@ export class Fighter {
 
     this.pendingGrappleTaps += input.grappleTaps ?? 0;
 
-    // 1. Special Move (Cyber Gun energy beam or Haymaker Rush)
+    // 1. Gunshot, then Special Move (Haymaker Rush)
+    if (this.isGrounded && input.fireJustPressed && this.hasGunOut) {
+      this.armedCyberShots -= 1;
+      this.startSpecialMove('cyber_shot');
+      this.integratePhysics(dt);
+      return;
+    }
     if (this.isGrounded && input.specialJustPressed && this.canUseSpecial()) {
       this.startSpecial();
       this.integratePhysics(dt);
@@ -1268,7 +1284,8 @@ export class Fighter {
       return input;
     }
 
-    const canStart = this.isGrounded || (!this.airAttackUsed && !buffered.specialJustPressed);
+    const needsGround = buffered.specialJustPressed || buffered.fireJustPressed;
+    const canStart = this.isGrounded || (!this.airAttackUsed && !needsGround);
     if (!canStart) {
       return input;
     }
@@ -1284,6 +1301,7 @@ export class Fighter {
       punchJustPressed: buffered.punchJustPressed,
       kickJustPressed: buffered.kickJustPressed,
       specialJustPressed: buffered.specialJustPressed,
+      fireJustPressed: buffered.fireJustPressed,
       rightStickAttack: buffered.rightStickAttack,
       grappleTaps: buffered.grappleTaps,
     };
@@ -1431,19 +1449,15 @@ export class Fighter {
   }
 
   private startSpecial(): void {
-    let kind: AttackKind;
-    if (this.armedCyberShots > 0) {
-      this.armedCyberShots -= 1;
-      kind = 'cyber_shot';
-    } else {
-      if (this.combatPoints >= SPECIAL_COST) {
-        this.combatPoints = clamp(this.combatPoints - SPECIAL_COST, 0, MAX_COMBAT_POINTS);
-      } else if (this.storedSpecials > 0) {
-        this.storedSpecials -= 1;
-      }
-      kind = 'special_rush';
+    if (this.combatPoints >= SPECIAL_COST) {
+      this.combatPoints = clamp(this.combatPoints - SPECIAL_COST, 0, MAX_COMBAT_POINTS);
+    } else if (this.storedSpecials > 0) {
+      this.storedSpecials -= 1;
     }
+    this.startSpecialMove('special_rush');
+  }
 
+  private startSpecialMove(kind: 'special_rush' | 'cyber_shot'): void {
     const spec = ATTACK_SPECS[kind];
     this.action = 'special';
     this.isBlocking = false;
@@ -1918,6 +1932,7 @@ function hasAttackIntent(input: InputState): boolean {
     input.punchJustPressed ||
     input.kickJustPressed ||
     input.specialJustPressed ||
+    Boolean(input.fireJustPressed) ||
     (input.grappleTaps ?? 0) > 0 ||
     (input.rightStickAttack ?? null) !== null
   );

@@ -104,6 +104,10 @@ interface HudDomRefs {
   leftThumbPad: HTMLElement | null;
   leftThumbNub: HTMLElement | null;
 
+  btnFire: HTMLButtonElement | null;
+  btnFireShots: HTMLElement | null;
+  btnSwapWeapon: HTMLButtonElement | null;
+
   rightCombatStick: HTMLElement | null;
   rightStickNub: HTMLElement | null;
   rightStickActiveWedge: SVGPathElement | null;
@@ -166,7 +170,7 @@ const CP_RING_CIRCUMFERENCE = 2 * Math.PI * 16.5;
 const QUICK_DODGE_TAP_MS = 180;
 const TOAST_DURATION_MS = 2450;
 
-/** Where a thumb landed, and the radius of its stick, in screen pixels. */
+/** The fixed center and radius of an on-screen stick, in screen pixels. */
 interface StickOrigin {
   x: number;
   y: number;
@@ -302,6 +306,12 @@ function resolveKeyCode(e: KeyboardEvent): string {
     case 'i':
     case 'I':
       return 'KeyI';
+    case 'f':
+    case 'F':
+      return 'KeyF';
+    case 'q':
+    case 'Q':
+      return 'KeyQ';
     case ' ':
       return 'Space';
     case 'Control':
@@ -420,6 +430,12 @@ export class InputController {
   private rightStickOrigin: StickOrigin | null = null;
   private rightZone: StickZone | null = null;
   private grappleTapsQueued = 0;
+
+  // Gun buttons, shared by touch and keyboard
+  private gunShots = 0;
+  private gunOut = false;
+  private fireQueued = false;
+  private swapWeaponQueued = false;
   /** When the current touch began, or null once it can no longer be a tap. */
   private rightTapStartMs: number | null = null;
   private rightStickArmedFromInner = true;
@@ -451,6 +467,9 @@ export class InputController {
 
   private readonly onLeftPadPointerDownBound: (e: PointerEvent) => void;
   private readonly onRightStickPointerDownBound: (e: PointerEvent) => void;
+
+  private readonly onFirePointerDownBound: (e: PointerEvent) => void;
+  private readonly onSwapWeaponPointerDownBound: (e: PointerEvent) => void;
 
   private readonly onMenuBtnClickBound: (e: MouseEvent) => void;
   private readonly onAiModeClickBound: (e: MouseEvent) => void;
@@ -515,6 +534,10 @@ export class InputController {
       rightTouchZone: document.getElementById('right-touch-zone'),
       leftThumbPad: document.getElementById('left-thumb-pad'),
       leftThumbNub: document.getElementById('left-thumb-nub'),
+
+      btnFire: document.getElementById('btn-fire') as HTMLButtonElement | null,
+      btnFireShots: document.getElementById('btn-fire-shots'),
+      btnSwapWeapon: document.getElementById('btn-swap-weapon') as HTMLButtonElement | null,
 
       rightCombatStick: document.getElementById('right-combat-stick'),
       rightStickNub: document.getElementById('right-stick-nub'),
@@ -587,6 +610,15 @@ export class InputController {
     this.onLeftPadPointerDownBound = (e: PointerEvent): void => this.handleLeftPadPointerDown(e);
     this.onRightStickPointerDownBound = (e: PointerEvent): void =>
       this.handleRightStickPointerDown(e);
+
+    this.onFirePointerDownBound = (e: PointerEvent): void => {
+      e.preventDefault();
+      this.queueFire();
+    };
+    this.onSwapWeaponPointerDownBound = (e: PointerEvent): void => {
+      e.preventDefault();
+      this.queueSwapWeapon();
+    };
 
     this.onMenuBtnClickBound = (e: MouseEvent): void => {
       (e.currentTarget as HTMLElement | null)?.blur();
@@ -744,6 +776,8 @@ export class InputController {
       dodgeJustPressed: this.kbDodgeQueued || this.touchDodgeQueued,
       specialJustPressed: this.kbSpecialQueued || this.touchSpecialQueued,
       blockHeld: this.keyLHeld || stickBlocking,
+      fireJustPressed: this.fireQueued,
+      swapWeaponJustPressed: this.swapWeaponQueued,
       rightStickAttack,
       downDiagonalJustPressed: this.kbDownDiagQueued || this.touchDownDiagQueued,
       specialHoldProgress,
@@ -895,6 +929,40 @@ export class InputController {
   /** Lights up the center of the right stick when the opponent is close enough to grab. */
   public setGrappleReady(ready: boolean): void {
     this.dom.rightCombatStick?.classList.toggle('is-grapple-ready', ready);
+  }
+
+  /** Shows the fire and swap buttons while the player has a loaded gun. */
+  public setWeapon(shots: number, isOut: boolean): void {
+    if (shots === this.gunShots && isOut === this.gunOut) {
+      return;
+    }
+    this.gunShots = shots;
+    this.gunOut = isOut;
+    const { btnFire, btnFireShots, btnSwapWeapon } = this.dom;
+    if (btnFire) {
+      btnFire.hidden = shots <= 0;
+      btnFire.disabled = !isOut;
+    }
+    if (btnFireShots) {
+      btnFireShots.textContent = String(shots);
+    }
+    if (btnSwapWeapon) {
+      btnSwapWeapon.hidden = shots <= 0;
+      btnSwapWeapon.classList.toggle('is-gun-out', isOut);
+      btnSwapWeapon.setAttribute('aria-label', isOut ? 'Switch to fists' : 'Switch to gun');
+    }
+  }
+
+  private queueFire(): void {
+    if (this.gunOut && !this.isModalOpen()) {
+      this.fireQueued = true;
+    }
+  }
+
+  private queueSwapWeapon(): void {
+    if (this.gunShots > 0 && !this.isModalOpen()) {
+      this.swapWeaponQueued = true;
+    }
   }
 
   public updateHud(snapshot: HudSnapshot): void {
@@ -1185,6 +1253,9 @@ export class InputController {
       this.onRightStickPointerDownBound,
     );
 
+    this.dom.btnFire?.removeEventListener('pointerdown', this.onFirePointerDownBound);
+    this.dom.btnSwapWeapon?.removeEventListener('pointerdown', this.onSwapWeaponPointerDownBound);
+
     this.dom.btnBottomMenu?.removeEventListener('click', this.onMenuBtnClickBound);
     this.dom.btnAiMode?.removeEventListener('click', this.onAiModeClickBound);
     this.dom.btnRematch?.removeEventListener('click', this.onRematchClickBound);
@@ -1221,6 +1292,9 @@ export class InputController {
     this.dom.rightTouchZone?.addEventListener('pointerdown', this.onRightStickPointerDownBound, {
       passive: false,
     });
+
+    this.dom.btnFire?.addEventListener('pointerdown', this.onFirePointerDownBound);
+    this.dom.btnSwapWeapon?.addEventListener('pointerdown', this.onSwapWeaponPointerDownBound);
 
     this.dom.btnBottomMenu?.addEventListener('click', this.onMenuBtnClickBound);
     this.dom.btnAiMode?.addEventListener('click', this.onAiModeClickBound);
@@ -1651,6 +1725,18 @@ export class InputController {
         }
         break;
 
+      case 'KeyF':
+        if (!e.repeat) {
+          this.queueFire();
+        }
+        break;
+
+      case 'KeyQ':
+        if (!e.repeat) {
+          this.queueSwapWeapon();
+        }
+        break;
+
       case 'KeyL':
         if (!e.repeat && !this.keyLHeld) {
           this.keyLHeld = true;
@@ -1784,21 +1870,14 @@ export class InputController {
   // DUAL RADIAL CONTROL STICKS (MULTI-TOUCH ISOLATED BY pointerId)
   // =========================================================================
 
-  /**
-   * Centers a stick on the thumb so touching down is always neutral. Near a screen edge the
-   * drawing is nudged inward to stay visible, but the thumb still counts as the center.
-   */
-  private placeStickUnderThumb(stick: HTMLElement, e: PointerEvent): StickOrigin {
-    stick.style.transform = '';
+  /** Sticks never move: the thumb is always measured from the drawn center. */
+  private measureStick(stick: HTMLElement): StickOrigin {
     const rect = stick.getBoundingClientRect();
-    const radius = Math.max(1, rect.width * 0.5);
-    const keepIn = radius * 0.7;
-    const drawX = Math.min(window.innerWidth - keepIn, Math.max(keepIn, e.clientX));
-    const drawY = Math.min(window.innerHeight - keepIn, Math.max(keepIn, e.clientY));
-    const shiftX = drawX - (rect.left + radius);
-    const shiftY = drawY - (rect.top + radius);
-    stick.style.transform = `translate(${shiftX.toFixed(1)}px, ${shiftY.toFixed(1)}px)`;
-    return { x: e.clientX, y: e.clientY, radius };
+    return {
+      x: rect.left + rect.width * 0.5,
+      y: rect.top + rect.height * 0.5,
+      radius: Math.max(1, rect.width * 0.5),
+    };
   }
 
   private handleLeftPadPointerDown(e: PointerEvent): void {
@@ -1815,7 +1894,7 @@ export class InputController {
         // Synthetic test PointerEvents may not correspond to an active hardware pointer
       }
       this.dom.leftThumbPad.classList.add('is-active');
-      this.leftStickOrigin = this.placeStickUnderThumb(this.dom.leftThumbPad, e);
+      this.leftStickOrigin = this.measureStick(this.dom.leftThumbPad);
     }
 
     this.updateLeftPadVector(e.clientX, e.clientY);
@@ -1837,7 +1916,7 @@ export class InputController {
         // Synthetic test PointerEvents may not correspond to an active hardware pointer
       }
       this.dom.rightCombatStick.classList.add('is-active');
-      this.rightStickOrigin = this.placeStickUnderThumb(this.dom.rightCombatStick, e);
+      this.rightStickOrigin = this.measureStick(this.dom.rightCombatStick);
     }
 
     this.rightTapStartMs = performance.now();
@@ -1969,7 +2048,6 @@ export class InputController {
       this.dom.leftThumbNub.style.transform = 'translate3d(0px, 0px, 0)';
     }
     if (this.dom.leftThumbPad) {
-      this.dom.leftThumbPad.style.transform = '';
       this.dom.leftThumbPad.classList.remove(
         'is-active',
         'is-aim-up',
@@ -2100,7 +2178,6 @@ export class InputController {
       this.dom.rightStickNub.style.transform = '';
     }
     if (this.dom.rightCombatStick) {
-      this.dom.rightCombatStick.style.transform = '';
       this.dom.rightCombatStick.classList.remove('is-active');
     }
   }
@@ -2138,6 +2215,8 @@ export class InputController {
     this.touchDodgeQueued = false;
     this.touchSpecialQueued = false;
     this.grappleTapsQueued = 0;
+    this.fireQueued = false;
+    this.swapWeaponQueued = false;
     this.touchSectorQueued = null;
     this.touchDownDiagQueued = false;
   }
