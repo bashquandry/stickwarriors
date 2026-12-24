@@ -28,6 +28,7 @@ import {
 } from '../data/gameDesign';
 import { ATTACK_SPECS, SPECIAL_RUSH_SPEED, type AttackSpec } from './attackSpecs';
 import { clamp, moveToward } from './math';
+import { varyAttack } from './moveVariety';
 
 export interface FighterOptions {
   id: string;
@@ -173,6 +174,7 @@ export class Fighter {
   public speedBoostMs = 0;
 
   public currentTimeMs = 0;
+  private opponentX = 0;
   public walkPhase = 0;
   public isCrouching = false;
   private wasCrouching = false;
@@ -412,6 +414,7 @@ export class Fighter {
     const dt = Math.max(0, Math.min(dtSec, 0.06));
     const dtMs = dt * 1000;
     this.currentTimeMs = timeMs;
+    this.opponentX = opponentX;
 
     this.tickTimers(dtMs);
 
@@ -992,6 +995,7 @@ export class Fighter {
       attack.kind === 'slide_attack' ||
       attack.kind === 'flip' ||
       attack.kind === 'roll_throw' ||
+      attack.kind === 'catch_throw' ||
       attack.kind === 'ground_pound'
     ) {
       this.action = 'knockdown';
@@ -1055,6 +1059,16 @@ export class Fighter {
       this.action === 'hitstun' ||
       this.action === 'stunned' ||
       this.action === 'frustrated'
+    );
+  }
+
+  /** True when this fighter is blocking at the right height to grab an incoming kick. */
+  public canCatchKick(kind: AttackKind): boolean {
+    return (
+      isCatchableKick(kind) &&
+      this.isGrounded &&
+      this.action === 'block' &&
+      this.canGuardAttack(ATTACK_SPECS[kind].aimZone)
     );
   }
 
@@ -1219,6 +1233,8 @@ export class Fighter {
       kind === 'body_shot' ||
       kind === 'low_punch' ||
       kind === 'air_punch' ||
+      kind === 'spinning_backhand' ||
+      kind === 'spinning_elbow' ||
       kind === 'special_rush';
     const isLimbHurt = isPunch ? this.hobbles.armHurtMs > 0 : this.hobbles.limpMs > 0;
     const limbMult = isLimbHurt ? HURT_LIMB_DAMAGE : 1;
@@ -1486,7 +1502,8 @@ export class Fighter {
     return null;
   }
 
-  private startAttack(kind: AttackKind): void {
+  private startAttack(chosenKind: AttackKind): void {
+    const kind = varyAttack(chosenKind, Math.abs(this.opponentX - this.x), this.random);
     const spec = ATTACK_SPECS[kind];
     this.action = 'attack';
     this.isBlocking = false;
@@ -2018,6 +2035,18 @@ function hasAttackIntent(input: InputState): boolean {
     Boolean(input.fireJustPressed) ||
     (input.grappleTaps ?? 0) > 0 ||
     (input.rightStickAttack ?? null) !== null
+  );
+}
+
+/** Standing kicks with the foot up in reach. Low kicks and flying kicks can't be caught. */
+function isCatchableKick(kind: AttackKind): boolean {
+  return (
+    kind === 'front_kick' ||
+    kind === 'lower_kick' ||
+    kind === 'side_kick' ||
+    kind === 'high_kick' ||
+    kind === 'higher_kick' ||
+    kind === 'roundhouse_kick'
   );
 }
 

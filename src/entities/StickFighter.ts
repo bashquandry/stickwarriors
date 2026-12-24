@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import type { AttackKind, AvatarAppearance } from '../types';
-import { defaultAppearance, GRAPPLE, GRAPPLE_MOVES } from '../data/gameDesign';
+import { defaultAppearance, GRAPPLE, GRAPPLE_MOVES, KICK_CATCH } from '../data/gameDesign';
 import { SketchGraphics } from '../rendering/SketchGraphics';
 import { ATTACK_SPECS } from '../sim/attackSpecs';
 import {
@@ -187,7 +187,7 @@ export class StickFighter implements AfterimageListener {
     this.drawSkeletonFigure(
       g,
       pose,
-      this.fighter.facing,
+      this.spinTurn() < 0 ? (this.fighter.facing === 1 ? -1 : 1) : this.fighter.facing,
       mainColor,
       this.accentColor,
       staticSeed,
@@ -1650,6 +1650,70 @@ export class StickFighter implements AfterimageListener {
         );
         break;
       }
+      case 'spinning_backhand':
+      case 'spinning_elbow': {
+        // A flat ring around the body shows the turn
+        const isElbow = kind === 'spinning_elbow';
+        this.drawSpinRing(g, isElbow ? 38 : 62, isElbow ? 100 : 102, seed + 9, alpha);
+        break;
+      }
+      case 'side_kick': {
+        const footReach = (pose.frontFoot.x - this.x) * f;
+        for (const [i, dy] of (footReach > 60 ? [-9, 0, 9] : []).entries()) {
+          SketchGraphics.sketchLine(
+            g,
+            this.x + f * (34 + Math.abs(dy)),
+            pose.frontFoot.y + dy,
+            this.x + f * (footReach - 10 - Math.abs(dy)),
+            pose.frontFoot.y + dy,
+            this.accentColor,
+            2.6,
+            seed + 14 + i,
+            alpha,
+            false,
+          );
+        }
+        SketchGraphics.sketchArc(
+          g,
+          this.x + f * 58,
+          this.y - 84,
+          34,
+          mirrorAngle(-0.8, f),
+          mirrorAngle(0.8, f),
+          this.accentColor,
+          3.2,
+          seed + 18,
+          alpha,
+        );
+        break;
+      }
+      case 'roundhouse_kick': {
+        SketchGraphics.sketchArc(
+          g,
+          this.x + f * 14,
+          this.y - 82,
+          80,
+          mirrorAngle(0.95, f),
+          mirrorAngle(-1.25, f),
+          this.accentColor,
+          3.8,
+          seed + 19,
+          alpha,
+        );
+        SketchGraphics.sketchArc(
+          g,
+          this.x + f * 14,
+          this.y - 82,
+          68,
+          mirrorAngle(0.6, f),
+          mirrorAngle(-1.0, f),
+          this.accentColor,
+          2.2,
+          seed + 20,
+          alpha,
+        );
+        break;
+      }
       case 'air_kick': {
         SketchGraphics.sketchArc(
           g,
@@ -1838,6 +1902,47 @@ export class StickFighter implements AfterimageListener {
    * using 2-segment analytic IK with shortened torso (~38px spine) and lengthened limbs (29/29 arms, 33/33 legs),
    * then mirrors to world space.
    */
+  /** How far a spinning punch has turned: 1 faces the opponent and -1 faces away. */
+  private spinTurn(): number {
+    const attack = this.fighter.currentAttack;
+    if (attack?.kind !== 'spinning_backhand' && attack?.kind !== 'spinning_elbow') {
+      return 1;
+    }
+    const windup = attack.elapsedMs / ATTACK_SPECS[attack.kind].startupMs;
+    return windup < 1 ? Math.cos(windup * Math.PI * 1.7) : 1;
+  }
+
+  /** Two loose ellipses around the body, at the height of a spinning punch. */
+  private drawSpinRing(
+    g: Phaser.GameObjects.Graphics,
+    radius: number,
+    height: number,
+    seed: number,
+    alpha: number,
+  ): void {
+    const f = this.fighter.facing;
+    for (const [i, scale] of [1, 0.78].entries()) {
+      const points = Array.from({ length: 15 }, (_, step) => {
+        // Starts beside the fist and trails away behind the body
+        const angle = 0.35 + (step / 14) * Math.PI * (1.6 - i * 0.35);
+        return {
+          x: this.x + f * (10 + Math.cos(angle) * radius * scale),
+          y: this.y - height + Math.sin(angle) * radius * scale * 0.24,
+        };
+      });
+      SketchGraphics.sketchPolyline(
+        g,
+        points,
+        this.accentColor,
+        3.2 - i,
+        seed + i * 5,
+        alpha,
+        false,
+        false,
+      );
+    }
+  }
+
   private computeWorldPose(): SkeletonJoints {
     const t = this.fighter.currentTimeMs * 0.001;
     let hipX = 0;
@@ -2156,6 +2261,18 @@ export class StickFighter implements AfterimageListener {
           spinAngleRad = -turn * Math.PI * 2;
           spinPivot = { x: 3, y: -36 };
           clampAboveFloor = true;
+        } else if (move === 'catch_throw') {
+          // Clamp the foot, dip, then heave it up and away
+          const hold = clamp(windup / KICK_CATCH.holdShare, 0, 1);
+          const heave = clamp((windup - KICK_CATCH.holdShare) / 0.2, 0, 1) * settle;
+          const dip = Math.sin(hold * Math.PI) * 7;
+          hipX = 2 + heave * 12;
+          hipY = -60 + dip;
+          shoulderX = 6 - dip * 0.8 + heave * 16;
+          shoulderY = -97 + dip;
+          frontFootTarget = { x: 20 + heave * 12, y: 0 };
+          frontHandTarget = { x: lerp(36, 72, heave), y: lerp(-90, -126, heave) };
+          backHandTarget = { x: lerp(30, 66, heave), y: lerp(-80, -112, heave) };
         } else if (move === 'ground_pound') {
           const mount = clamp(elapsedMs / GRAPPLE.poundMountMs, 0, 1) * settle;
           const hop = Math.sin(mount * Math.PI) * 22;
@@ -2216,6 +2333,19 @@ export class StickFighter implements AfterimageListener {
           frontHandTarget = { x: 32, y: -104 + struggle * 2 };
           backHandTarget = { x: 20, y: -112 - struggle * 2 };
           spinAngleRad = windup * Math.PI * 1.5;
+        } else if (move === 'catch_throw') {
+          // Hopping on one leg while the other is held, then tipped over backward
+          const flight = clamp((windup - KICK_CATCH.holdShare) / (1 - KICK_CATCH.holdShare), 0, 1);
+          hipX = 6;
+          hipY = -61;
+          shoulderX = -8;
+          shoulderY = -95;
+          headOffsetX = -3;
+          frontFootTarget = { x: lerp(54, 44, flight), y: lerp(-88, -78, flight) };
+          backFootTarget = { x: lerp(2, 14, flight), y: lerp(struggle, -8, flight) };
+          frontHandTarget = { x: lerp(20, 34, flight), y: -120 + struggle * 3 };
+          backHandTarget = { x: -44, y: -108 - struggle * 3 };
+          spinAngleRad = -flight * Math.PI * 0.5;
         } else if (move === 'ground_pound') {
           const jolt = this.fighter.hitFlashMs > 0 ? 3 : 0;
           hipX = -4;
@@ -2829,6 +2959,81 @@ export class StickFighter implements AfterimageListener {
             y: windup > 0 ? lerp(0, -44, windup) : lerp(-42, -8, ext),
           },
           backFootTarget: { x: -12, y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'spinning_backhand':
+      case 'spinning_elbow': {
+        // Turns once around during the windup, so the arms swing across the body and back
+        const isElbow = kind === 'spinning_elbow';
+        const turn = this.spinTurn();
+        const coil = windup > 0 ? 1 : 0;
+        const strikeHand = isElbow
+          ? { x: lerp(12, 27, ext), y: lerp(-100, -93, ext) }
+          : { x: lerp(20, 88, ext), y: lerp(-98, -108, ext) };
+        return {
+          hipX: lerp(0, 10, ext),
+          hipY: -60,
+          shoulderX: lerp(4, isElbow ? 27 : 20, ext) * turn,
+          shoulderY: isElbow ? -99 : -98,
+          headOffsetX: lerp(2, isElbow ? 4 : -4, ext) * turn,
+          headOffsetY: -20,
+          frontHandTarget: coil ? { x: 40 * turn, y: -96 } : strikeHand,
+          backHandTarget: coil ? { x: -30 * turn, y: -100 } : { x: lerp(8, -18, ext), y: -98 },
+          frontFootTarget: { x: coil ? 18 * turn : lerp(17, 26, ext), y: 0 },
+          backFootTarget: { x: coil ? -16 * turn : -17, y: coil ? -5 : 0 },
+          frontElbowBend: isElbow && !coil ? -1 : 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'side_kick': {
+        // Body tips right back while the heel drives out level
+        const chamber = windup;
+        return {
+          hipX: lerp(0, 26, ext),
+          hipY: lerp(-61, -66, ext),
+          shoulderX: lerp(3, -9, Math.max(ext, chamber * 0.6)),
+          shoulderY: lerp(-99, -84, ext),
+          headOffsetX: lerp(0, -15, ext),
+          headOffsetY: lerp(-20, -13, ext),
+          frontHandTarget: { x: lerp(20, 14, ext), y: lerp(-104, -96, ext) },
+          backHandTarget: { x: lerp(-4, -40, ext), y: lerp(-104, -64, ext) },
+          frontFootTarget: {
+            x: chamber > 0 ? lerp(17, 12, chamber) : lerp(17, 92, ext),
+            y: chamber > 0 ? lerp(0, -50, chamber) : lerp(0, -80, ext),
+          },
+          backFootTarget: { x: lerp(-14, 6, ext), y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: -1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'roundhouse_kick': {
+        // The back leg swings all the way round, unlike the straight-up high kick
+        const chamber = windup;
+        return {
+          hipX: lerp(0, 20, ext),
+          hipY: lerp(-61, -65, ext),
+          shoulderX: lerp(3, -14, ext),
+          shoulderY: lerp(-99, -93, ext),
+          headOffsetX: lerp(1, -9, ext),
+          headOffsetY: -18,
+          frontHandTarget: { x: lerp(24, -36, Math.max(ext, chamber * 0.5)), y: lerp(-100, -72, ext) },
+          backHandTarget: { x: 8, y: lerp(-106, -110, ext) },
+          frontFootTarget: { x: lerp(17, 10, ext), y: 0 },
+          backFootTarget: {
+            x: chamber > 0 ? lerp(-16, -30, chamber) : lerp(-16, 78, ext),
+            y: chamber > 0 ? lerp(0, -58, chamber) : lerp(0, -116, ext),
+          },
           frontElbowBend: 1,
           backElbowBend: 1,
           frontKneeBend: -1,
