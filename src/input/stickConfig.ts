@@ -26,6 +26,12 @@ export const RIGHT_STICK = {
   edgeStickinessDeg: 3,
   /** A touch shorter than this that never leaves the center is a grapple tap. */
   tapMaxMs: 220,
+  /** Pressing again this soon after a tap, and holding, arms the roll throw. */
+  tapThenHoldMs: 300,
+  /** How long the center must be held before rolling out of it is a grapple move. */
+  grappleHoldMinMs: 120,
+  /** How long the thumb has to finish a roll after leaving the center, such as down then back. */
+  grappleRollMs: 300,
   specialHoldMs: 320,
 } as const;
 

@@ -69,18 +69,35 @@ export const GRAPPLE = {
   regrabDelayMs: 1100,
   throwDistancePx: 84,
   throwHeightPx: 92,
+  /** Longest that holding the button keeps an opponent in the clinch. */
+  maxClinchMs: 1000,
+  /** How long a roll made while holding grapple is remembered, if the fighter is still busy. */
+  rollMemoryMs: 200,
+  rollThrowDistancePx: 142,
+  rollThrowHeightPx: 80,
+  /** How far the thrower rolls back during a roll throw. */
+  rollBackPx: 46,
+  /** How close a stunned opponent on the ground must be for a ground and pound. */
+  poundRangePx: 116,
+  poundMountMs: 220,
 } as const;
 
 export interface GrappleMoveSpec {
-  taps: number;
+  /** Taps that choose the move, or null when it's started by holding grapple and rolling. */
+  taps: number | null;
   /** Progression tier that will unlock the move. Every move is available for now, for testing. */
   tier: number;
+  /** Damage of each hit. */
   damage: number;
   stunDamage: number;
   knockbackX: number;
   knockbackY: number;
   hitstunMs: number;
-  /** Time from the start of the move to the hit, then to the attacker being free again. */
+  /** How long the opponent lies stunned on the ground, open to a ground and pound. */
+  floorStunMs?: number;
+  /** Hits landed before the final one, for moves that hit more than once. */
+  earlyStrikesAtMs?: readonly number[];
+  /** Time from the start of the move to the final hit, then to the attacker being free again. */
   strikeAtMs: number;
   durationMs: number;
   /** Limb that weakens the move when hurt. */
@@ -126,11 +143,42 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     knockbackX: 110,
     knockbackY: -170,
     hitstunMs: 760,
+    floorStunMs: 2000,
     strikeAtMs: 460,
     durationMs: 680,
     limb: 'arm',
     combatPoints: 13,
     callout: 'SLAM!',
+  },
+  roll_throw: {
+    taps: null,
+    tier: 2,
+    damage: 18,
+    stunDamage: 0,
+    knockbackX: 60,
+    knockbackY: -150,
+    hitstunMs: 760,
+    floorStunMs: 2000,
+    strikeAtMs: 500,
+    durationMs: 720,
+    limb: 'leg',
+    combatPoints: 12,
+    callout: 'ROLL THROW!',
+  },
+  ground_pound: {
+    taps: null,
+    tier: 2,
+    damage: 6,
+    stunDamage: 0,
+    knockbackX: 40,
+    knockbackY: -80,
+    hitstunMs: 700,
+    earlyStrikesAtMs: [330, 490, 650],
+    strikeAtMs: 890,
+    durationMs: 1230,
+    limb: 'arm',
+    combatPoints: 4,
+    callout: 'POW!',
   },
 };
 
