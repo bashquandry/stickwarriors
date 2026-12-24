@@ -1233,6 +1233,10 @@ body {
   box-shadow: 2px 3px 0 rgba(43, 43, 43, 0.18);
 }
 
+.mode-card[hidden] {
+  display: none;
+}
+
 .mode-card--active {
   border-color: var(--ink-blue);
   background: linear-gradient(180deg, rgba(250, 204, 21, 0.16), rgba(255, 253, 247, 0.95));

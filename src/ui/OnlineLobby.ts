@@ -25,6 +25,7 @@ export interface LobbyCallbacks {
 /** The online page: make or join a match by code, then the result and a rematch. */
 export class OnlineLobby {
   private readonly callbacks: LobbyCallbacks;
+  private readonly menuCard = element('mode-card-online');
   private readonly modal = element('online-modal');
   private readonly title = element('online-title');
   private readonly note = element('online-note');
@@ -47,6 +48,20 @@ export class OnlineLobby {
     });
     this.rematchButton.addEventListener('click', () => this.askForRematch());
     this.closeButton.addEventListener('click', () => this.leave());
+    element('btn-bottom-menu').addEventListener('click', () => this.offerIfReachable());
+    this.offerIfReachable();
+  }
+
+  /** Shows the menu card if a relay runs beside the game. A site with only the files has none. */
+  private offerIfReachable(): void {
+    if (!this.menuCard.hidden) {
+      return;
+    }
+    const probe = new WebSocket(relayUrl());
+    probe.addEventListener('open', () => {
+      this.menuCard.hidden = false;
+      probe.close();
+    });
   }
 
   public open(): void {
@@ -68,9 +83,7 @@ export class OnlineLobby {
     this.showPanel('connecting', 'CONNECTING…');
     this.connection?.close();
     const { appearance, combatPath } = PlayerProfile.load();
-    const url = new URL(RELAY_PATH, window.location.href);
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    const connection = new MatchConnection(url.href, request, { appearance, combatPath }, {
+    const connection = new MatchConnection(relayUrl(), request, { appearance, combatPath }, {
       onCode: (code) => {
         this.codeText.textContent = code;
         this.showPanel('code', 'WAITING FOR YOUR FRIEND');
@@ -137,6 +150,12 @@ export class OnlineLobby {
       section.hidden = section.dataset.onlinePanel !== panel;
     }
   }
+}
+
+function relayUrl(): string {
+  const url = new URL(RELAY_PATH, window.location.href);
+  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  return url.href;
 }
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
