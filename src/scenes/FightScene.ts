@@ -363,10 +363,15 @@ export abstract class FightScene extends Phaser.Scene {
     });
   }
 
-  private showGrapple({ attacker, move, result, x, y }: EventOf<'grapple'>): void {
-    const isSlam = move === 'flip';
+  private showGrapple(event: EventOf<'grapple'>): void {
+    const { attacker, move, isLastHit, result, x, y } = event;
+    const isSlam = move === 'flip' || move === 'roll_throw';
     const { accentColor, inkColor } = this.appearanceOf(attacker);
     this.spawnImpactBurst(x, y, isSlam ? 50 : 36, isSlam ? 12 : 9, accentColor, inkColor, false);
+    if (!isLastHit) {
+      this.cameraController.addShake(3.5);
+      return;
+    }
     this.spawnCallout(x, y - 22, GRAPPLE_MOVES[move].callout, this.hexToCss(accentColor), true);
     if (result.stunned) {
       this.spawnCallout(x, y - 48, 'STUNNED! ★', '#d97706', true);

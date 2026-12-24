@@ -5,6 +5,7 @@ import type {
   AttackKind,
   CombatPath,
   FighterAction,
+  GrappleHold,
   GrappleMove,
   HobbleKind,
   HurtBox,
@@ -20,6 +21,7 @@ import {
   HURT_LIMB_DAMAGE,
   PERFECT_BLOCK,
   BASE_MAX_HP,
+  GRAPPLE,
   GRAPPLE_MOVES,
   STAT_EFFECTS,
   emptyStats,
@@ -59,7 +61,20 @@ export interface HitResult {
 }
 
 /** A strike or grapple move arriving at a fighter. */
-export type IncomingHit = Omit<AttackBox, 'kind'> & { kind: AttackKind | GrappleMove };
+export type IncomingHit = Omit<AttackBox, 'kind'> & {
+  kind: AttackKind | GrappleMove;
+  /** Leaves the fighter lying stunned on the ground for this long. */
+  floorStunMs?: number;
+  /** Hurts a pinned fighter without letting them out of the pin. */
+  pinned?: boolean;
+};
+
+/** A roll made while holding grapple, waiting for the grapple system to use it. */
+export interface GrappleRoll {
+  dir: 1 | -1;
+  hold: GrappleHold;
+  msLeft: number;
+}
 
 interface ActiveAttackState {
   kind: AttackKind;
@@ -101,6 +116,8 @@ const SPECIAL_PULSE_2_START_MS = 195;
 const SPECIAL_PULSE_3_START_MS = 315;
 export const FRUSTRATED_DURATION_MS = 680;
 const STUNNED_DURATION_MS = 1100;
+/** Last part of a knockdown, when the fighter is climbing back up. */
+export const GET_UP_MS = 180;
 const STUN_DECAY_PER_SEC = 18;
 
 const LIMP_DURATION_MS = 4200;
@@ -176,10 +193,20 @@ export class Fighter {
   private blockStunMs = 0;
   private pendingGrappleTaps = 0;
   private grabImmuneMs = 0;
-  public grapplePose: { move: GrappleMove | null; windup: number; recovery: number } = {
+  public grappleHold: GrappleHold | null = null;
+  public grappleRoll: GrappleRoll | null = null;
+  private hasFloorStun = false;
+  public grapplePose: {
+    move: GrappleMove | null;
+    windup: number;
+    recovery: number;
+    /** Time since the move began, for moves with several hits. */
+    elapsedMs: number;
+  } = {
     move: null,
     windup: 0,
     recovery: 0,
+    elapsedMs: 0,
   };
   private readonly canPerfectBlock: boolean;
   private perfectBlockMs = 0;
@@ -282,6 +309,35 @@ export class Fighter {
     this.bufferedInputMs = INPUT_BUFFER_MS;
   }
 
+  /** Follows the grapple button, and rolls made on either stick while it's held. */
+  public readGrappleHold(input: InputState, dtMs: number): void {
+    this.grappleHold = input.grappleHold ?? null;
+    if (this.grappleRoll !== null) {
+      this.grappleRoll.msLeft -= dtMs;
+      if (this.grappleRoll.msLeft <= 0) {
+        this.grappleRoll = null;
+      }
+    }
+    const side = input.grappleRoll ?? (input.downDiagonalJustPressed ? Math.sign(input.moveX) : 0);
+    if (this.grappleHold !== null && side !== 0) {
+      this.grappleRoll = {
+        dir: side > 0 ? 1 : -1,
+        hold: this.grappleHold,
+        msLeft: GRAPPLE.rollMemoryMs,
+      };
+    }
+  }
+
+  /** True while lying stunned on the ground, before starting to get up. */
+  public get isFloored(): boolean {
+    return (
+      this.action === 'knockdown' &&
+      this.hasFloorStun &&
+      this.isGrounded &&
+      this.stateTimerMs > GET_UP_MS
+    );
+  }
+
   public canUseSpecial(): boolean {
     return this.combatPoints >= SPECIAL_COST || this.storedSpecials > 0;
   }
@@ -336,7 +392,7 @@ export class Fighter {
     if (this.hobbles.slowReactMs > 0) {
       labels.push('SLOW');
     }
-    if (this.action === 'stunned') {
+    if (this.action === 'stunned' || this.isFloored) {
       labels.push('STUN');
     }
     return labels;
@@ -752,7 +808,7 @@ export class Fighter {
       this.currentAttack.elapsedMs <
         ATTACK_SPECS.special_rush.startupMs + ATTACK_SPECS.special_rush.activeMs;
 
-    if (!hasSuperArmor && Math.abs(attackerX - this.x) > 2) {
+    if (!hasSuperArmor && !attack.pinned && Math.abs(attackerX - this.x) > 2) {
       this.facing = attackerX > this.x ? 1 : -1;
     }
 
@@ -890,6 +946,17 @@ export class Fighter {
       };
     }
 
+    if (attack.pinned) {
+      return {
+        landed: true,
+        blocked: false,
+        autoBlocked: false,
+        stunned: false,
+        hobbleApplied,
+        damageDealt,
+      };
+    }
+
     // Accumulate Stun Meter & check for dizzy stun threshold
     this.stunMeter = Math.min(100, this.stunMeter + (attack.stunDamage ?? 20));
     let stunned = false;
@@ -920,10 +987,17 @@ export class Fighter {
       this.isGrounded = false;
     }
 
-    if (attack.kind === 'low_sweep' || attack.kind === 'slide_attack' || attack.kind === 'flip') {
+    if (
+      attack.kind === 'low_sweep' ||
+      attack.kind === 'slide_attack' ||
+      attack.kind === 'flip' ||
+      attack.kind === 'roll_throw' ||
+      attack.kind === 'ground_pound'
+    ) {
       this.action = 'knockdown';
       this.isCrouching = false;
-      this.stateTimerMs = Math.max(480, attack.hitstunMs);
+      this.hasFloorStun = attack.floorStunMs !== undefined;
+      this.stateTimerMs = Math.max(480, attack.floorStunMs ?? attack.hitstunMs);
       this.vy = Math.min(this.vy, attack.knockbackY < 0 ? attack.knockbackY : -220);
       this.isGrounded = false;
     } else {
@@ -994,12 +1068,18 @@ export class Fighter {
     this.isCrouching = false;
     this.blockStunMs = 0;
     this.pendingGrappleTaps = 0;
+    this.grappleRoll = null;
     this.clearBufferedInput();
     this.setGrapplePose(null, 0, 0);
   }
 
-  public setGrapplePose(move: GrappleMove | null, windup: number, recovery: number): void {
-    this.grapplePose = { move, windup, recovery };
+  public setGrapplePose(
+    move: GrappleMove | null,
+    windup: number,
+    recovery: number,
+    elapsedMs = 0,
+  ): void {
+    this.grapplePose = { move, windup, recovery, elapsedMs };
   }
 
   public leaveGrapple(): void {
@@ -1073,6 +1153,9 @@ export class Fighter {
     this.perfectBlockRetryMs = 0;
     this.grabImmuneMs = 0;
     this.pendingGrappleTaps = 0;
+    this.grappleHold = null;
+    this.grappleRoll = null;
+    this.hasFloorStun = false;
     this.clearBufferedInput();
     this.staminaRegenDelayMs = 0;
 

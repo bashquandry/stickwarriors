@@ -42,8 +42,11 @@ export type FighterAction =
   | 'ko'
   | 'victory';
 
-/** Close-range moves, chosen by how many times the player taps. */
-export type GrappleMove = 'headbutt' | 'knee' | 'flip';
+/** Close-range moves. Taps choose the first three; holding grapple and rolling starts the others. */
+export type GrappleMove = 'headbutt' | 'knee' | 'flip' | 'roll_throw' | 'ground_pound';
+
+/** A held grapple button, and whether the press came straight after a tap. */
+export type GrappleHold = 'held' | 'after_tap';
 
 export type RightStickSector =
   | 'uppercut'
@@ -116,6 +119,9 @@ export interface InputState {
   specialHoldProgress?: number;
   /** Grapple taps since the last frame. */
   grappleTaps?: number;
+  grappleHold?: GrappleHold | null;
+  /** Side of the screen the grapple thumb just rolled to, level or downward, while holding. */
+  grappleRoll?: -1 | 1 | null;
 }
 
 export interface StageConfig {

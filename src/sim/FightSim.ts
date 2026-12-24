@@ -38,6 +38,8 @@ export type FightEvent =
       attacker: Fighter;
       victim: Fighter;
       move: GrappleMove;
+      /** False for the earlier hits of a move that lands several. */
+      isLastHit: boolean;
       result: HitResult;
       x: number;
       y: number;
@@ -87,7 +89,8 @@ export class FightSim {
           stage.worldLeft + 24,
           stage.worldRight - 24,
         ),
-      onStrike: (attacker, victim, move) => this.landGrapple(attacker, victim, move),
+      onStrike: (attacker, victim, move, isLastHit) =>
+        this.landGrapple(attacker, victim, move, isLastHit),
     });
   }
 
@@ -167,9 +170,12 @@ export class FightSim {
     return best;
   }
 
-  /** True when a grapple tap from this fighter would grab someone now. */
+  /** True when this fighter could grab someone now, or get on top of someone stunned. */
   public canGrab(fighter: Fighter): boolean {
-    return this.grapples.findVictim(fighter, this.fighters) !== null;
+    return (
+      this.grapples.findVictim(fighter, this.fighters) !== null ||
+      this.grapples.findPoundTarget(fighter, this.fighters) !== null
+    );
   }
 
   /**
@@ -201,6 +207,7 @@ export class FightSim {
           const input = inputs.get(fighter.id);
           if (input) {
             fighter.rememberAttackInput(input);
+            fighter.readGrappleHold(input, 0);
           }
         }
       }
@@ -208,9 +215,16 @@ export class FightSim {
       return;
     }
 
+    const inputOf = (fighter: Fighter): InputState =>
+      (isLive ? inputs.get(fighter.id) : undefined) ?? neutralInput();
     for (const fighter of this.fighters) {
-      const input = isLive ? inputs.get(fighter.id) : undefined;
-      this.moveFighter(fighter, input ?? neutralInput());
+      fighter.readGrappleHold(inputOf(fighter), STEP_SEC * 1000);
+    }
+    if (isLive) {
+      this.grapples.startFromRolls(this.fighters);
+    }
+    for (const fighter of this.fighters) {
+      this.moveFighter(fighter, inputOf(fighter));
     }
     this.separateBodies();
     this.limitSpread();
@@ -365,11 +379,15 @@ export class FightSim {
     }
   }
 
-  private landGrapple(attacker: Fighter, victim: Fighter, move: GrappleMove): void {
+  private landGrapple(
+    attacker: Fighter,
+    victim: Fighter,
+    move: GrappleMove,
+    isLastHit: boolean,
+  ): void {
     const spec = GRAPPLE_MOVES[move];
-    const isSlam = move === 'flip';
-    const x = isSlam ? victim.x : (attacker.x + victim.x) * 0.5;
-    const y = isSlam ? victim.y - 12 : victim.y - (move === 'headbutt' ? 114 : 74);
+    const isSlam = move === 'flip' || move === 'roll_throw';
+    const { x, y } = grappleHitPoint(attacker, victim, move);
     const result = victim.receiveHit(
       {
         x,
@@ -383,13 +401,16 @@ export class FightSim {
         knockbackY: spec.knockbackY,
         hitstunMs: spec.hitstunMs,
         stunDamage: spec.stunDamage,
+        floorStunMs: spec.floorStunMs,
+        pinned: !isLastHit,
       },
-      attacker.x,
+      // From the feet, so the body stays lying the same way when the attacker is right on top
+      move === 'ground_pound' ? victim.x + victim.facing * 10 : attacker.x,
     );
     attacker.addCombatPoints(spec.combatPoints);
     victim.addCombatPoints(-penaltyForDamage(result.damageDealt));
-    this.freeze(isSlam ? 0.09 : 0.055);
-    this.events.push({ type: 'grapple', attacker, victim, move, result, x, y });
+    this.freeze(isSlam ? 0.09 : isLastHit ? 0.055 : 0.03);
+    this.events.push({ type: 'grapple', attacker, victim, move, isLastHit, result, x, y });
   }
 
   /** Lands an active strike on the closest opponent it reaches. Each strike hits one fighter. */
@@ -440,6 +461,25 @@ export class FightSim {
       }
     }
     this.events.push({ type: 'strike', attacker, defender, attack, result, heavy, x, y });
+  }
+}
+
+function grappleHitPoint(
+  attacker: Fighter,
+  victim: Fighter,
+  move: GrappleMove,
+): { x: number; y: number } {
+  switch (move) {
+    case 'flip':
+    case 'roll_throw':
+      return { x: victim.x, y: victim.y - 12 };
+    case 'ground_pound':
+      // The head of someone lying down
+      return { x: victim.x - victim.facing * 47, y: victim.y - 28 };
+    case 'headbutt':
+      return { x: (attacker.x + victim.x) * 0.5, y: victim.y - 114 };
+    case 'knee':
+      return { x: (attacker.x + victim.x) * 0.5, y: victim.y - 74 };
   }
 }
 

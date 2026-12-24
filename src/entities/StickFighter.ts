@@ -1,11 +1,12 @@
 import type Phaser from 'phaser';
 import type { AttackKind, AvatarAppearance } from '../types';
-import { defaultAppearance } from '../data/gameDesign';
+import { defaultAppearance, GRAPPLE, GRAPPLE_MOVES } from '../data/gameDesign';
 import { SketchGraphics } from '../rendering/SketchGraphics';
 import { ATTACK_SPECS } from '../sim/attackSpecs';
 import {
   BACKFLIP_DURATION_MS,
   FRUSTRATED_DURATION_MS,
+  GET_UP_MS,
   ROLL_DURATION_MS,
   type AfterimageListener,
   type Fighter,
@@ -280,6 +281,7 @@ export class StickFighter implements AfterimageListener {
     const widePoseFactor =
       this.fighter.action === 'ko' ||
       this.fighter.action === 'knockdown' ||
+      (this.fighter.action === 'grabbed' && this.fighter.grapplePose.move === 'ground_pound') ||
       (this.fighter.action === 'attack' && this.fighter.currentAttack?.kind === 'slide_attack')
         ? 1.48
         : 1;
@@ -813,7 +815,7 @@ export class StickFighter implements AfterimageListener {
       return;
     }
 
-    if (this.fighter.action === 'stunned') {
+    if (this.fighter.action === 'stunned' || this.fighter.isFloored) {
       // Dizzy notebook spiral eye + wobbly mouth
       SketchGraphics.sketchCircle(
         g,
@@ -1124,7 +1126,7 @@ export class StickFighter implements AfterimageListener {
     }
 
     // 6. Stunned state: 3 orbiting sketched stars above head!
-    if (this.fighter.action === 'stunned') {
+    if (this.fighter.action === 'stunned' || this.fighter.isFloored) {
       const haloY = pose.head.y - 24;
       SketchGraphics.sketchCircle(
         g,
@@ -2089,7 +2091,7 @@ export class StickFighter implements AfterimageListener {
       }
 
       case 'grapple': {
-        const { move, windup, recovery } = this.fighter.grapplePose;
+        const { move, windup, recovery, elapsedMs } = this.fighter.grapplePose;
         const settle = 1 - recovery;
         hipX = 4;
         shoulderX = 12;
@@ -2130,6 +2132,52 @@ export class StickFighter implements AfterimageListener {
             x: shoulderX + Math.cos(sweep - 0.25) * reach * 0.86 + 12 * recovery,
             y: shoulderY + Math.sin(sweep - 0.25) * reach * 0.86,
           };
+        } else if (move === 'roll_throw') {
+          // Sit back under the opponent, kick them overhead, then roll over and up
+          const drop = clamp(windup / 0.3, 0, 1);
+          const kick = clamp((windup - 0.12) / 0.2, 0, 1) * (1 - clamp((windup - 0.7) / 0.3, 0, 1));
+          const rise = clamp((recovery - 0.45) / 0.55, 0, 1);
+          const tuck = drop * (1 - rise);
+          hipX = lerp(4, -2, tuck);
+          hipY = lerp(-60, -23, tuck);
+          shoulderX = lerp(8, 4, tuck);
+          shoulderY = lerp(-97, -47, tuck);
+          headOffsetX = lerp(3, 6, tuck);
+          headOffsetY = lerp(-20, -11, tuck);
+          frontFootTarget = { x: lerp(20, 15, tuck) + kick * 50, y: -10 * tuck - kick * 18 };
+          backFootTarget = { x: lerp(-20, 7, tuck) + kick * 54, y: -8 * tuck - kick * 8 };
+          frontHandTarget = { x: lerp(38, 18, tuck) + kick * 22, y: lerp(-106, -34, tuck) - kick * 26 };
+          backHandTarget = { x: lerp(34, 11, tuck) + kick * 22, y: lerp(-92, -38, tuck) - kick * 28 };
+          // On their back with legs up while the opponent passes over, then the rest of the roll
+          const turn =
+            0.27 * clamp(windup / 0.35, 0, 1) +
+            0.23 * clamp((windup - 0.65) / 0.35, 0, 1) +
+            0.5 * clamp(recovery / 0.7, 0, 1);
+          spinAngleRad = -turn * Math.PI * 2;
+          spinPivot = { x: 3, y: -36 };
+          clampAboveFloor = true;
+        } else if (move === 'ground_pound') {
+          const mount = clamp(elapsedMs / GRAPPLE.poundMountMs, 0, 1) * settle;
+          const hop = Math.sin(mount * Math.PI) * 22;
+          const punch = this.computePoundPunch(elapsedMs);
+          hipX = lerp(4, -8, mount);
+          hipY = lerp(-60, -36, mount) - hop;
+          shoulderX = lerp(12, 10 + punch.reach * 8, mount);
+          shoulderY = lerp(-97, -72 + punch.reach * 6, mount) - hop;
+          headOffsetX = lerp(3, 7, mount);
+          headOffsetY = -18;
+          // Kneeling astride, one leg on each side
+          frontFootTarget = { x: lerp(20, 13, mount), y: -hop * 1.4 };
+          backFootTarget = { x: lerp(-20, -34, mount), y: -hop * 1.4 };
+          const strikeHand = {
+            x: lerp(4, 39, punch.reach),
+            y: lerp(-112, -30, punch.reach),
+          };
+          const guardHand = { x: 24, y: -84 };
+          const front = punch.isFrontHand ? strikeHand : guardHand;
+          const back = punch.isFrontHand ? guardHand : strikeHand;
+          frontHandTarget = { x: lerp(26, front.x, mount), y: lerp(-100, front.y, mount) - hop };
+          backHandTarget = { x: lerp(14, back.x, mount), y: lerp(-104, back.y, mount) - hop };
         }
         break;
       }
@@ -2157,14 +2205,37 @@ export class StickFighter implements AfterimageListener {
           frontHandTarget = { x: 24, y: -112 + struggle };
           backHandTarget = { x: -20, y: -108 - struggle };
           spinAngleRad = windup * Math.PI * 1.5;
+        } else if (move === 'roll_throw') {
+          // Folded over the thrower's feet, then turned right over
+          const fold = Math.sin(Math.min(1, windup / 0.6) * Math.PI) * 14;
+          hipX = -4 - fold * 0.6;
+          shoulderX = 4 + fold;
+          shoulderY = -94 + fold * 0.6;
+          frontFootTarget = { x: lerp(17, 10, windup), y: -4 };
+          backFootTarget = { x: lerp(-16, -10, windup), y: -2 };
+          frontHandTarget = { x: 32, y: -104 + struggle * 2 };
+          backHandTarget = { x: 20, y: -112 - struggle * 2 };
+          spinAngleRad = windup * Math.PI * 1.5;
+        } else if (move === 'ground_pound') {
+          const jolt = this.fighter.hitFlashMs > 0 ? 3 : 0;
+          hipX = -4;
+          hipY = -14;
+          shoulderX = -34;
+          shoulderY = -19 + jolt;
+          headOffsetX = -15;
+          headOffsetY = -6 + jolt;
+          frontFootTarget = { x: 30, y: -3 - jolt * 3 };
+          backFootTarget = { x: 18, y: -2 };
+          frontHandTarget = { x: -22, y: -40 + struggle * 2 };
+          backHandTarget = { x: -50, y: -44 - struggle * 2 };
         }
         break;
       }
 
       case 'knockdown': {
-        const gettingUp = this.fighter.isGrounded && this.fighter.stateTimerMs < 180;
+        const gettingUp = this.fighter.isGrounded && this.fighter.stateTimerMs < GET_UP_MS;
         if (gettingUp) {
-          const rise = 1 - this.fighter.stateTimerMs / 180;
+          const rise = 1 - this.fighter.stateTimerMs / GET_UP_MS;
           hipX = -4;
           hipY = lerp(-14, -52, rise);
           shoulderX = lerp(-16, 4, rise);
@@ -2370,6 +2441,25 @@ export class StickFighter implements AfterimageListener {
       backKnee: toWorld(backKnee),
       backFoot: toWorld(backFoot),
     };
+  }
+
+  /** Which fist is swinging in a ground and pound, and how far down it is, from 0 to 1. */
+  private computePoundPunch(elapsedMs: number): { isFrontHand: boolean; reach: number } {
+    const { earlyStrikesAtMs = [], strikeAtMs } = GRAPPLE_MOVES.ground_pound;
+    const hits = [...earlyStrikesAtMs, strikeAtMs];
+    const swingMs = 70;
+    const pullBackMs = 70;
+    // Each fist stays down briefly after its hit, then the other one takes over
+    const next = hits.findIndex((hitMs) => elapsedMs < hitMs + pullBackMs);
+    if (next < 0) {
+      return { isFrontHand: hits.length % 2 === 1, reach: 0 };
+    }
+    const untilHitMs = hits[next] - elapsedMs;
+    const reach =
+      untilHitMs >= 0
+        ? clamp(1 - untilHitMs / swingMs, 0, 1)
+        : clamp(1 + untilHitMs / pullBackMs, 0, 1);
+    return { isFrontHand: next % 2 === 0, reach };
   }
 
   private computeAttackLocalPose(): {
