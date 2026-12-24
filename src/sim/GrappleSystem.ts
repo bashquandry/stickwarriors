@@ -1,6 +1,7 @@
 import { GRAPPLE, GRAPPLE_MOVES, KICK_CATCH } from '../data/gameDesign';
 import type { GrappleMove } from '../types';
 import type { Fighter } from './Fighter';
+import { expDecay, sin } from './math';
 
 export interface GrappleHooks {
   /** Limits a sideways move at walls, crates and the edge of the stage. */
@@ -333,7 +334,7 @@ export class GrappleSystem {
         // Up and over in an arc, ending lower than standing because the body lands flat
         const height = move === 'flip' ? GRAPPLE.throwHeightPx : GRAPPLE.rollThrowHeightPx;
         victim.x = grapple.throwFromX + (grapple.throwToX - grapple.throwFromX) * windup;
-        victim.y = grapple.floorY - Math.sin(Math.PI * windup) * height + 40 * windup ** 3;
+        victim.y = grapple.floorY - sin(Math.PI * windup) * height + 40 * windup * windup * windup;
       }
       if (move === 'catch_throw') {
         this.moveCaughtKicker(grapple, windup);
@@ -367,13 +368,13 @@ export class GrappleSystem {
     const heldX = throwFromX + (holdX - throwFromX) * hold;
     victim.x = heldX + (throwToX - heldX) * flight;
     // Like the other throws, this ends lower than standing because the body lands flat
-    victim.y = floorY - Math.sin(Math.PI * flight) * KICK_CATCH.throwHeightPx + 40 * flight ** 3;
+    victim.y = floorY - sin(Math.PI * flight) * KICK_CATCH.throwHeightPx + 40 * flight * flight * flight;
   }
 
   /** Eases both fighters to arm's length, moving the attacker if the victim is against a wall. */
   private pullIntoHold(grapple: ActiveGrapple, dtMs: number): void {
     const { attacker, victim, dir } = grapple;
-    const ease = 1 - Math.exp(-dtMs / 35);
+    const ease = 1 - expDecay(dtMs / 35);
     const wantedX = victim.x + (attacker.x + dir * GRAPPLE.holdGapPx - victim.x) * ease;
     victim.x = this.hooks.clampX(victim.x, wantedX, victim.y);
     const shortfall = wantedX - victim.x;

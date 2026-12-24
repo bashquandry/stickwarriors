@@ -10,7 +10,8 @@ import type { AttackKind, InputState, RightStickSector } from '../types';
 import { ATTACK_SPECS } from './attackSpecs';
 import { FightSim } from './FightSim';
 import { varyAttack } from './moveVariety';
-import { addFighter, noLuck, press, run, seededRandom, STAGE } from './testHelpers';
+import { seededRandom } from './random';
+import { addFighter, noLuck, press, run, STAGE } from './testHelpers';
 
 /** Always triggers chance-based rules. */
 const allLuck = (): number => 0;

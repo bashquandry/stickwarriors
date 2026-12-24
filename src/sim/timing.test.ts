@@ -36,6 +36,24 @@ describe('FixedStepper', () => {
   it('slows down after a stall instead of skipping ahead', () => {
     expect(new FixedStepper().advance(5)).toBe(3);
   });
+
+  it('catches up on postponed steps, up to a limit', () => {
+    const stepper = new FixedStepper();
+    stepper.postpone(2);
+    expect(stepper.advance(STEP_SEC)).toBe(3);
+    expect(stepper.advance(STEP_SEC)).toBe(1);
+    stepper.postpone(100);
+    expect(stepper.advance(0)).toBe(6);
+  });
+
+  it('gives up a step when it keeps having to wait', () => {
+    const stepper = new FixedStepper();
+    const due = Array.from({ length: 30 }, () => {
+      stepper.postpone(1);
+      return stepper.advance(0);
+    });
+    expect(due.reduce((a, b) => a + b)).toBe(29);
+  });
 });
 
 describe('InputLatch', () => {

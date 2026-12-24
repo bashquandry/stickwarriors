@@ -110,4 +110,12 @@ describe('ArenaMatch', () => {
     expect(match.lastWinner).toBeNull();
     expect([match.roundsWon(1), match.roundsWon(2)]).toEqual([0, 0]);
   });
+
+  it('can open with a full countdown', () => {
+    const { match: arenaMatch } = arena();
+    const match = new ArenaMatch(arenaMatch.sim, [], 'countdown');
+    expect(match.countdown).toBe(3);
+    match.restart();
+    expect(match.countdown).toBe(3);
+  });
 });

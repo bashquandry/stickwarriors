@@ -1,9 +1,8 @@
 import type { AvatarAppearance, InputState } from '../types';
 import { SparringAI, type SparringMode } from '../ai/SparringAI';
 import { ArenaMatch } from '../sim/ArenaMatch';
-import type { Fighter } from '../sim/Fighter';
 import { STEP_SEC } from '../sim/FixedStepper';
-import { FightScene, PLAYER_TEAM } from './FightScene';
+import { DuelScene } from './DuelScene';
 
 const AI_MODE_SEQUENCE: ReadonlyArray<SparringMode> = ['ai_brawler', 'active_guard', 'dummy'];
 
@@ -21,9 +20,7 @@ function rivalAppearance(roundNumber: number): AvatarAppearance {
 }
 
 /** Arena: one rival, best of three rounds, with Skill allocation between rounds. */
-export class ArenaScene extends FightScene {
-  public match!: ArenaMatch;
-  public p2!: Fighter;
+export class ArenaScene extends DuelScene {
   public sparringAi!: SparringAI;
 
   public constructor() {
@@ -54,28 +51,11 @@ export class ArenaScene extends FightScene {
     if (match.acceptsInput) {
       inputs.set(this.p2.id, this.sparringAi.computeInput(STEP_SEC, this.p2, this.p1));
     }
+    this.showStep(() => match.step(inputs));
+  }
 
-    const phaseBefore = match.phase;
-    const wasFrozen = match.sim.isFrozen;
-    match.step(inputs);
-
-    if (match.phase === 'fight' && !wasFrozen && phaseBefore === 'fight') {
-      this.bannerTimerSec -= STEP_SEC;
-      if (this.bannerTimerSec <= 0) {
-        this.bannerText = '';
-      }
-    }
-    this.showCountdown();
-    this.showEvents();
-    if (match.phase !== phaseBefore) {
-      if (match.phase === 'ko') {
-        this.showKo();
-      } else if (match.phase === 'fight') {
-        this.showRoundBanner();
-      } else if (match.phase === 'between_rounds') {
-        this.spendCombatPoints(() => this.advanceToNextRound());
-      }
-    }
+  protected onRoundOver(): void {
+    this.spendCombatPoints(() => this.advanceToNextRound());
   }
 
   protected restart(): void {
@@ -98,62 +78,15 @@ export class ArenaScene extends FightScene {
     this.pushHudSnapshot();
   }
 
-  protected get isFightOn(): boolean {
-    return this.match.phase === 'fight';
-  }
-
-  protected get shownOpponent(): Fighter {
-    return this.p2;
-  }
-
   protected get aiModeLabel(): string {
     return this.sparringAi.getModeLabel();
   }
 
-  protected get roundText(): string {
-    const { roundNumber } = this.match;
-    const label = this.getRoundLabel(roundNumber);
-    const p1Wins = this.match.roundsWon(PLAYER_TEAM);
-    const p2Wins = this.match.roundsWon(RIVAL_TEAM);
-    if (p1Wins === 0 && p2Wins === 0 && roundNumber === 1) {
-      return label;
-    }
-    return `${label} (${p1Wins}-${p2Wins})`;
-  }
-
-  private getRoundLabel(roundNum: number): string {
-    if (roundNum === 1) {
-      return 'Round 1';
-    }
-    if (roundNum === 2) {
-      return 'Round 2';
-    }
-    return 'Final Round';
-  }
-
   /** Applies the player's saved build and the rival's look once a round has been set up. */
-  private onRoundStart(): void {
-    this.clearEffects();
-    this.obstacles.reset();
-    this.pickups.clear();
-
+  protected onRoundStart(): void {
+    super.onRoundStart();
     this.applyProfile();
     this.views.get(this.p2)?.setAppearance(rivalAppearance(this.match.roundNumber));
-
-    this.showRoundBanner();
-    this.showCountdown();
-  }
-
-  private showRoundBanner(): void {
-    this.bannerTimerSec = 0.65;
-    this.bannerText = `${this.getRoundLabel(this.match.roundNumber).toUpperCase()} — FIGHT!`;
-  }
-
-  private showCountdown(): void {
-    const { countdown, roundNumber } = this.match;
-    if (countdown !== null) {
-      this.bannerText = `${this.getRoundLabel(roundNumber).toUpperCase()} IN ${countdown}`;
-    }
   }
 
   private advanceToNextRound(): void {
@@ -165,33 +98,8 @@ export class ArenaScene extends FightScene {
     this.pushHudSnapshot();
   }
 
-  private showKo(): void {
-    this.bannerTimerSec = 0;
-    this.cameraController.addShake(10.5);
+  protected showKo(): void {
+    super.showKo();
     this.saveXp();
-
-    const winningTeam = this.match.lastWinner;
-    if (winningTeam === null) {
-      const midX = (this.p1.x + this.p2.x) * 0.5;
-      const midY = Math.min(this.p1.y, this.p2.y) - 95;
-      this.spawnImpactBurst(midX, midY, 54, 10, 0x1f2937, 0xb91c1c, false);
-      this.spawnCallout(midX, midY - 20, 'DOUBLE K.O.!', '#1f2937', true);
-      this.bannerText = 'DOUBLE K.O.!';
-      return;
-    }
-
-    const playerWon = winningTeam === PLAYER_TEAM;
-    const loser = playerWon ? this.p2 : this.p1;
-    const { accentColor, inkColor } = this.appearanceOf(playerWon ? this.p1 : this.p2);
-    this.spawnImpactBurst(loser.x, loser.y - 78, 56, 11, accentColor, inkColor, false);
-    this.spawnCallout(
-      loser.x,
-      loser.y - 115,
-      'K.O.!',
-      playerWon ? this.hexToCss(accentColor) : '#b91c1c',
-      true,
-    );
-    const matchText = playerWon ? 'K.O.! — YOU WIN THE MATCH!' : 'K.O.! — RIVAL WINS MATCH!';
-    this.bannerText = this.match.hasWonMatch(winningTeam) ? matchText : 'K.O.!';
   }
 }

@@ -5,7 +5,8 @@ import { crowdLimits, enemyStats, HORDE, hordeWave } from '../data/hordeWaves';
 import { FightSim } from './FightSim';
 import { HordeMatch, type HordePhase } from './HordeMatch';
 import { neutralInput } from './input';
-import { addFighter, noLuck, press, seededRandom, STAGE } from './testHelpers';
+import { seededRandom } from './random';
+import { addFighter, noLuck, press, STAGE } from './testHelpers';
 
 function horde(random: () => number = noLuck) {
   const sim = new FightSim(STAGE, { random });

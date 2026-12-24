@@ -83,6 +83,30 @@ function isHeadAccessory(value: unknown): value is HeadAccessory {
   );
 }
 
+/** Returns a saved or received Combat Path, or the starting one if it isn't valid. */
+export function readCombatPath(value: unknown): CombatPath {
+  return isCombatPath(value) ? value : 'unchosen';
+}
+
+/** Returns a saved or received look, with defaults for any part that isn't valid. */
+export function readAppearance(value: unknown): AvatarAppearance {
+  const look = (typeof value === 'object' && value !== null ? value : {}) as Partial<
+    Record<keyof AvatarAppearance, unknown>
+  >;
+  const defaults = defaultAppearance();
+  const readColor = (color: unknown, fallback: number): number =>
+    typeof color === 'number' && Number.isFinite(color) ? color : fallback;
+  return {
+    inkColor: readColor(look.inkColor, defaults.inkColor),
+    accentColor: readColor(look.accentColor, defaults.accentColor),
+    headSolid: typeof look.headSolid === 'boolean' ? look.headSolid : defaults.headSolid,
+    headAccessory: isHeadAccessory(look.headAccessory)
+      ? look.headAccessory
+      : defaults.headAccessory,
+    hasArmor: typeof look.hasArmor === 'boolean' ? look.hasArmor : defaults.hasArmor,
+  };
+}
+
 /**
  * Persistent player progression profile backed by localStorage (`stickwarriors.profile.v2`).
  * Core stats, avatar customization, unlocked base moves, XP, and unused special items persist across rounds.
@@ -129,36 +153,8 @@ export class PlayerProfile {
         }
       }
 
-      if (isCombatPath(parsed.combatPath)) {
-        profile.combatPath = parsed.combatPath;
-      }
-
-      if (parsed.appearance && typeof parsed.appearance === 'object') {
-        const defaults = defaultAppearance();
-        profile.appearance = {
-          inkColor:
-            typeof parsed.appearance.inkColor === 'number' &&
-            Number.isFinite(parsed.appearance.inkColor)
-              ? parsed.appearance.inkColor
-              : defaults.inkColor,
-          accentColor:
-            typeof parsed.appearance.accentColor === 'number' &&
-            Number.isFinite(parsed.appearance.accentColor)
-              ? parsed.appearance.accentColor
-              : defaults.accentColor,
-          headSolid:
-            typeof parsed.appearance.headSolid === 'boolean'
-              ? parsed.appearance.headSolid
-              : defaults.headSolid,
-          headAccessory: isHeadAccessory(parsed.appearance.headAccessory)
-            ? parsed.appearance.headAccessory
-            : defaults.headAccessory,
-          hasArmor:
-            typeof parsed.appearance.hasArmor === 'boolean'
-              ? parsed.appearance.hasArmor
-              : defaults.hasArmor,
-        };
-      }
+      profile.combatPath = readCombatPath(parsed.combatPath);
+      profile.appearance = readAppearance(parsed.appearance);
 
       if (Array.isArray(parsed.unlockedMoves)) {
         const moves = parsed.unlockedMoves.filter(

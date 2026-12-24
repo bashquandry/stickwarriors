@@ -8,14 +8,6 @@ export const STAGE: StageConfig = { worldLeft: -900, worldRight: 900, groundY: 4
 /** Never triggers chance-based rules, such as automatic blocks. */
 export const noLuck = (): number => 0.999;
 
-export function seededRandom(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state * 1664525 + 1013904223) % 4294967296;
-    return state / 4294967296;
-  };
-}
-
 export function press(patch: Partial<InputState>): InputState {
   return { ...neutralInput(), ...patch };
 }

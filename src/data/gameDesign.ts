@@ -385,6 +385,14 @@ export const GAME_MODES: Record<GameMode, GameModeSpec> = {
     summary:
       'Endless waves of Grunts, Minions, Warriors and Elites, with a break every few waves to spend earned Skill Points.',
   },
+  online: {
+    id: 'online',
+    title: 'Online 1v1',
+    subtitle: 'Best of Three Against a Friend',
+    playableInTestLevel: true,
+    summary:
+      'Two players join the same match with a short code. Both fight without Skills or stored Specials.',
+  },
 };
 
 export interface AvatarSwatch {
