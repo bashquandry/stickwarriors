@@ -107,6 +107,10 @@ export interface InputState {
   dodgeJustPressed: boolean;
   specialJustPressed: boolean;
   blockHeld: boolean;
+  /** Shoots the gun in hand. */
+  fireJustPressed?: boolean;
+  /** Switches between a loaded gun and bare hands. */
+  swapWeaponJustPressed?: boolean;
   rightStickAttack?: RightStickSector | null;
   downDiagonalJustPressed?: boolean;
   specialHoldProgress?: number;
