@@ -65,10 +65,13 @@ export class ArenaScene extends FightScene {
         this.bannerText = '';
       }
     }
+    this.showCountdown();
     this.showEvents();
     if (match.phase !== phaseBefore) {
       if (match.phase === 'ko') {
         this.showKo();
+      } else if (match.phase === 'fight') {
+        this.showRoundBanner();
       } else if (match.phase === 'between_rounds') {
         this.spendCombatPoints(() => this.advanceToNextRound());
       }
@@ -137,8 +140,20 @@ export class ArenaScene extends FightScene {
     this.applyProfile();
     this.views.get(this.p2)?.setAppearance(rivalAppearance(this.match.roundNumber));
 
+    this.showRoundBanner();
+    this.showCountdown();
+  }
+
+  private showRoundBanner(): void {
     this.bannerTimerSec = 0.65;
     this.bannerText = `${this.getRoundLabel(this.match.roundNumber).toUpperCase()} — FIGHT!`;
+  }
+
+  private showCountdown(): void {
+    const { countdown, roundNumber } = this.match;
+    if (countdown !== null) {
+      this.bannerText = `${this.getRoundLabel(roundNumber).toUpperCase()} IN ${countdown}`;
+    }
   }
 
   private advanceToNextRound(): void {

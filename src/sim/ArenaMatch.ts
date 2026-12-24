@@ -3,8 +3,11 @@ import type { FightSim } from './FightSim';
 import type { Fighter } from './Fighter';
 import { STEP_SEC } from './FixedStepper';
 
-/** 'between_rounds' lasts until startNextRound() is called. */
-export type RoundPhase = 'intro' | 'fight' | 'ko' | 'between_rounds';
+/**
+ * A match opens with a short 'intro'. 'between_rounds' lasts until startNextRound() is called,
+ * which begins the 'countdown' to the next round.
+ */
+export type RoundPhase = 'intro' | 'countdown' | 'fight' | 'ko' | 'between_rounds';
 
 export interface StartPosition {
   fighter: Fighter;
@@ -13,12 +16,13 @@ export interface StartPosition {
 }
 
 const INTRO_SEC = 0.6;
+const COUNTDOWN_SEC = 3;
 const KO_SEC = 2.0;
 const KO_FREEZE_SEC = 0.085;
 const ROUNDS_TO_WIN = 2;
 const FINAL_ROUND = 3;
 
-/** Arena rounds: a short intro, a fight until one team is left, and best of three. */
+/** Arena rounds: a fight until one team is left, a countdown between rounds, and best of three. */
 export class ArenaMatch {
   public readonly sim: FightSim;
   public phase: RoundPhase = 'intro';
@@ -33,7 +37,7 @@ export class ArenaMatch {
   public constructor(sim: FightSim, positions: readonly StartPosition[]) {
     this.sim = sim;
     this.positions = positions;
-    this.startRound();
+    this.startRound('intro', INTRO_SEC);
   }
 
   public roundsWon(team: number): number {
@@ -48,8 +52,17 @@ export class ArenaMatch {
   public get acceptsInput(): boolean {
     return (
       !this.sim.isFrozen &&
-      (this.phase === 'fight' || (this.phase === 'intro' && this.phaseTimerSec <= STEP_SEC))
+      (this.phase === 'fight' || (this.isStarting && this.phaseTimerSec <= STEP_SEC))
     );
+  }
+
+  /** The number to show while counting down to a round, or null at any other time. */
+  public get countdown(): number | null {
+    return this.phase === 'countdown' ? Math.ceil(this.phaseTimerSec) : null;
+  }
+
+  private get isStarting(): boolean {
+    return this.phase === 'intro' || this.phase === 'countdown';
   }
 
   public step(inputs: ReadonlyMap<string, InputState>): void {
@@ -63,7 +76,7 @@ export class ArenaMatch {
     }
   }
 
-  /** Starts the next round, or a new match if someone has won this one. */
+  /** Counts down to the next round, or to a new match if someone has won this one. */
   public startNextRound(): void {
     if ([...this.wins.keys()].some((team) => this.hasWonMatch(team))) {
       this.wins.clear();
@@ -71,31 +84,31 @@ export class ArenaMatch {
     } else {
       this.roundNumber = Math.min(FINAL_ROUND, this.roundNumber + 1);
     }
-    this.startRound();
+    this.startRound('countdown', COUNTDOWN_SEC);
   }
 
   public restart(): void {
     this.wins.clear();
     this.roundNumber = 1;
-    this.startRound();
+    this.startRound('intro', INTRO_SEC);
   }
 
-  private startRound(): void {
+  private startRound(phase: 'intro' | 'countdown', seconds: number): void {
     this.sim.resetStage();
     for (const { fighter, x, facing } of this.positions) {
       fighter.reset(x, facing);
     }
-    this.phase = 'intro';
-    this.phaseTimerSec = INTRO_SEC;
+    this.phase = phase;
+    this.phaseTimerSec = seconds;
   }
 
   private advanceTimer(): void {
-    if (this.phase !== 'intro' && this.phase !== 'ko') {
+    if (!this.isStarting && this.phase !== 'ko') {
       return;
     }
     this.phaseTimerSec -= STEP_SEC;
     if (this.phaseTimerSec <= 0) {
-      this.phase = this.phase === 'intro' ? 'fight' : 'between_rounds';
+      this.phase = this.phase === 'ko' ? 'between_rounds' : 'fight';
     }
   }
 
