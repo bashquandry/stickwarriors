@@ -1,8 +1,11 @@
 import Phaser from 'phaser';
+import { installPageZoomGuard } from './input/pageZoomGuard';
 import { ArenaScene } from './scenes/ArenaScene';
 import { HordeScene } from './scenes/HordeScene';
 import { OnlineScene } from './scenes/OnlineScene';
 import { OnlineLobby } from './ui/OnlineLobby';
+
+installPageZoomGuard();
 
 const config: Phaser.Types.Core.GameConfig = {
   type: Phaser.AUTO,
@@ -18,6 +21,8 @@ const config: Phaser.Types.Core.GameConfig = {
     antialias: true,
     pixelArt: false,
   },
+  // Phaser would cancel every touch on the canvas, which also blocks pinching back out of a zoomed page.
+  input: { touch: { capture: false } },
   scene: [ArenaScene, HordeScene, OnlineScene],
 };
 
