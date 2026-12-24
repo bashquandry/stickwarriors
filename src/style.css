@@ -2,8 +2,6 @@
   --paper-bg: #fdfaf1;
   --paper-card: rgba(253, 250, 241, 0.92);
   --paper-pill: rgba(252, 247, 232, 0.95);
-  --paper-rule: rgba(118, 177, 218, 0.34);
-  --paper-margin-red: rgba(185, 28, 28, 0.28);
   --ink-blue: #1b3b7a;
   --ink-blue-mid: #234c9c;
   --ink-blue-wash: rgba(27, 59, 122, 0.14);
@@ -801,24 +799,8 @@ body {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
-  padding: 15px 18px 18px 32px;
-  background:
-    linear-gradient(
-      90deg,
-      transparent 0px,
-      transparent 20px,
-      var(--paper-margin-red) 20px,
-      var(--paper-margin-red) 22px,
-      transparent 22px
-    ),
-    repeating-linear-gradient(
-      180deg,
-      transparent 0px,
-      transparent 23px,
-      var(--paper-rule) 23px,
-      var(--paper-rule) 24px
-    ),
-    var(--paper-bg);
+  padding: 15px 18px 18px;
+  background: var(--paper-bg);
   border: 2.6px solid var(--ink-graphite);
   border-radius: 18px 12px 20px 14px;
   box-shadow: 5px 6px 0 rgba(43, 43, 43, 0.32);
@@ -1334,7 +1316,7 @@ body {
   }
 
   .notebook-sheet {
-    padding: 12px 13px 14px 25px;
+    padding: 12px 13px 14px;
   }
 }
 

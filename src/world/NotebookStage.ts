@@ -172,14 +172,9 @@ const GLYPH_STROKES: Readonly<Record<string, ReadonlyArray<GlyphSegment>>> = {
   ],
 };
 
-// Authentic school notebook paper & pen colors
+// Plain warm paper & pen colors
 const COLOR_PAPER = 0xf6f2e7;
 const COLOR_PAPER_SHADOW = 0xe9e2d0;
-const COLOR_CYAN_RULE = 0x78bedb;
-const COLOR_RED_MARGIN = 0xd65353;
-const COLOR_BINDER_HOLE = 0xd3cbb8;
-const COLOR_SPIRAL_WIRE = 0x626873;
-const COLOR_SPIRAL_SHINE = 0xa7adb8;
 const COLOR_SMUDGE = 0x8f8b82;
 const COLOR_GRAPHITE_FAINT = 0x606670;
 const COLOR_MID_INK = 0x323f54;
@@ -193,7 +188,7 @@ const COLOR_BOOK_RED = 0xead0cc;
 const COLOR_BOOK_GREEN = 0xcfe0cc;
 
 /**
- * Multi-layer parallax hand-drawn school notebook stage.
+ * Multi-layer parallax hand-drawn stage on plain paper.
  * Renders static hand-drawn layers once with seed 0 so every background element sits
  * completely still on the paper and moves exclusively via camera parallax scrolling.
  */
@@ -290,7 +285,7 @@ export class NotebookStage {
 
   private renderStaticLayers(): void {
     const staticSeed = 0;
-    this.renderLayer0Paper(staticSeed);
+    this.renderLayer0Paper();
     this.renderLayer1Distant(staticSeed);
     this.renderLayer2Midground(staticSeed);
     this.renderLayer3Arena(staticSeed);
@@ -322,11 +317,9 @@ export class NotebookStage {
 
   /**
    * Layer 0 (scrollFactor 0.05, depth 0):
-   * Warm college-ruled paper #f6f2e7, cyan horizontal ruled lines every 32px,
-   * double red vertical margin line, 3 binder punch holes & spiral wire rings,
-   * and subtle erased pencil smudges.
+   * Plain warm paper #f6f2e7 with subtle erased pencil smudges.
    */
-  private renderLayer0Paper(boilSeed: number): void {
+  private renderLayer0Paper(): void {
     const g = this.layer0Paper;
     g.clear();
 
@@ -336,7 +329,7 @@ export class NotebookStage {
     const top = Math.min(this.minY, this.toLayerY(this.config.groundY - 3000, f));
     const bottom = Math.max(this.maxY, this.toLayerY(this.config.groundY + 3000, f));
 
-    // Warm college-ruled paper fill spanning full bounds
+    // Warm paper fill spanning full bounds
     g.fillStyle(COLOR_PAPER, 1);
     g.fillRect(left, top, right - left, bottom - top);
 
@@ -357,115 +350,6 @@ export class NotebookStage {
       g.fillEllipse(sx, sy, rx * 2, ry * 2);
       g.fillStyle(COLOR_PAPER_SHADOW, 0.25);
       g.fillEllipse(sx + 14, sy - 4, rx * 1.4, ry * 1.3);
-    }
-
-    // Cyan horizontal ruled lines every 32px (batched in single path for minimal CPU)
-    const anchorRuleY = this.toLayerY(this.config.groundY, f);
-    const firstRuleIdx = Math.floor((top - anchorRuleY) / 32);
-    const lastRuleIdx = Math.ceil((bottom - anchorRuleY) / 32);
-
-    g.lineStyle(1.15, COLOR_CYAN_RULE, 0.42);
-    g.beginPath();
-    for (let idx = firstRuleIdx; idx <= lastRuleIdx; idx++) {
-      const ry = anchorRuleY + idx * 32;
-      g.moveTo(left, ry);
-      g.lineTo(right, ry);
-    }
-    g.strokePath();
-
-    // Double red left vertical margin line (frames left page edge on desktop & mobile)
-    const marginOffset = Math.min(500, Math.max(145, this.viewW * 0.39));
-    const marginX = this.toLayerX(this.stageCenterX - marginOffset, f);
-    g.lineStyle(1.4, COLOR_RED_MARGIN, 0.54);
-    g.beginPath();
-    g.moveTo(marginX, top);
-    g.lineTo(marginX, bottom);
-    g.moveTo(marginX + 6, top);
-    g.lineTo(marginX + 6, bottom);
-    g.strokePath();
-
-    // Faint binding gutter tint to the left of the punch holes
-    const bindingEdgeX = marginX - 96;
-    g.fillStyle(COLOR_PAPER_SHADOW, 0.34);
-    g.fillRect(bindingEdgeX - 24, top, 24, bottom - top);
-
-    // 3 classic binder punch holes vertically aligned in the left margin
-    const holeX = marginX - 48;
-    const holeOffsets: readonly number[] = [-390, -130, 130];
-    for (let i = 0; i < holeOffsets.length; i++) {
-      const hy = this.toLayerY(this.config.groundY + holeOffsets[i], f);
-      // Reinforcement ring
-      g.fillStyle(0xede7d8, 0.9);
-      g.fillCircle(holeX, hy, 22);
-      // Punched hole interior
-      g.fillStyle(COLOR_BINDER_HOLE, 0.95);
-      g.fillCircle(holeX, hy, 13);
-      // Inner shadow crescent
-      g.fillStyle(0xb9b09c, 0.55);
-      g.fillCircle(holeX + 2, hy + 2, 11);
-      g.fillStyle(COLOR_BINDER_HOLE, 0.95);
-      g.fillCircle(holeX + 4, hy + 3, 10);
-
-      SketchGraphics.sketchCircle(
-        g,
-        holeX,
-        hy,
-        13.5,
-        COLOR_GRAPHITE_FAINT,
-        1.1,
-        boilSeed + 10 + i * 7.3,
-        0.42,
-      );
-    }
-
-    // Sketched spiral notebook wire rings running down the binding edge
-    const spiralStart = Math.floor((top - anchorRuleY) / 44) * 44 + anchorRuleY;
-    for (let sy = spiralStart; sy <= bottom; sy += 44) {
-      if (Math.abs(sy - anchorRuleY) > 1350) {
-        continue;
-      }
-      const ringSeed = boilSeed + Math.round(sy * 0.37);
-      // Small square perforation hole
-      g.fillStyle(0xc6beac, 0.85);
-      g.fillRect(bindingEdgeX + 8, sy - 4, 8, 8);
-
-      // Double-loop metallic spiral wire ring
-      SketchGraphics.sketchArc(
-        g,
-        bindingEdgeX - 4,
-        sy,
-        16,
-        -Math.PI * 0.78,
-        Math.PI * 0.78,
-        COLOR_SPIRAL_WIRE,
-        2.2,
-        ringSeed,
-        0.72,
-      );
-      SketchGraphics.sketchLine(
-        g,
-        bindingEdgeX - 18,
-        sy - 5,
-        bindingEdgeX + 12,
-        sy - 2,
-        COLOR_SPIRAL_WIRE,
-        2.0,
-        ringSeed + 3.1,
-        0.76,
-        false,
-      );
-      SketchGraphics.sketchLine(
-        g,
-        bindingEdgeX - 16,
-        sy - 6.5,
-        bindingEdgeX + 8,
-        sy - 4,
-        COLOR_SPIRAL_SHINE,
-        1.0,
-        ringSeed + 5.7,
-        0.65,
-        false,
-      );
     }
   }
 
