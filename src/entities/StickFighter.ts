@@ -971,7 +971,7 @@ export class StickFighter implements AfterimageListener {
 
     // 2. Armed Cyber Gun sketched in front hand when equipped with shots
     if (
-      this.fighter.armedCyberShots > 0 &&
+      this.fighter.hasGunOut &&
       this.fighter.action !== 'ko' &&
       this.fighter.action !== 'knockdown' &&
       this.fighter.action !== 'frustrated'
