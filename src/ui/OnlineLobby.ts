@@ -1,5 +1,7 @@
 import { MatchConnection, type EndReason } from '../net/MatchConnection';
-import { CODE_LENGTH, RELAY_PATH, type RelayRequest } from '../net/relayProtocol';
+import { isInstalledApp } from '../installedApp';
+import { CODE_LENGTH, type RelayRequest } from '../net/relayProtocol';
+import { relayUrl } from '../net/relayUrl';
 import { PlayerProfile } from '../progression/PlayerProfile';
 import type { OnlineResult, OnlineSceneData } from '../scenes/OnlineScene';
 
@@ -34,6 +36,10 @@ export class OnlineLobby {
   private readonly scoreText = element('online-score');
   private readonly rematchButton = element<HTMLButtonElement>('btn-online-rematch');
   private readonly closeButton = element('btn-online-close');
+  private readonly relay = relayUrl(window.location.href, {
+    hosted: import.meta.env.VITE_RELAY_URL,
+    isInstalledApp,
+  });
   private connection: MatchConnection | null = null;
   private isInMatch = false;
 
@@ -52,12 +58,12 @@ export class OnlineLobby {
     this.offerIfReachable();
   }
 
-  /** Shows the menu card if a relay runs beside the game. A site with only the files has none. */
+  /** Shows the menu card if a relay answers. A site with only the files has none. */
   private offerIfReachable(): void {
-    if (!this.menuCard.hidden) {
+    if (!this.menuCard.hidden || this.relay === null) {
       return;
     }
-    const probe = new WebSocket(relayUrl());
+    const probe = new WebSocket(this.relay);
     probe.addEventListener('open', () => {
       this.menuCard.hidden = false;
       probe.close();
@@ -80,10 +86,13 @@ export class OnlineLobby {
   }
 
   private connect(request: RelayRequest): void {
+    if (this.relay === null) {
+      return;
+    }
     this.showPanel('connecting', 'CONNECTING…');
     this.connection?.close();
     const { appearance, combatPath } = PlayerProfile.load();
-    const connection = new MatchConnection(relayUrl(), request, { appearance, combatPath }, {
+    const connection = new MatchConnection(this.relay, request, { appearance, combatPath }, {
       onCode: (code) => {
         this.codeText.textContent = code;
         this.showPanel('code', 'WAITING FOR YOUR FRIEND');
@@ -150,12 +159,6 @@ export class OnlineLobby {
       section.hidden = section.dataset.onlinePanel !== panel;
     }
   }
-}
-
-function relayUrl(): string {
-  const url = new URL(RELAY_PATH, window.location.href);
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-  return url.href;
 }
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
