@@ -81,7 +81,7 @@ body {
 }
 
 /* =========================================================================
-   1. MINIMAL OUT-OF-THE-WAY TOP CIRCULAR GAUGES (54x54 SVG RINGS)
+   1. MINIMAL OUT-OF-THE-WAY TOP CIRCULAR GAUGES (54x54 PEN-DRAWN RINGS)
    ========================================================================= */
 .circle-hud-bar {
   position: fixed;
@@ -115,7 +115,6 @@ body {
   height: 54px;
   flex-shrink: 0;
   pointer-events: none;
-  filter: drop-shadow(1px 2px 0 rgba(43, 43, 43, 0.16));
 }
 
 .circle-hud__svg {
@@ -127,28 +126,41 @@ body {
 
 .circle-hud__disc {
   fill: rgba(253, 250, 241, 0.84);
-  stroke: rgba(43, 43, 43, 0.34);
-  stroke-width: 1.1;
+}
+
+.circle-hud__rim {
+  fill: none;
+  stroke: var(--ink-graphite);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+
+.circle-hud__rim--ghost {
+  stroke-width: 0.8;
+  opacity: 0.4;
 }
 
 .circle-hud__hp-track {
   fill: none;
-  stroke-width: 4.5;
+  stroke-width: 1;
+  stroke-linecap: round;
 }
 
 .circle-hud__hp-track--p1 {
-  stroke: rgba(27, 59, 122, 0.16);
+  stroke: rgba(27, 59, 122, 0.42);
 }
 
 .circle-hud__hp-track--p2 {
-  stroke: rgba(185, 28, 28, 0.16);
+  stroke: rgba(185, 28, 28, 0.42);
 }
 
 .circle-hud__hp-fill {
   fill: none;
-  stroke-width: 4.5;
+  stroke-width: 1.85;
   stroke-linecap: round;
-  stroke-dasharray: 138.23;
+  /* Dash is a touch short so the round caps vanish at zero instead of leaving a dot */
+  stroke-dasharray: 137 300;
   stroke-dashoffset: 0;
   transition: stroke-dashoffset 0.12s ease-out;
 }
@@ -163,20 +175,20 @@ body {
 
 .circle-hud__cp-track {
   fill: none;
-  stroke: rgba(87, 83, 78, 0.18);
-  stroke-width: 3;
+  stroke: rgba(87, 83, 78, 0.38);
+  stroke-width: 0.9;
 }
 
 .circle-hud.is-special-ready .circle-hud__cp-track {
-  stroke: rgba(217, 119, 6, 0.28);
+  stroke: rgba(217, 119, 6, 0.5);
 }
 
 .circle-hud__cp-fill {
   fill: none;
   stroke: #78716c;
-  stroke-width: 3;
+  stroke-width: 1.7;
   stroke-linecap: round;
-  stroke-dasharray: 103.67;
+  stroke-dasharray: 102.6 300;
   stroke-dashoffset: 103.67;
   transition: stroke-dashoffset 0.12s ease-out, stroke 0.15s ease;
 }
@@ -191,10 +203,12 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--font-hand);
-  font-size: 0.84rem;
+  font-family: var(--font-callout);
+  font-size: 1.2rem;
   font-weight: 700;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
+  padding-right: 3px;
+  transform: rotate(-5deg);
   color: var(--ink-blue);
   line-height: 1;
   pointer-events: none;
@@ -202,43 +216,40 @@ body {
 
 .circle-hud__hp-num--p2 {
   color: var(--ink-red);
+  transform: rotate(4deg);
 }
 
-.circle-hud.is-low-hp .circle-hud__disc {
+.circle-hud.is-low-hp .circle-hud__rim {
   stroke: var(--ink-red);
-  stroke-width: 1.5;
 }
 
 .circle-hud.is-low-hp .circle-hud__hp-num {
   color: var(--ink-red);
 }
 
-/* Corner ★ Badge (only visible when storedSpecials > 0) */
+/* Corner Star Badge (only visible when storedSpecials > 0) */
 .circle-hud__star-badge {
   position: absolute;
-  right: -3px;
-  bottom: -2px;
-  min-width: 17px;
-  height: 17px;
-  padding: 0 3px;
-  display: inline-flex;
+  right: -5px;
+  bottom: -4px;
+  width: 22px;
+  height: 22px;
+  display: flex;
   align-items: center;
   justify-content: center;
-  font-family: var(--font-hand);
-  font-size: 0.65rem;
+  padding-top: 2px;
+  font-family: var(--font-callout);
+  font-size: 0.8rem;
   font-weight: 700;
   line-height: 1;
   color: var(--ink-graphite);
-  background: #fde68a;
-  border: 1.4px solid var(--ink-amber-deep);
-  border-radius: 999px;
-  box-shadow: 1px 1px 0 rgba(43, 43, 43, 0.22);
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M11 1.2L13.6 7.7L20.9 8.1L15.4 12.9L17.3 20.2L10.8 16.3L4.7 20L6.4 12.8L1.1 8.4L8.1 7.6Z' fill='%23fde047' stroke='%23b45309' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
   pointer-events: none;
 }
 
 .circle-hud__star-badge--p2 {
   right: auto;
-  left: -3px;
+  left: -5px;
 }
 
 .circle-hud__star-badge[hidden] {
