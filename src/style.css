@@ -419,6 +419,48 @@ body {
   line-height: 1.2;
 }
 
+.wave-counter {
+  position: fixed;
+  left: 50%;
+  top: max(12px, env(safe-area-inset-top));
+  transform: translateX(-50%) rotate(-1deg);
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  padding: 2px 14px 3px;
+  background: var(--paper-pill);
+  border: 2px solid var(--ink-graphite);
+  border-radius: var(--radius-sketch-box);
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 15;
+}
+
+.wave-counter[hidden] {
+  display: none;
+}
+
+/* Upright phones have no room for it between the gauges and their status badges */
+@media (orientation: portrait) {
+  .wave-counter {
+    top: calc(max(12px, env(safe-area-inset-top)) + 64px);
+  }
+}
+
+.wave-counter__wave {
+  font-family: var(--font-callout);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ink-red);
+}
+
+.wave-counter__left {
+  font-family: var(--font-hand);
+  font-size: 1rem;
+  color: var(--ink-graphite);
+}
+
 .round-banner {
   position: fixed;
   left: 50%;
@@ -919,6 +961,40 @@ body {
 
 .notebook-sheet--skills {
   width: min(100%, 580px);
+}
+
+.notebook-sheet--horde {
+  width: min(100%, 440px);
+}
+
+.horde-result {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 16px;
+  margin: 0 0 10px;
+  font-family: var(--font-hand);
+  font-size: 1.15rem;
+}
+
+.horde-result dd {
+  margin: 0;
+  font-weight: 700;
+  text-align: right;
+  color: var(--ink-blue);
+}
+
+.horde-tally {
+  display: block;
+  max-width: 100%;
+}
+
+.horde-tally[hidden] {
+  display: none;
+}
+
+.horde-result__actions {
+  align-items: center;
+  gap: 12px;
 }
 
 .notebook-sheet__header {

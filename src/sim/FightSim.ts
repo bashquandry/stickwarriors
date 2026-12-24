@@ -65,11 +65,11 @@ export interface FightSimOptions {
  * source of chance always give the same fight.
  */
 export class FightSim {
+  public readonly stage: StageConfig;
   public readonly fighters: Fighter[] = [];
   public readonly obstacles: Obstacles;
   public readonly pickups = new Pickups();
 
-  private readonly stage: StageConfig;
   private readonly random: () => number;
   private readonly maxSeparation: number;
   private readonly grapples: GrappleSystem;
@@ -251,7 +251,8 @@ export class FightSim {
       this.obstacles.getSupportY(fighter.x, FIGHTER_COLLISION_HALF_WIDTH, prevY, fighter.y);
 
     fighter.supportY = findSupport();
-    const opponentX = this.nearestOpponent(fighter)?.x ?? fighter.x;
+    // With nobody to face, fighters look where they are going
+    const opponentX = this.nearestOpponent(fighter)?.x ?? fighter.x + input.moveX * 100;
     fighter.update(STEP_SEC, this.timeMs, input, opponentX);
     fighter.x = this.obstacles.clampHorizontal(
       prevX,

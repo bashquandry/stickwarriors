@@ -106,6 +106,12 @@
         </div>
       </header>
 
+      <!-- Horde wave counter -->
+      <div id="wave-counter" class="wave-counter" role="status" hidden>
+        <span id="wave-number" class="wave-counter__wave">Wave 1</span>
+        <span id="wave-left" class="wave-counter__left"></span>
+      </div>
+
       <!-- Non-Blocking Sketched Notebook Toast -->
       <div id="notebook-toast" class="notebook-toast" role="status" aria-live="polite">
         <span id="notebook-toast-text" class="notebook-toast__text"></span>
@@ -276,7 +282,7 @@
               <!-- Arena Mode (1v1 — Active Test Level) -->
               <div class="mode-card mode-card--active">
                 <div class="mode-card__top">
-                  <span class="mode-card__title">Arena Mode (1v1 &mdash; Active)</span>
+                  <span class="mode-card__title">Arena Mode (1v1)</span>
                   <span class="roadmap-badge roadmap-badge--live">LIVE SANDBOX</span>
                 </div>
                 <p class="mode-card__desc">
@@ -301,18 +307,20 @@
                 <span class="mode-card__hint">Tap for Milestone roadmap note &rarr;</span>
               </button>
 
-              <!-- Horde Mode (Stage 3 Roadmap) -->
-              <button id="btn-mode-horde" type="button" class="mode-card mode-card--roadmap">
-                <span class="mode-card__top">
+              <!-- Horde Mode -->
+              <div class="mode-card">
+                <div class="mode-card__top">
                   <span class="mode-card__title">Horde Mode</span>
-                  <span class="roadmap-badge">Stage 3 Roadmap</span>
-                </span>
-                <span class="mode-card__desc">
-                  Escalating Grunt-to-Elite wave survival punctuated by tactical defense build breaks &amp; post-wave
-                  supply crates.
-                </span>
-                <span class="mode-card__hint">Tap for Milestone roadmap note &rarr;</span>
-              </button>
+                  <span class="roadmap-badge roadmap-badge--live">PLAYABLE</span>
+                </div>
+                <p class="mode-card__desc">
+                  Hold the page against waves of Grunts, Minions, Warriors and Elites. Every third wave
+                  brings a new crate and a chance to spend your points on Skills.
+                </p>
+                <button id="btn-mode-horde" type="button" class="sketch-btn sketch-btn--cta">
+                  PLAY HORDE
+                </button>
+              </div>
             </div>
           </section>
 
@@ -567,6 +575,40 @@
                 </p>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- =====================================================================
+           HORDE END SCREEN (#horde-over-modal)
+           ===================================================================== -->
+      <div
+        id="horde-over-modal"
+        class="notebook-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="horde-over-title"
+        hidden
+      >
+        <div class="notebook-sheet notebook-sheet--horde">
+          <div class="notebook-sheet__header">
+            <div>
+              <span class="sheet-kicker">HORDE MODE</span>
+              <h2 id="horde-over-title" class="sheet-title">YOU FELL ON WAVE 1</h2>
+            </div>
+          </div>
+          <dl class="horde-result">
+            <dt>Waves cleared</dt>
+            <dd id="horde-waves-cleared">0</dd>
+            <dt>Enemies knocked out</dt>
+            <dd id="horde-knockouts">0</dd>
+          </dl>
+          <svg class="horde-tally" aria-hidden="true"><path id="horde-tally" class="ink-line" /></svg>
+          <div class="notebook-sheet__footer horde-result__actions">
+            <button id="btn-horde-leave" type="button" class="sketch-btn">Back to Arena</button>
+            <button id="btn-horde-retry" type="button" class="sketch-btn sketch-btn--cta">
+              TRY AGAIN &#x21bb;
+            </button>
           </div>
         </div>
       </div>

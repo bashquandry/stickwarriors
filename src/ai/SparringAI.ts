@@ -6,6 +6,11 @@ export type SparringMode = 'ai_brawler' | 'active_guard' | 'dummy';
 
 type FootsiePhase = 'engage' | 'skirmish' | 'retreat' | 'breather';
 
+/** How much longer a fighter with no skill would wait between attacks. (GUESSED) */
+const LOW_SKILL_COOLDOWN = 1.2;
+/** Below this skill, it only throws single strikes. */
+const CHAIN_SKILL = 0.5;
+
 export class SparringAI {
   private mode: SparringMode;
 
@@ -33,10 +38,31 @@ export class SparringAI {
   private obstacleJumpCooldownMs = 0;
 
   private readonly random: () => number;
+  private readonly skill: number;
+  private isWaiting = false;
 
-  constructor(mode: SparringMode = 'ai_brawler', random: () => number = Math.random) {
+  /**
+   * @param skill How well it fights. 1 is the Arena rival. Lower attacks, defends, chains and
+   * uses Specials less often.
+   */
+  constructor(
+    mode: SparringMode = 'ai_brawler',
+    random: () => number = Math.random,
+    skill = 1,
+  ) {
     this.mode = mode;
     this.random = random;
+    this.skill = skill;
+  }
+
+  /** While waiting for its turn, it keeps its distance and only defends itself. */
+  public setWaiting(isWaiting: boolean): void {
+    if (this.isWaiting && !isWaiting) {
+      this.phase = 'engage';
+      this.phaseTimerMs = 1500;
+      this.desiredSpacing = 82;
+    }
+    this.isWaiting = isWaiting;
   }
 
   public setMode(mode: SparringMode): void {
@@ -81,7 +107,16 @@ export class SparringAI {
       return this.computeActiveGuardInput(input, self, opponent);
     }
 
+    if (this.isWaiting) {
+      this.phase = 'breather';
+      this.phaseTimerMs = 1000;
+      this.shouldFollowupCross = false;
+    }
+    const cooldownBefore = this.attackCooldownMs;
     const result = this.computeBrawlerInput(input, dt, dtMs, self, opponent);
+    if (this.attackCooldownMs > cooldownBefore) {
+      this.attackCooldownMs *= 1 + (1 - this.skill) * LOW_SKILL_COOLDOWN;
+    }
     this.lastSelfX = self.x;
     this.lastAdvanceDir = result.moveX;
     return result;
@@ -163,7 +198,7 @@ export class SparringAI {
     const opponentAttackingNow =
       opponent.action === 'attack' || opponent.action === 'special';
     if (opponentAttackingNow && !this.opponentWasAttacking) {
-      if (dist < 175 && this.random() < 0.35) {
+      if (dist < 175 && this.random() < 0.35 * this.skill) {
         this.pendingReactionDelayMs = 65 + this.random() * 55;
         this.pendingReactionType =
           self.stamina >= 36 && this.random() < 0.36 ? 'dodge' : 'block';
@@ -298,7 +333,7 @@ export class SparringAI {
       dist <= 175
     ) {
       this.specialDecisionTimerMs = 420 + this.random() * 220;
-      if (this.random() < 0.18) {
+      if (this.random() < 0.18 * this.skill) {
         input.specialJustPressed = true;
         this.attackCooldownMs = 760 + this.random() * 320;
         return input;
@@ -335,7 +370,7 @@ export class SparringAI {
         } else if (roll < 0.44) {
           // Snappy Jab (often followed by Cross)
           input.punchJustPressed = true;
-          if (this.random() < 0.62) {
+          if (this.skill >= CHAIN_SKILL && this.random() < 0.62) {
             this.shouldFollowupCross = true;
             this.comboFollowupMs = 135;
           }

@@ -101,6 +101,14 @@ export class StickFighter implements AfterimageListener {
     this.render();
   }
 
+  public setAlpha(alpha: number): void {
+    this.graphics.setAlpha(alpha);
+  }
+
+  public setDepth(depth: number): void {
+    this.graphics.setDepth(depth);
+  }
+
   public destroy(): void {
     this.fighter.afterimages = null;
     this.graphics.destroy();
