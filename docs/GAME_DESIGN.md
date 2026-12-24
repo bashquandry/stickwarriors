@@ -2,7 +2,7 @@
 
 ## Design Philosophy
 
-**Stick Warriors** pairs the tactile nostalgia of a hand-drawn, college-ruled school notebook flipbook (~9 fps ink line boil, ballpoint pen & graphite strokes, multi-plane margin parallax) with a systemic 2D brawler built around **meaningful combat economy choices**, **persistent 4-stat martial mastery**, and **distinct Combat Path equipment rules**.
+**Stick Warriors** pairs the tactile nostalgia of a hand-drawn school notebook flipbook on plain, unlined paper (~9 fps ink line boil, ballpoint pen & graphite strokes, multi-plane margin parallax) with a systemic 2D brawler built around **meaningful combat economy choices**, **persistent 4-stat martial mastery**, and **distinct Combat Path equipment rules**.
 
 Every round asks the player to balance immediate tactical power against permanent growth:
 - **Spend Combat Points now** (`100 CP`) to unleash super-armored Special techniques and break stalemates, **or**
