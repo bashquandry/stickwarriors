@@ -48,13 +48,75 @@ describe('styles', () => {
     expect(a.action).toBe('idle');
   });
 
-  it('follows a push kick with a double round kick, which lands twice', () => {
-    const { sim, a, b } = duel('taekwondo');
-    const KICK = press({ kickJustPressed: true });
-    run(sim, 15, { a: KICK });
-    b.x = a.x + 70;
-    const kinds = run(sim, 80, { a: KICK }).map((event) => event.type === 'strike' && event.attack.kind);
-    expect(kinds).toEqual(['double_round_kick', 'double_round_kick']);
+  it('keeps the leg up for low, middle and high kicks from one spot', () => {
+    const { sim, a, b } = duel('taekwondo', 76);
+    const LOW = press({ rightStickAttack: 'leg_kick' });
+    const kinds: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      b.x = a.x + 70;
+      for (const event of run(sim, 11, { a: LOW })) {
+        kinds.push(event.type === 'strike' ? event.attack.kind : event.type);
+      }
+    }
+    expect(kinds).toEqual(['cut_kick', 'quick_kick', 'quick_high_kick', 'cut_kick']);
+    // Four in a row is the most, so the next press waits for the foot to come down
+    run(sim, 6, { a: LOW });
+    expect(a.currentAttack?.fromRaisedLeg).toBe(true);
+    run(sim, 8);
+    expect(a.currentAttack).toMatchObject({ kind: 'cut_kick', fromRaisedLeg: false });
+  });
+
+  it('holds the leg up for a moment, then puts it down', () => {
+    const { sim, a } = duel('taekwondo', 400);
+    run(sim, 18, { a: press({ kickJustPressed: true }) });
+    expect(a.isLegRaised).toBe(true);
+    run(sim, 25);
+    expect(a.isLegRaised).toBe(false);
+  });
+
+  it('leads from a raised leg into a spinning kick', () => {
+    const { sim, a } = duel('taekwondo', 400);
+    run(sim, 6, { a: press({ kickJustPressed: true }) });
+    run(sim, 6, { a: press({ rightStickAttack: 'lower_kick' }) });
+    expect(a.currentAttack).toMatchObject({ kind: 'back_kick', fromRaisedLeg: true });
+  });
+
+  it('makes room with a two-handed push, even against a block', () => {
+    for (const blockHeld of [false, true]) {
+      const { sim, a, b } = duel('taekwondo', 56);
+      const gap = b.x - a.x;
+      run(sim, 40, { a: press({ rightStickAttack: 'straight_punch' }) }, { b: press({ blockHeld }) });
+      expect(b.x - a.x).toBeGreaterThan(gap + 15);
+      expect(b.hp).toBeGreaterThan(BASE_MAX_HP - 6);
+    }
+  });
+
+  it('pulls opponents forward, off balance, so the next kick hurts more', () => {
+    const kick = press({ rightStickAttack: 'lower_kick' });
+    const plain = duel('taekwondo', 70);
+    run(plain.sim, 30, { a: kick });
+    const plainDamage = BASE_MAX_HP - plain.b.hp;
+
+    const { sim, a, b } = duel('taekwondo', 70);
+    const startX = b.x;
+    run(sim, 10, { a: press({ rightStickAttack: 'hook' }) });
+    expect(b.stumble).toBe('pulled');
+    expect(b.x).toBeLessThan(startX);
+    // Stepping back keeps the opponent at kicking distance
+    expect(a.vx).toBeLessThan(0);
+    const hpBefore = b.hp;
+    const [hit] = run(sim, 30, { a: kick });
+    expect(hit).toMatchObject({ type: 'strike', result: { wasOffBalance: true } });
+    expect(hpBefore - b.hp).toBeGreaterThan(plainDamage);
+    expect(b.stumble).toBeNull();
+  });
+
+  it('turns opponents away with a push to the shoulder', () => {
+    const { sim, b } = duel('taekwondo', 60);
+    run(sim, 10, { a: press({ rightStickAttack: 'uppercut' }) });
+    expect([b.stumble, b.facing]).toEqual(['turned', 1]);
+    run(sim, 40);
+    expect([b.stumble, b.facing]).toEqual([null, -1]);
   });
 
   it('gives each style its own grapples', () => {
@@ -190,8 +252,8 @@ describe('computer opponents', () => {
     const signature: Record<FightingStyle, string[]> = {
       street: ['jab', 'cross', 'hook', 'uppercut', 'stomp', 'headbutt', 'combo'],
       muay_thai: ['teep', 'elbow', 'rising_elbow', 'leg_kick', 'knee', 'triple_knee', 'combo'],
-      taekwondo: ['front_kick', 'double_round_kick', 'side_kick', 'axe_kick', 'roundhouse_kick',
-        'cut_kick', 'shove', 'combo'],
+      taekwondo: ['two_hand_push', 'arm_pull', 'quick_push', 'shoulder_push', 'cut_kick', 'quick_kick',
+        'quick_high_kick', 'back_kick', 'hook_kick', 'axe_kick', 'tornado_kick', 'combo'],
     };
     for (const style of STYLE_IDS) {
       const used = new Set<string>();

@@ -23,8 +23,8 @@ export class SparringAI {
   private attackCooldownMs = 450;
   private specialDecisionTimerMs = 380;
   private comboFollowupMs = 0;
-  /** A second press of the strike just thrown, for styles where that leads somewhere. */
-  private followUp: RightStickSector | null = null;
+  /** Strikes still to come after the one just thrown. */
+  private followUps: readonly RightStickSector[] = [];
   private plan: AiPlan = STYLES.street.ai;
 
   private guardHoldMs = 0;
@@ -114,7 +114,7 @@ export class SparringAI {
     if (this.isWaiting) {
       this.phase = 'breather';
       this.phaseTimerMs = 1000;
-      this.followUp = null;
+      this.followUps = [];
     }
     this.plan = self.styleSpec.ai;
     const cooldownBefore = this.attackCooldownMs;
@@ -241,14 +241,15 @@ export class SparringAI {
       return input;
     }
 
-    // 3. The second strike of a pair, such as a cross after a jab
-    if (this.followUp !== null) {
+    // 3. The rest of a string, such as a cross after a jab
+    if (this.followUps.length > 0) {
       this.comboFollowupMs -= dtMs;
       if (this.comboFollowupMs <= 0) {
-        const strike = this.followUp;
-        this.followUp = null;
+        const [strike, ...rest] = this.followUps;
+        this.followUps = [];
         if (dist <= this.plan.midRangePx && self.isGrounded) {
           input.rightStickAttack = strike;
+          this.planFollowUps(rest, strike, self);
           this.attackCooldownMs = 560 + this.random() * 340;
           return input;
         }
@@ -396,11 +397,19 @@ export class SparringAI {
     }
     input.rightStickAttack = option.strike;
     input.crouchHeld = option.crouch ?? false;
-    if (option.followUp && this.skill >= CHAIN_SKILL && this.random() < 0.62) {
-      this.followUp = option.strike;
-      const { startupMs, activeMs } = ATTACK_SPECS[self.styleSpec.strikes[option.strike]];
-      this.comboFollowupMs = startupMs + activeMs;
+    if (option.then && this.skill >= CHAIN_SKILL && this.random() < 0.62) {
+      this.planFollowUps(option.then, option.strike, self);
     }
+  }
+
+  private planFollowUps(
+    strikes: readonly RightStickSector[],
+    current: RightStickSector,
+    self: Fighter,
+  ): void {
+    this.followUps = strikes;
+    const { startupMs, activeMs } = ATTACK_SPECS[self.styleSpec.strikes[current]];
+    this.comboFollowupMs = startupMs + activeMs;
   }
 
   private advanceFootsiePhase(currentDist: number): void {
@@ -454,7 +463,7 @@ export class SparringAI {
     this.attackCooldownMs = 350;
     this.specialDecisionTimerMs = 380;
     this.comboFollowupMs = 0;
-    this.followUp = null;
+    this.followUps = [];
     this.guardHoldMs = 0;
     this.guardCrouch = false;
     this.opponentWasAttacking = false;

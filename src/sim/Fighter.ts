@@ -13,12 +13,14 @@ import type {
   RightStickSector,
   SkillStats,
   StageConfig,
+  Stumble,
 } from '../types';
 import {
   MAX_COMBAT_POINTS,
   SPECIAL_COST,
   BLOCK_DAMAGE_TAKEN,
   HURT_LIMB_DAMAGE,
+  OFF_BALANCE_DAMAGE,
   PERFECT_BLOCK,
   BASE_MAX_HP,
   GRAPPLE,
@@ -60,6 +62,8 @@ export interface HitResult {
   stunned: boolean;
   hobbleApplied: HobbleKind | null;
   damageDealt: number;
+  /** The fighter was off balance, so the hit hurt more. */
+  wasOffBalance?: boolean;
 }
 
 /** A strike or grapple move arriving at a fighter. */
@@ -84,6 +88,8 @@ interface ActiveAttackState {
   connected: boolean;
   /** Hits already past, for moves that land several. */
   hitIndex: number;
+  /** Follows another kick without the foot touching the ground. */
+  fromRaisedLeg?: boolean;
   /** Set while the strike is part of an auto combo. */
   combo?: AutoComboState;
 }
@@ -128,6 +134,18 @@ const ROLL_STAMINA_COST = 14;
 
 /** A strike this soon after the last one counts as straight after it. */
 const FOLLOW_UP_WINDOW_MS = 270;
+
+/** How long the front leg stays up after a quick kick, waiting for the next one. */
+const RAISED_LEG_MS = 380;
+/** Kicks in a row before the foot has to come down. */
+export const MAX_RAISED_KICKS = 4;
+/** A kick from a raised leg starts this far into its windup. */
+const RAISED_LEG_HEAD_START_MS = 16;
+
+/** Speed of the step back that makes room after pulling someone in. */
+const PULL_STEP_BACK_SPEED = 240;
+/** An auto combo's flying kick leaves the ground this fast. */
+const COMBO_HOP_VY = -230;
 
 /** The step in before an auto combo's first strike, which also gives the opponent a warning. */
 export const COMBO_LEAD_IN_MS = 110;
@@ -213,8 +231,12 @@ export class Fighter {
   public currentAttack: ActiveAttackState | null = null;
   private followUpFrom: AttackKind | null = null;
   private followUpMs = 0;
+  /** Quick kicks since the front foot last touched the ground, and the spot last pressed for one. */
+  private raisedKicks = 0;
+  private raisedPress: AttackKind | null = null;
   private crouchRiseTimerMs = 0;
 
+  private stumbleKind: Stumble | null = null;
   public hitFlashMs = 0;
   public blockFlashMs = 0;
   private blockStunMs = 0;
@@ -308,6 +330,31 @@ export class Fighter {
       isRolling: !combo.stopped && (combo.move > 0 || combo.landed),
       isFinisher: combo.move === this.styleSpec.autoCombo.moves.length - 1,
     };
+  }
+
+  /** Set while a push or pull has this fighter off balance. */
+  public get stumble(): Stumble | null {
+    return this.action === 'hitstun' ? this.stumbleKind : null;
+  }
+
+  /** True between quick kicks, while the front leg waits in the air for the next one. */
+  public get isLegRaised(): boolean {
+    return (
+      this.isGrounded &&
+      (this.action === 'idle' || this.action === 'walk') &&
+      this.raisedKick !== null
+    );
+  }
+
+  /** The quick kick the raised leg last threw, while another can still follow it. */
+  private get raisedKick(): AttackKind | null {
+    const last = this.currentAttack?.kind ?? this.followUpFrom;
+    const canFollow = last !== null && this.isRaisedLegKick(last) && this.raisedKicks < MAX_RAISED_KICKS;
+    return canFollow ? last : null;
+  }
+
+  private isRaisedLegKick(kind: AttackKind): boolean {
+    return this.styleSpec.raisedLeg?.includes(kind) === true;
   }
 
   public addCombatPoints(delta: number): void {
@@ -553,7 +600,7 @@ export class Fighter {
     // 4. Full Right-Stick 13-Sector & Keyboard Street-Fighting Attacks
     const triggeredAttack = this.selectTriggeredAttack(input);
     if (triggeredAttack !== null) {
-      this.startAttack(triggeredAttack);
+      this.startAttack(triggeredAttack.kind, triggeredAttack.pressed);
       this.integratePhysics(dt);
       return;
     }
@@ -672,6 +719,8 @@ export class Fighter {
       kind,
       stunDamage: Math.round(spec.stunDamage * (isPunch ? punchStun : 1)),
       knocksDown: spec.knocksDown,
+      stumble: spec.stumble,
+      pushesGuard: spec.pushesGuard,
       hobble: spec.hobble,
       hobbleMs: spec.hobble === 'limp' ? limpMs : undefined,
     };
@@ -709,12 +758,15 @@ export class Fighter {
     this.gainXp(14 + Math.min(this.comboCount, 6) * 3);
   }
 
-  /** Tells an auto combo how its latest strike went. Ordinary strikes don't need to know. */
+  /** Tells the attacker how a strike went, for auto combos and pulls that depend on it. */
   public noteStrikeResult(wasClean: boolean): void {
     const combo = this.currentAttack?.combo;
     if (combo) {
       combo.landed ||= wasClean;
       combo.stopped ||= !wasClean;
+    }
+    if (wasClean && this.currentAttack && ATTACK_SPECS[this.currentAttack.kind].stumble === 'pulled') {
+      this.vx = -this.facing * PULL_STEP_BACK_SPEED;
     }
   }
 
@@ -808,7 +860,7 @@ export class Fighter {
       this.hp = Math.max(0, this.hp - chipDamage);
       this.stamina = Math.max(0, this.stamina - 12);
       this.staminaRegenDelayMs = 450;
-      this.vx = awayDir * Math.max(120, Math.abs(attack.knockbackX) * 0.45);
+      this.vx = awayDir * Math.max(120, Math.abs(attack.knockbackX) * (attack.pushesGuard ? 1 : 0.45));
       this.blockFlashMs = 150;
       this.blockStunMs = 130;
       this.gainXp(8);
@@ -895,7 +947,13 @@ export class Fighter {
     }
 
     // 4. Clean unblocked hit
-    const damageDealt = Math.max(1, Math.round(attack.damage * resistMult));
+    const wasOffBalance = this.stumble !== null;
+    const damageDealt = Math.max(
+      1,
+      Math.round(attack.damage * resistMult * (wasOffBalance ? OFF_BALANCE_DAMAGE : 1)),
+    );
+    this.stumbleKind = null;
+    this.followUpFrom = null;
     this.hp = Math.max(0, this.hp - damageDealt);
     this.comboCount = 0;
     this.comboResetTimerMs = 0;
@@ -919,6 +977,7 @@ export class Fighter {
         stunned: false,
         hobbleApplied,
         damageDealt,
+        wasOffBalance,
       };
     }
 
@@ -930,6 +989,7 @@ export class Fighter {
         stunned: false,
         hobbleApplied,
         damageDealt,
+        wasOffBalance,
       };
     }
 
@@ -954,6 +1014,7 @@ export class Fighter {
         stunned,
         hobbleApplied,
         damageDealt,
+        wasOffBalance,
       };
     }
 
@@ -974,6 +1035,14 @@ export class Fighter {
       this.action = 'hitstun';
       this.isCrouching = false;
       this.stateTimerMs = Math.max(160, attack.hitstunMs);
+      if (attack.stumble && this.isGrounded) {
+        this.stumbleKind = attack.stumble;
+        if (attack.stumble === 'pulled') {
+          this.vx = -this.vx;
+        } else {
+          this.facing = this.facing === 1 ? -1 : 1;
+        }
+      }
     }
 
     return {
@@ -983,6 +1052,7 @@ export class Fighter {
       stunned: false,
       hobbleApplied,
       damageDealt,
+      wasOffBalance,
     };
   }
 
@@ -1128,6 +1198,9 @@ export class Fighter {
     this.currentAttack = null;
     this.followUpFrom = null;
     this.followUpMs = 0;
+    this.raisedKicks = 0;
+    this.raisedPress = null;
+    this.stumbleKind = null;
     this.crouchRiseTimerMs = 0;
     this.hitFlashMs = 0;
     this.blockFlashMs = 0;
@@ -1364,18 +1437,26 @@ export class Fighter {
     };
   }
 
-  /** The strike a press leads to in this fighter's style, or null if it can't start one. */
+  /**
+   * The strike a press leads to in this fighter's style, or null if it can't start one.
+   * `pressed` is what the same press gives on its own.
+   */
   private selectTriggeredAttack(
     input: InputState,
     crouching = this.isCrouching || input.crouchHeld,
-  ): AttackKind | null {
+  ): { kind: AttackKind; pressed: AttackKind } | null {
     const slot = this.selectStrikeSlot(input, crouching);
     if (slot === null) {
       return null;
     }
-    const { strikes, followUps } = this.styleSpec;
-    const kind = strikes[slot];
-    return (this.followUpFrom === kind ? followUps[kind] : undefined) ?? kind;
+    const { strikes, followUps, raisedLeg } = this.styleSpec;
+    const pressed = strikes[slot];
+    const { raisedKick } = this;
+    if (raisedLeg && raisedKick !== null && pressed === this.raisedPress) {
+      const next = (raisedLeg.indexOf(raisedKick) + 1) % raisedLeg.length;
+      return { kind: raisedLeg[next], pressed };
+    }
+    return { kind: (this.followUpFrom === pressed && followUps[pressed]) || pressed, pressed };
   }
 
   private selectStrikeSlot(input: InputState, crouching: boolean): StrikeSlot | null {
@@ -1421,18 +1502,22 @@ export class Fighter {
     return null;
   }
 
-  private startAttack(chosenKind: AttackKind): void {
+  private startAttack(chosenKind: AttackKind, pressed = chosenKind): void {
     const distance = Math.abs(this.opponentX - this.x);
     const kind = varyAttack(chosenKind, this.styleSpec.surprises, distance, this.random);
     const spec = ATTACK_SPECS[kind];
+    const fromRaisedLeg = this.raisedKick !== null;
+    this.raisedKicks = this.isRaisedLegKick(kind) ? (fromRaisedLeg ? this.raisedKicks : 0) + 1 : 0;
+    this.raisedPress = pressed;
     this.action = 'attack';
     this.isBlocking = false;
     this.isCrouching = spec.lowProfile;
     this.currentAttack = {
       kind,
-      elapsedMs: 0,
+      elapsedMs: fromRaisedLeg ? RAISED_LEG_HEAD_START_MS : 0,
       connected: false,
       hitIndex: 0,
+      fromRaisedLeg,
     };
     this.followUpFrom = null;
 
@@ -1477,8 +1562,13 @@ export class Fighter {
 
   /** Starts one of the combo's moves, after stepping in for `leadInMs`. */
   private startComboMove(move: number, leadInMs = 0): void {
+    const kind = this.styleSpec.autoCombo.moves[move];
+    if (ATTACK_SPECS[kind].air) {
+      this.vy = COMBO_HOP_VY;
+      this.isGrounded = false;
+    }
     this.currentAttack = {
-      kind: this.styleSpec.autoCombo.moves[move],
+      kind,
       elapsedMs: -leadInMs,
       connected: false,
       hitIndex: 0,
@@ -1576,7 +1666,7 @@ export class Fighter {
         this.clearBufferedInput();
         this.stateTimerMs = 0;
         this.dodgeInvulnMs = 0;
-        this.startAttack(midairAttack);
+        this.startAttack(midairAttack.kind, midairAttack.pressed);
         this.integratePhysics(dt);
         return;
       }
@@ -1742,16 +1832,20 @@ export class Fighter {
       // Light strikes chain early into a different remembered strike. Heavier strikes, and
       // repeats of the same strike, play the remembered press once this one finishes.
       if (this.bufferedInput !== null && spec.chainsEarly) {
-        let nextKind = this.selectTriggeredAttack(
-          this.bufferedInput,
-          this.bufferedInput.crouchHeld,
-        );
-        if (nextKind === currentKind) {
-          nextKind = this.styleSpec.followUps[currentKind] ?? nextKind;
-        }
-        if (nextKind !== null && nextKind !== currentKind) {
+        const next = this.selectTriggeredAttack(this.bufferedInput, this.bufferedInput.crouchHeld);
+        const nextKind =
+          next?.kind === currentKind
+            ? (this.styleSpec.followUps[currentKind] ?? currentKind)
+            : next?.kind;
+        // After the last kick in a row the foot has to come down first
+        const mustLand =
+          nextKind !== undefined &&
+          this.isRaisedLegKick(currentKind) &&
+          this.isRaisedLegKick(nextKind) &&
+          this.raisedKick === null;
+        if (next && nextKind !== undefined && nextKind !== currentKind && !mustLand) {
           this.clearBufferedInput();
-          this.startAttack(nextKind);
+          this.startAttack(nextKind, next.pressed);
           this.integratePhysics(dt);
           return;
         }
@@ -1786,7 +1880,7 @@ export class Fighter {
       this.currentAttack = null;
       this.isCrouching = false;
       this.followUpFrom = finishedKind;
-      this.followUpMs = FOLLOW_UP_WINDOW_MS;
+      this.followUpMs = this.isRaisedLegKick(finishedKind) ? RAISED_LEG_MS : FOLLOW_UP_WINDOW_MS;
       this.action = this.isGrounded ? 'idle' : this.vy < 0 ? 'jump' : 'fall';
     }
   }

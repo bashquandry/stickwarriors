@@ -9,7 +9,7 @@ import type { RelayRequest, Side } from './relayProtocol';
  * Raise this whenever fights or messages change, so different versions refuse to play. The version
  * with Journey mode, on the `journey` branch, uses 1.
  */
-const GAME_VERSION = 2;
+const GAME_VERSION = 3;
 
 const PING_COUNT = 8;
 const STEP_MS = 1000 / 60;

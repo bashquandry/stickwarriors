@@ -29,9 +29,22 @@ export type AttackKind =
   | 'double_round_kick'
   | 'axe_kick'
   | 'cut_kick'
-  | 'jump_spin_kick'
+  | 'tornado_kick'
   | 'back_kick'
-  | 'hook_kick';
+  | 'hook_kick'
+  | 'two_hand_push'
+  | 'quick_push'
+  | 'shoulder_push'
+  | 'arm_pull'
+  | 'body_punch'
+  | 'quick_kick'
+  | 'quick_high_kick';
+
+/**
+ * How a push or pull leaves its target off balance: dragged forward, or turned half around. They
+ * can't act until they recover, and the next hit hurts more.
+ */
+export type Stumble = 'pulled' | 'turned';
 
 export type FighterAction =
   | 'idle'
@@ -165,6 +178,9 @@ export interface AttackBox {
   hobbleMs?: number;
   stunDamage?: number;
   knocksDown?: boolean;
+  stumble?: Stumble;
+  /** Moves a blocking opponent back just as far. */
+  pushesGuard?: boolean;
   /** Which part of an auto combo this is. Left out for ordinary strikes. */
   combo?: 'hit' | 'finisher';
 }

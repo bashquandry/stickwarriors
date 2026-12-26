@@ -446,6 +446,9 @@ export abstract class FightScene extends Phaser.Scene {
     );
     this.spawnCallout(x, y - 20, label, this.hexToCss(accentColor), heavy);
 
+    if (result.wasOffBalance && !result.stunned) {
+      this.spawnCallout(x, y - 46, 'OFF BALANCE!', '#d97706', false);
+    }
     let shake = heavy ? (attack.damage >= 13 ? 8.2 : 5.8) : 3.0;
     if (result.stunned) {
       this.spawnCallout(x, y - 46, 'STUNNED! ★', '#d97706', true);
@@ -486,12 +489,25 @@ export abstract class FightScene extends Phaser.Scene {
         return 'AXE KICK!';
       case 'cut_kick':
         return 'CUT KICK!';
-      case 'jump_spin_kick':
-        return 'SPIN KICK!';
+      case 'tornado_kick':
+        return 'TORNADO KICK!';
       case 'back_kick':
         return 'BACK KICK!';
       case 'hook_kick':
         return 'HOOK KICK!';
+      case 'two_hand_push':
+        return 'PUSH!';
+      case 'quick_push':
+        return 'BACK OFF!';
+      case 'shoulder_push':
+        return 'TURNED!';
+      case 'arm_pull':
+        return 'PULLED IN!';
+      case 'body_punch':
+        return 'BODY PUNCH!';
+      case 'quick_kick':
+      case 'quick_high_kick':
+        return this.calloutSalt % 2 === 0 ? 'SNAP!' : 'WHAP!';
       case 'uppercut':
         return 'UPPERCUT!';
       case 'hook':

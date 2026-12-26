@@ -26,7 +26,7 @@ export interface AutoComboSpec {
 export type AiOption = {
   weight: number;
   cooldownMs: number;
-} & ({ strike: RightStickSector; crouch?: boolean; followUp?: boolean } | { grappleTaps: number });
+} & ({ strike: RightStickSector; crouch?: boolean; then?: readonly RightStickSector[] } | { grappleTaps: number });
 
 export interface AiPlan {
   /** Added to the distance it likes to fight at. */
@@ -58,6 +58,11 @@ export interface StyleSpec {
   strikes: Readonly<Record<StrikeSlot, AttackKind>>;
   /** What the same press gives when it comes straight after the strike on the left. */
   followUps: Readonly<Partial<Record<AttackKind, AttackKind>>>;
+  /**
+   * Quick kicks, from low to high, that keep the front leg up. Pressing the same spot again plays
+   * the next one, and any other kick can follow without putting the foot down.
+   */
+  raisedLeg?: readonly AttackKind[];
   surprises: readonly SurpriseStrike[];
   /** Grapple moves for one, two and three taps. */
   grapples: readonly [GrappleMove, GrappleMove, GrappleMove];
@@ -114,9 +119,16 @@ export const STRIKE_NAMES: Readonly<Record<AttackKind, string>> = {
   double_round_kick: 'Double round kick',
   axe_kick: 'Axe kick',
   cut_kick: 'Cut kick',
-  jump_spin_kick: 'Jumping spin kick',
+  tornado_kick: 'Tornado kick',
   back_kick: 'Back kick',
   hook_kick: 'Spinning hook kick',
+  two_hand_push: 'Two-handed push',
+  quick_push: 'Quick push',
+  shoulder_push: 'Turning push',
+  arm_pull: 'Arm pull',
+  body_punch: 'Body punch',
+  quick_kick: 'Quick kick',
+  quick_high_kick: 'Quick high kick',
 };
 
 export const GRAPPLE_NAMES: Readonly<Record<GrappleMove, string>> = {
@@ -166,7 +178,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       midRangePx: 120,
       midChance: 0.03,
       close: [
-        { weight: 34, cooldownMs: 520, strike: 'straight_punch', followUp: true },
+        { weight: 34, cooldownMs: 520, strike: 'straight_punch', then: ['straight_punch'] },
         { weight: 18, cooldownMs: 640, strike: 'hook' },
         { weight: 14, cooldownMs: 740, strike: 'uppercut' },
         { weight: 10, cooldownMs: 560, strike: 'body_shot' },
@@ -218,7 +230,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       close: [
         { weight: 20, cooldownMs: 520, strike: 'elbow' },
         { weight: 14, cooldownMs: 700, strike: 'uppercut' },
-        { weight: 16, cooldownMs: 540, strike: 'straight_punch', followUp: true },
+        { weight: 16, cooldownMs: 540, strike: 'straight_punch', then: ['straight_punch'] },
         { weight: 22, cooldownMs: 580, strike: 'leg_kick' },
         { weight: 10, cooldownMs: 640, strike: 'lower_kick' },
         { weight: 10, cooldownMs: 900, grappleTaps: 1 },
@@ -238,60 +250,69 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     id: 'taekwondo',
     label: 'Taekwondo',
     summary:
-      'Fast, long kicks from far away, with axe kicks and spins. Weak hands, so don’t let anyone get close.',
+      'Almost all legs. Push or pull opponents off balance, then kick again and again without putting your foot down.',
     walkSpeed: 1.08,
-    punchDamage: 0.75,
-    kickDamage: 0.95,
+    punchDamage: 1,
+    kickDamage: 0.9,
     punchStun: 0.8,
     limpMs: 4200,
     kickCatchChance: 0.05,
     strikes: {
       ...BASIC_STRIKES,
-      high_kick: 'roundhouse_kick',
+      uppercut: 'shoulder_push',
+      hook: 'arm_pull',
+      elbow: 'quick_push',
+      straight_punch: 'two_hand_push',
+      body_shot: 'body_punch',
+      low_punch: 'cut_kick',
+      high_kick: 'hook_kick',
       higher_kick: 'axe_kick',
-      lower_kick: 'side_kick',
+      straight_kick: 'quick_kick',
+      lower_kick: 'back_kick',
       leg_kick: 'cut_kick',
-      air_kick: 'jump_spin_kick',
+      stomp: 'cut_kick',
+      air_punch: 'air_kick',
+      air_kick: 'tornado_kick',
     },
-    followUps: { jab: 'cross', front_kick: 'double_round_kick' },
-    surprises: [
-      { replaces: ['front_kick', 'side_kick'], strike: 'back_kick', chance: 0.14 },
-      { replaces: ['roundhouse_kick', 'axe_kick'], strike: 'hook_kick', chance: 0.14 },
-    ],
+    followUps: {},
+    raisedLeg: ['cut_kick', 'quick_kick', 'quick_high_kick'],
+    surprises: [{ replaces: ['quick_kick'], strike: 'double_round_kick', chance: 0.08 }],
     grapples: ['shove', 'knee', 'flip'],
     autoCombo: {
-      name: 'Double Kick Combo',
-      moves: ['front_kick', 'double_round_kick'],
+      name: 'Tornado Combo',
+      moves: ['quick_kick', 'quick_high_kick', 'cut_kick', 'tornado_kick'],
       finisherDamage: 17,
-      callout: 'DOUBLE KICK!',
+      callout: 'TORNADO KICK!',
     },
     ai: {
-      spacingPx: 22,
-      closeRangePx: 72,
-      midRangePx: 134,
-      midChance: 0.12,
+      spacingPx: 4,
+      closeRangePx: 86,
+      midRangePx: 130,
+      midChance: 0.05,
       close: [
-        { weight: 34, cooldownMs: 700, grappleTaps: 1 },
-        { weight: 26, cooldownMs: 560, strike: 'leg_kick' },
-        { weight: 16, cooldownMs: 540, strike: 'straight_punch', followUp: true },
-        { weight: 14, cooldownMs: 640, strike: 'straight_kick' },
-        { weight: 10, cooldownMs: 700, strike: 'low_sweep', crouch: true },
+        { weight: 24, cooldownMs: 640, strike: 'straight_punch', then: ['straight_kick'] },
+        { weight: 24, cooldownMs: 700, strike: 'hook', then: ['lower_kick'] },
+        { weight: 14, cooldownMs: 560, strike: 'elbow', then: ['leg_kick', 'leg_kick'] },
+        { weight: 10, cooldownMs: 700, strike: 'uppercut', then: ['high_kick'] },
+        { weight: 8, cooldownMs: 600, strike: 'body_shot' },
+        { weight: 14, cooldownMs: 600, strike: 'leg_kick', then: ['leg_kick', 'leg_kick'] },
+        { weight: 6, cooldownMs: 900, grappleTaps: 1 },
       ],
       mid: [
-        { weight: 32, cooldownMs: 670, strike: 'straight_kick', followUp: true },
-        { weight: 20, cooldownMs: 770, strike: 'lower_kick' },
-        { weight: 20, cooldownMs: 830, strike: 'high_kick' },
-        { weight: 14, cooldownMs: 890, strike: 'higher_kick' },
-        { weight: 14, cooldownMs: 650, strike: 'leg_kick' },
+        { weight: 40, cooldownMs: 640, strike: 'straight_kick', then: ['straight_kick', 'straight_kick'] },
+        { weight: 18, cooldownMs: 640, strike: 'leg_kick', then: ['leg_kick', 'lower_kick'] },
+        { weight: 14, cooldownMs: 780, strike: 'lower_kick' },
+        { weight: 14, cooldownMs: 820, strike: 'high_kick' },
+        { weight: 14, cooldownMs: 820, strike: 'higher_kick' },
       ],
-      antiAir: 'high_kick',
+      antiAir: 'higher_kick',
     },
   },
 };
 
 /** A style's moves in the order they sit on the right stick, for the menu. */
 export function describeMoves(style: FightingStyle): { label: string; moves: string }[] {
-  const { strikes, followUps, surprises, grapples, autoCombo } = STYLES[style];
+  const { strikes, followUps, raisedLeg, surprises, grapples, autoCombo } = STYLES[style];
   const list = (slots: readonly StrikeSlot[]): string => {
     const names = slots.map((slot) => {
       const next = followUps[strikes[slot]];
@@ -315,6 +336,12 @@ export function describeMoves(style: FightingStyle): { label: string; moves: str
       moves: autoCombo.moves.map((kind) => STRIKE_NAMES[kind]).join(', '),
     },
   ];
+  if (raisedLeg) {
+    lines.splice(2, 0, {
+      label: 'Same kick again',
+      moves: 'Your foot stays up: low, middle, high',
+    });
+  }
   if (surprises.length > 0) {
     lines.push({
       label: 'Now and then',

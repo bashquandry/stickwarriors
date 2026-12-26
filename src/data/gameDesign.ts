@@ -41,6 +41,9 @@ export const BLOCK_DAMAGE_TAKEN = {
  * A perfect block is a manual block raised just before the hit lands.
  * It takes no damage and staggers the attacker long enough for a counterattack.
  */
+/** Extra damage taken by a fighter who has been pulled or turned off balance. */
+export const OFF_BALANCE_DAMAGE = 1.25;
+
 export const PERFECT_BLOCK = {
   windowMs: 150,
   /** Minimum time between block presses that can be perfect, so tapping block isn't rewarded. */

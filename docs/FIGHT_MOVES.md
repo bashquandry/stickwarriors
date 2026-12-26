@@ -6,38 +6,53 @@ The numbers are for a fighter with no Skill points, and an opponent who isn't bl
 
 ## Fighting styles
 
-Each fighter has one of three styles. The controls are the same in all of them, and the style decides which move comes out. A spot on the right stick always attacks at the same height, whatever the style.
+Each fighter has one of three styles. The controls are the same in all of them, and the style decides which move comes out. A spot on the right stick always attacks at the same height, whatever the style. The one exception is taekwondo's raised leg, described below.
 
 | Press | Street Fighting | Muay Thai | Taekwondo |
 | :--- | :--- | :--- | :--- |
-| Straight punch, then again | Jab, then cross | Jab, then cross | Jab, then cross |
-| Hook spot | Hook | Hook | Hook |
-| Elbow spot | Elbow | Elbow | Elbow |
-| Uppercut spot | Uppercut | **Rising elbow** | Uppercut |
-| High kick | High kick | High kick | **Roundhouse kick** |
+| Straight punch, then again | Jab, then cross | Jab, then cross | **Two-handed push** |
+| Hook spot | Hook | Hook | **Arm pull** |
+| Elbow spot | Elbow | Elbow | **Quick push** |
+| Uppercut spot | Uppercut | **Rising elbow** | **Turning push** |
+| Body shot spot | Body shot | Body shot | **Body punch** |
+| Low hit | Low hit | Low hit | **Cut kick** |
+| High kick | High kick | High kick | **Spinning hook kick** |
 | Higher kick | High kick | Higher kick | **Axe kick** |
-| Straight kick | Front kick, called a push kick | **Teep** | Front kick |
-| Straight kick again | Front kick | Teep | **Double round kick** |
-| Lower kick | Lower kick, called a rib kick | Lower kick | **Side kick** |
+| Straight kick | Front kick, called a push kick | **Teep** | **Quick kick** |
+| Lower kick | Lower kick, called a rib kick | Lower kick | **Back kick** |
 | Leg kick spot | Leg kick | Leg kick, with a longer limp | **Cut kick** |
-| Kick in the air | Flying kick | **Flying knee** | **Jumping spin kick** |
+| Stomp spot | Stomp | Stomp | **Cut kick** |
+| Hit in the air | Air punch | Air punch | **Flying kick** |
+| Kick in the air | Flying kick | **Flying knee** | **Tornado kick** |
 | Grapple, 1 tap | Headbutt | Knee | **Shove away** |
 | Grapple, 2 taps | Knee | **Three knees** | Knee |
 | Grapple, 3 taps | Flip | **Clinch dump** | Flip |
-| Surprise strikes | None | Spinning elbow | Back kick, spinning hook kick |
+| Surprise strikes | None | Spinning elbow | Double round kick |
 
-Body shots, low hits, sweeps, stomps, slides, air punches, roll throws, ground and pound, and all defense are shared.
+Sweeps, slides, roll throws, ground and pound, and all defense are shared.
 
 | | Street Fighting | Muay Thai | Taekwondo |
 | :--- | ---: | ---: | ---: |
 | Walking speed | 100% | 86% | 108% |
-| Punch and elbow damage | 100% | 100% | 75% |
-| Kick and knee strike damage | 100% | 110% | 95% |
+| Punch and elbow damage | 100% | 100% | 100% |
+| Kick and knee strike damage | 100% | 110% | 90% |
 | Stun from punches and elbows | 125% | 100% | 80% |
 | Limp from leg hits | 4.2 s | 6.5 s | 4.2 s |
 | Blocked kicks caught | 5% | 15% | 5% |
 
 The damage in the tables below is before these percentages. Everything above is set in `src/data/styles.ts`, and the numbers are first guesses.
+
+### Taekwondo's raised leg
+
+After a cut kick, quick kick or quick high kick, the front foot stays up for `380` ms.
+
+- Pressing the same spot again plays the next height: low, middle, high, then low again.
+- Pressing another kick spot plays that kick, so a quick kick can lead straight into a spinning one.
+- The foot comes down after `4` quick kicks in a row.
+
+### Off balance
+
+An arm pull drags the opponent forward, and a turning push spins them half around. Until they recover, about half a second later, they can't act and the next hit does 25% more damage.
 
 ## How strikes work
 
@@ -62,11 +77,23 @@ The damage in the tables below is before these percentages. Everything above is 
 | Jab | `jab` | Hit side, straight | `J` | Mid | 6 | 52 ms | Fastest straight punch. Chains into a cross. |
 | Cross | `cross` | Straight again, right after a jab | `J` after a jab | Mid | 9 | 72 ms | Reaches further than the jab. |
 | Hook | `hook` | Hit side, above the elbow | `U` | High | 10 | 74 ms | Misses a crouching opponent. |
-| Elbow | `elbow` | Hit side, just above straight | `Y` | Mid | 8 | 45 ms | The fastest strike, with short reach. Chains early. |
+| Elbow | `elbow` | Hit side, just above straight | `Y` | Mid | 8 | 45 ms | Very fast, with short reach. Chains early. |
 | Uppercut | `uppercut` | Hit side, top | `W`+`J` | High | 12 | 78 ms | Launches the opponent and numbs their arm. |
 | Rising elbow | `rising_elbow` | Muay Thai: hit side, top | `W`+`J` | High | 12 | 62 ms | Quicker than an uppercut, with shorter reach. Fills the stun meter quickly. |
 | Body shot | `body_shot` | Hit side, below straight | `S`+`J` | Mid | 8 | 64 ms | Ducks under high attacks. Chains early. |
 | Low hit | `low_punch` | Hit side, bottom, or straight while crouching | `Ctrl`+`J` | Low | 7 | 56 ms | Ducks under high attacks. Chains early. |
+
+## Pushes and pulls
+
+These are taekwondo's hit side. They do little damage, and make room or an opening for a kick.
+
+| Move | Code name | Touch | Keyboard | Height | Damage | Startup | Notes |
+| :--- | :--- | :--- | :--- | :--- | ---: | ---: | :--- |
+| Two-handed push | `two_hand_push` | Hit side, straight | `J` | Mid | 4 | 74 ms | Sends them back to kicking distance, even through a block. |
+| Quick push | `quick_push` | Hit side, just above straight | `Y` | Mid | 2 | 42 ms | The fastest strike in the game, for interrupting. Works through a block. Chains early. |
+| Turning push | `shoulder_push` | Hit side, top | `W`+`J` | High | 3 | 66 ms | Turns them around, off balance. |
+| Arm pull | `arm_pull` | Hit side, above the elbow | `U` | High | 3 | 64 ms | Drags them forward, off balance, while the fighter steps back. |
+| Body punch | `body_punch` | Hit side, below straight | `S`+`J` | Mid | 10 | 68 ms | The style's only punch. |
 
 ## Kicks
 
@@ -74,14 +101,17 @@ The damage in the tables below is before these percentages. Everything above is 
 | :--- | :--- | :--- | :--- | :--- | ---: | ---: | :--- |
 | Front kick | `front_kick` | Kick side, straight | `K` | Mid | 10 | 82 ms | Pushes the opponent well back. |
 | Teep | `teep` | Muay Thai: kick side, straight | `K` | Mid | 10 | 88 ms | The longest reach of any strike. Pushes the opponent away. |
-| Double round kick | `double_round_kick` | Taekwondo: straight again, right after a front kick | `K` after a front kick | Mid | 2 × 8 | 80 ms | One kick with each leg. |
+| Quick kick | `quick_kick` | Taekwondo: kick side, straight | `K` | Mid | 7 | 50 ms | The front foot stays up afterwards. Chains early. |
+| Quick high kick | `quick_high_kick` | Taekwondo: the same spot again after a quick kick | `K` after a quick kick | High | 8 | 56 ms | The front foot stays up afterwards. Chains early. |
 | High kick | `high_kick` | Kick side, top | `W`+`K` | High | 12 | 88 ms | Numbs the arm. |
-| Roundhouse kick | `roundhouse_kick` | Taekwondo: kick side, top | `W`+`K` | High | 15 | 106 ms | Pushes the opponent well back and numbs the arm. |
+| Spinning hook kick | `hook_kick` | Taekwondo: kick side, top | `W`+`K` | High | 16 | 122 ms | The strongest single strike. Fills the stun meter quickly. |
+| Back kick | `back_kick` | Taekwondo: kick side, below straight | None | Mid | 15 | 104 ms | Pushes back further than any other kick. |
+| Roundhouse kick | `roundhouse_kick` | No style yet | None | High | 15 | 106 ms | Pushes the opponent well back and numbs the arm. |
 | Axe kick | `axe_kick` | Taekwondo: kick side, between high and straight | `O` | High | 15 | 124 ms | The heel drops from above, so it reaches jumping opponents. Slow, but fills the stun meter quickly. |
 | Higher kick | `higher_kick` | Kick side, between high and straight | `O` | High | 14 | 102 ms | Reaches jumping opponents. Numbs the arm. |
 | Lower kick | `lower_kick` | Kick side, below straight | None | Mid | 9 | 70 ms | Hits the ribs. Chains early. |
-| Side kick | `side_kick` | Taekwondo: kick side, below straight | None | Mid | 13 | 92 ms | Long, and pushes well back. |
-| Cut kick | `cut_kick` | Taekwondo: kick side, near the bottom | `M` | Low | 7 | 50 ms | The fastest kick. Stops someone stepping in. Chains early. |
+| Side kick | `side_kick` | No style yet | None | Mid | 13 | 92 ms | Long, and pushes well back. |
+| Cut kick | `cut_kick` | Taekwondo: kick side, near the bottom, or hit side, bottom | `M`, `N` or `Ctrl`+`J` | Low | 6 | 50 ms | Stops someone stepping in. The front foot stays up afterwards. Chains early. |
 | Leg kick | `leg_kick` | Kick side, near the bottom | `M` | Low | 8 | 64 ms | Causes a limp. Chains early. |
 | Sweep | `low_sweep` | Straight, lower or leg kick while crouching | `S`+`K` or `Ctrl`+`K` | Low | 10 | 88 ms | Knocks down and causes a limp. Ducks under high attacks. |
 | Stomp | `stomp` | Kick side, bottom | `N` | Low | 9 | 54 ms | Short reach, but fills the stun meter quickly. Chains early. |
@@ -93,7 +123,7 @@ The damage in the tables below is before these percentages. Everything above is 
 | Air punch | `air_punch` | Any hit while in the air | `J`, `U` or `Y` while in the air | Mid | 9 | 50 ms | One air attack per jump. |
 | Flying kick | `air_kick` | Any kick while in the air | `K`, `O`, `M` or `N` while in the air | Mid | 12 | 58 ms | One air attack per jump. |
 | Flying knee | `flying_knee` | Muay Thai: any kick while in the air | The same as a flying kick | Mid | 14 | 55 ms | Short reach, hard hit. |
-| Jumping spin kick | `jump_spin_kick` | Taekwondo: any kick while in the air | The same as a flying kick | Mid | 14 | 92 ms | Long reach, but slow to come out. |
+| Tornado kick | `tornado_kick` | Taekwondo: any kick while in the air | The same as a flying kick | Mid | 14 | 112 ms | A full turn that flies further forward than any other kick, but slow to come out. |
 | Slide | `slide_attack` | Left stick down and forward | `S`+`A`/`D`, toward the opponent | Low | 10 | 65 ms | Knocks down and causes a limp. Ducks under high attacks. |
 
 ## Surprise strikes
@@ -103,8 +133,7 @@ Sometimes a standing strike comes out as a flashier one from the same style. The
 | Move | Code name | Style | Replaces | Chance | Height | Damage | Startup | Notes |
 | :--- | :--- | :--- | :--- | ---: | :--- | ---: | ---: | :--- |
 | Spinning elbow | `spinning_elbow` | Muay Thai | Jab, cross, hook, elbow | 12% | Mid | 12 | 82 ms | Only when the opponent is within `64` pixels. |
-| Back kick | `back_kick` | Taekwondo | Front kick, side kick | 14% | Mid | 15 | 104 ms | Pushes back further than any other kick. |
-| Spinning hook kick | `hook_kick` | Taekwondo | Roundhouse kick, axe kick | 14% | High | 16 | 122 ms | The strongest single strike. Fills the stun meter quickly. |
+| Double round kick | `double_round_kick` | Taekwondo | Quick kick | 8% | Mid | 2 × 8 | 80 ms | One kick with each leg. |
 | Spinning backhand | `spinning_backhand` | None yet | None | 0% | Mid | 11 | 96 ms | Kept for mixed martial arts. |
 
 - Computer opponents get them as often as the player does.
@@ -146,7 +175,7 @@ Computer opponents use the tap grapples from their style. They don't start roll 
 | Catch throw | `catch_throw` | 5% of blocked kicks, or 15% for Muay Thai | 10 | Grabs the kicker's foot and throws them back the way they came, onto the ground. |
 
 - It is automatic while holding a block, and the blocker takes no damage.
-- It works on front, lower, high, higher, side, roundhouse, axe, back and hook kicks, and teeps. Low kicks, stomps, slides, double round kicks and air attacks can't be caught, and auto-guard never catches.
+- It works on front, lower, high, higher, side, roundhouse, axe, back, hook, quick and quick high kicks, and teeps. Low kicks, stomps, slides, double round kicks and air attacks can't be caught, and auto-guard never catches.
 - Computer opponents can catch the player's kicks too.
 - Change the chance in each style's `kickCatchChance` in `src/data/styles.ts`.
 
@@ -158,7 +187,7 @@ Holding the right stick up, or pressing `I`, plays a whole combo from the fighte
 | :--- | :--- | ---: |
 | Street Fighting | Jab, cross, hook, haymaker | 6 + 9 + 10 + 14 |
 | Muay Thai | Jab, cross, leg kick | 6 + 9 + 20 |
-| Taekwondo | Front kick, double round kick | 10 + 8 + 16 |
+| Taekwondo | Quick kick, quick high kick, cut kick, tornado kick | 6 + 7 + 5 + 15 |
 
 - The fighter steps in first, for `110` ms. That is the opponent's warning.
 - Each hit that lands leads straight to the next. The last one knocks the opponent down.

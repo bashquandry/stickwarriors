@@ -30,9 +30,16 @@ const BASE_HIT_POINTS: Record<AttackKind, number> = {
   double_round_kick: 6,
   axe_kick: 13,
   cut_kick: 7,
-  jump_spin_kick: 12,
+  tornado_kick: 12,
   back_kick: 12,
   hook_kick: 13,
+  two_hand_push: 5,
+  quick_push: 4,
+  shoulder_push: 6,
+  arm_pull: 7,
+  body_punch: 8,
+  quick_kick: 7,
+  quick_high_kick: 8,
 };
 
 /**

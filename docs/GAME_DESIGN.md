@@ -63,7 +63,7 @@ A style decides which move each press gives, how strong it is, and how the fight
 | :--- | :--- | :--- |
 | **Street Fighting** | Rough punches up close that fill the stun meter | Long-range kicks |
 | **Muay Thai** | Knees, elbows, the clinch and leg kicks | Slow feet, so quick opponents |
-| **Taekwondo** | Fast kicks from far away | Weak hands, so anyone who gets close |
+| **Taekwondo** | Pushes and pulls that set up kicks, and a front leg that stays up between them | Little damage up close, so anyone who gets past the pushes |
 
 - **Stance**: street fighters hunch forward, Muay Thai fighters stand tall with a high guard and a tapping front foot, and taekwondo fighters hop side-on with low hands.
 - **Auto combos**: each style has one for now. The camera moves in while it lands, and the last hit gets a big drawing. Up to three more per style will come with ranks.
