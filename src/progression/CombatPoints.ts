@@ -40,6 +40,12 @@ const BASE_HIT_POINTS: Record<AttackKind, number> = {
   body_punch: 8,
   quick_kick: 7,
   quick_high_kick: 8,
+  slicing_elbow: 8,
+  chopping_elbow: 11,
+  long_knee: 10,
+  shin_high: 13,
+  shin_body: 11,
+  shin_low: 9,
 };
 
 /**

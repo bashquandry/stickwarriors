@@ -96,6 +96,19 @@ export const GRAPPLE = {
   poundMountMs: 220,
 } as const;
 
+/** The hold that Muay Thai fighters keep, landing knees and elbows until the opponent breaks free. */
+export const CLINCH = {
+  gapPx: 62,
+  gripMs: 1700,
+  /** How much sooner each of the held fighter's presses breaks the grip. */
+  strugglePressMs: 130,
+  /** Shortest hold before a dump, so the opponent sees it coming. */
+  dumpAfterMs: 300,
+  breakPushSpeed: 300,
+  /** How long the fighter who lost the grip is open. */
+  breakStaggerMs: 220,
+} as const;
+
 export interface GrappleMoveSpec {
   /** Progression tier that will unlock the move. Every move is available for now, for testing. */
   tier: number;
@@ -164,23 +177,35 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     isThrow: true,
     callout: 'SLAM!',
   },
-  triple_knee: {
-    tier: 2,
-    damage: 7,
-    stunDamage: 26,
-    knockbackX: 620,
+  clinch_knee: {
+    tier: 1,
+    damage: 8,
+    stunDamage: 0,
+    knockbackX: 0,
     knockbackY: 0,
-    hitstunMs: 400,
-    earlyStrikesAtMs: [170, 400],
-    strikeAtMs: 640,
-    durationMs: 880,
+    hitstunMs: 0,
+    strikeAtMs: 150,
+    durationMs: 330,
     limb: 'leg',
-    combatPoints: 5,
-    callout: 'KNEES!',
+    combatPoints: 4,
+    callout: 'KNEE!',
+  },
+  clinch_elbow: {
+    tier: 1,
+    damage: 6,
+    stunDamage: 0,
+    knockbackX: 0,
+    knockbackY: 0,
+    hitstunMs: 0,
+    strikeAtMs: 95,
+    durationMs: 240,
+    limb: 'arm',
+    combatPoints: 3,
+    callout: 'ELBOW!',
   },
   clinch_dump: {
     tier: 3,
-    damage: 19,
+    damage: 14,
     stunDamage: 0,
     knockbackX: 90,
     knockbackY: -140,

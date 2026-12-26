@@ -38,7 +38,13 @@ export type AttackKind =
   | 'arm_pull'
   | 'body_punch'
   | 'quick_kick'
-  | 'quick_high_kick';
+  | 'quick_high_kick'
+  | 'slicing_elbow'
+  | 'chopping_elbow'
+  | 'long_knee'
+  | 'shin_high'
+  | 'shin_body'
+  | 'shin_low';
 
 /**
  * How a push or pull leaves its target off balance: dragged forward, or turned half around. They
@@ -74,12 +80,16 @@ export type GrappleMove =
   | 'headbutt'
   | 'knee'
   | 'flip'
-  | 'triple_knee'
+  | 'clinch_knee'
+  | 'clinch_elbow'
   | 'clinch_dump'
   | 'shove'
   | 'roll_throw'
   | 'ground_pound'
   | 'catch_throw';
+
+/** What a fighter can do next while holding someone in a clinch. */
+export type ClinchPress = 'knee' | 'elbow' | 'dump';
 
 /** A held grapple button, and whether the press came straight after a tap. */
 export type GrappleHold = 'held' | 'after_tap';
@@ -181,6 +191,8 @@ export interface AttackBox {
   stumble?: Stumble;
   /** Moves a blocking opponent back just as far. */
   pushesGuard?: boolean;
+  /** Share of the damage that gets through a held block, when it isn't the usual one. */
+  guardDamage?: number;
   /** Which part of an auto combo this is. Left out for ordinary strikes. */
   combo?: 'hit' | 'finisher';
 }

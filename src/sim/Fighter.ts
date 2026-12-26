@@ -3,6 +3,7 @@ import type {
   AimZone,
   AttackBox,
   AttackKind,
+  ClinchPress,
   FighterAction,
   FightingStyle,
   GrappleHold,
@@ -241,6 +242,12 @@ export class Fighter {
   public blockFlashMs = 0;
   private blockStunMs = 0;
   private pendingGrappleTaps = 0;
+  private pendingClinchPress: ClinchPress | null = null;
+  private pendingStruggles = 0;
+  /** How much of a clinch this fighter is keeping is left, from 1 to 0, or null outside one. */
+  public clinchGrip: number | null = null;
+  /** True while held in a clinch by someone else. */
+  public isInClinch = false;
   private grabImmuneMs = 0;
   public grappleHold: GrappleHold | null = null;
   public grappleRoll: GrappleRoll | null = null;
@@ -491,8 +498,10 @@ export class Fighter {
 
     // The grapple system moves and times both fighters until it lets go
     if (this.action === 'grapple' || this.action === 'grabbed') {
+      // Presses made while a hit paused the fight count too
+      this.readGrapplePresses(this.bufferedInput);
+      this.readGrapplePresses(input);
       this.clearBufferedInput();
-      this.pendingGrappleTaps += input.grappleTaps ?? 0;
       return;
     }
 
@@ -721,6 +730,7 @@ export class Fighter {
       knocksDown: spec.knocksDown,
       stumble: spec.stumble,
       pushesGuard: spec.pushesGuard,
+      guardDamage: spec.guardDamage,
       hobble: spec.hobble,
       hobbleMs: spec.hobble === 'limp' ? limpMs : undefined,
     };
@@ -856,7 +866,7 @@ export class Fighter {
       };
     }
     if (canGuard) {
-      const chipDamage = Math.max(1, Math.round(attack.damage * resistMult * BLOCK_DAMAGE_TAKEN.manual));
+      const chipDamage = Math.max(1, Math.round(attack.damage * resistMult * (attack.guardDamage ?? BLOCK_DAMAGE_TAKEN.manual)));
       this.hp = Math.max(0, this.hp - chipDamage);
       this.stamina = Math.max(0, this.stamina - 12);
       this.staminaRegenDelayMs = 450;
@@ -1063,6 +1073,49 @@ export class Fighter {
     return taps;
   }
 
+  private readGrapplePresses(input: InputState | null): void {
+    if (input === null) {
+      return;
+    }
+    const taps = input.grappleTaps ?? 0;
+    this.pendingGrappleTaps += taps;
+    const sector = input.rightStickAttack ?? null;
+    if (taps > 0) {
+      this.pendingClinchPress = 'dump';
+    } else if (sector !== null ? isRightStickHitSector(sector) : input.punchJustPressed) {
+      this.pendingClinchPress = 'elbow';
+    } else if (sector !== null || input.kickJustPressed) {
+      this.pendingClinchPress = 'knee';
+    }
+    if (hasAttackIntent(input) || input.jumpJustPressed || input.dodgeJustPressed) {
+      this.pendingStruggles += 1;
+    }
+  }
+
+  /** Returns the latest press made while holding a clinch, once. */
+  public takeClinchPress(): ClinchPress | null {
+    const pressed = this.pendingClinchPress;
+    this.pendingClinchPress = null;
+    return pressed;
+  }
+
+  /** Returns how many presses a held fighter has made to break free since the last call. */
+  public takeStruggles(): number {
+    const struggles = this.pendingStruggles;
+    this.pendingStruggles = 0;
+    return struggles;
+  }
+
+  /** Comes out of a broken clinch, sliding back and open for a moment. */
+  public breakAway(dir: 1 | -1, speed: number, openMs: number): void {
+    this.vx = dir * speed;
+    if (openMs > 0) {
+      this.action = 'hitstun';
+      this.stateTimerMs = openMs;
+      this.stumbleKind = null;
+    }
+  }
+
   public preventGrabs(durationMs: number): void {
     this.grabImmuneMs = durationMs;
   }
@@ -1120,6 +1173,9 @@ export class Fighter {
     this.isCrouching = false;
     this.blockStunMs = 0;
     this.pendingGrappleTaps = 0;
+    this.pendingClinchPress = null;
+    this.pendingStruggles = 0;
+    this.isInClinch = false;
     this.grappleRoll = null;
     this.clearBufferedInput();
     this.setGrapplePose(null, 0, 0);

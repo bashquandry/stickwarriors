@@ -305,6 +305,9 @@ export abstract class FightScene extends Phaser.Scene {
       case 'grapple':
         this.showGrapple(event);
         break;
+      case 'clinch':
+        this.showClinch(event);
+        break;
       case 'kick_caught':
         this.showKickCaught(event);
         break;
@@ -396,6 +399,9 @@ export abstract class FightScene extends Phaser.Scene {
     const { accentColor, inkColor } = this.appearanceOf(attacker);
     this.spawnImpactBurst(x, y, isSlam ? 50 : 36, isSlam ? 12 : 9, accentColor, inkColor, false);
     if (!isLastHit) {
+      if (attacker.clinchGrip !== null) {
+        this.spawnCallout(x, y - 16, GRAPPLE_MOVES[move].callout, this.hexToCss(accentColor), false);
+      }
       this.cameraController.addShake(3.5);
       return;
     }
@@ -404,6 +410,19 @@ export abstract class FightScene extends Phaser.Scene {
       this.spawnCallout(x, y - 48, 'STUNNED! ★', '#d97706', true);
     }
     this.cameraController.addShake(isSlam ? 10 : 6);
+  }
+
+  private showClinch({ attacker, victim, change }: EventOf<'clinch'>): void {
+    const x = (attacker.x + victim.x) / 2;
+    if (change === 'broken') {
+      const { accentColor, inkColor } = this.appearanceOf(victim);
+      this.spawnImpactBurst(x, victim.y - 92, 34, 8, accentColor, inkColor, false);
+      this.spawnCallout(x, victim.y - 148, 'BROKE FREE!', this.hexToCss(accentColor), true);
+      return;
+    }
+    const text = victim === this.p1 ? 'TAP FAST TO ESCAPE!' : 'LOCKED IN!';
+    const { accentColor } = this.appearanceOf(attacker);
+    this.spawnCallout(x, victim.y - 158, text, this.hexToCss(accentColor), true, victim === this.p1 ? 1.3 : 0.6);
   }
 
   private showKickCaught({ catcher, x, y }: EventOf<'kick_caught'>): void {
@@ -481,6 +500,16 @@ export abstract class FightScene extends Phaser.Scene {
         return 'RISING ELBOW!';
       case 'teep':
         return 'TEEP!';
+      case 'slicing_elbow':
+        return 'SLICE!';
+      case 'chopping_elbow':
+        return 'CHOP!';
+      case 'long_knee':
+        return 'LONG KNEE!';
+      case 'shin_high':
+      case 'shin_body':
+      case 'shin_low':
+        return this.calloutSalt % 2 === 0 ? 'THWACK!' : 'WHUMP!';
       case 'flying_knee':
         return 'FLYING KNEE!';
       case 'double_round_kick':

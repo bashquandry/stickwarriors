@@ -1193,6 +1193,10 @@ export class StickFighter implements AfterimageListener {
       }
     }
 
+    if (this.fighter.clinchGrip !== null) {
+      this.drawClinchGrip(g, this.fighter.clinchGrip, seed + 470);
+    }
+
     const combo = this.fighter.autoCombo;
     if (combo?.isRolling) {
       this.drawComboWind(g, combo.isFinisher, seed + 440);
@@ -1619,7 +1623,33 @@ export class StickFighter implements AfterimageListener {
       }
       case 'teep': {
         this.drawPushLines(g, pose.frontFoot, 44, seed + 36, alpha);
-        this.drawArc(g, 66, 88, 30, -0.9, 0.9, 3.2, seed + 40, alpha);
+        this.drawArc(g, 66, 88, 34, -0.9, 0.9, 4.2, seed + 40, alpha);
+        this.drawArc(g, 80, 88, 34, -0.7, 0.7, 2.6, seed + 41, alpha * 0.7);
+        break;
+      }
+      case 'slicing_elbow': {
+        // A single thin cut across the face
+        this.drawSlash(g, 22, 128, 78, 112, seed + 92, alpha);
+        break;
+      }
+      case 'chopping_elbow': {
+        this.drawArc(g, 10, 96, 56, -1.35, 0.35, 4.6, seed + 94, alpha);
+        this.drawArc(g, 10, 96, 44, -1.1, 0.2, 2.6, seed + 95, alpha * 0.7);
+        break;
+      }
+      case 'long_knee': {
+        this.drawPushLines(g, { x: pose.backKnee.x + f * 12, y: pose.backKnee.y }, 20, seed + 96, alpha);
+        this.drawArc(g, 40, 80, 30, -0.9, 0.9, 3.8, seed + 100, alpha);
+        break;
+      }
+      case 'shin_high':
+      case 'shin_body':
+      case 'shin_low': {
+        // A thick sweep that starts behind the body and ends beyond the target
+        const up = -SHIN_KICK_POSES[kind].foot.y;
+        this.drawShinSweep(g, up, 88, 6, seed + 101, alpha);
+        this.drawShinSweep(g, up, 74, 3.4, seed + 103, alpha * 0.75);
+        this.drawShinSweep(g, up, 60, 2, seed + 105, alpha * 0.5);
         break;
       }
       case 'flying_knee': {
@@ -1768,6 +1798,80 @@ export class StickFighter implements AfterimageListener {
         false,
       );
     }
+  }
+
+  /** A straight cut between two points, each given as distance ahead and height. */
+  private drawSlash(
+    g: Phaser.GameObjects.Graphics,
+    fromAhead: number,
+    fromUp: number,
+    toAhead: number,
+    toUp: number,
+    seed: number,
+    alpha: number,
+  ): void {
+    const f = this.fighter.facing;
+    for (const [i, dy] of [0, 7].entries()) {
+      SketchGraphics.sketchLine(
+        g,
+        this.x + f * (fromAhead + i * 10),
+        this.y - fromUp + dy,
+        this.x + f * (toAhead - i * 8),
+        this.y - toUp + dy,
+        this.accentColor,
+        i === 0 ? 4 : 2,
+        seed + i,
+        alpha,
+        false,
+      );
+    }
+  }
+
+  /** The flat path of a leg swung round from behind, rising to the height it lands at. */
+  private drawShinSweep(
+    g: Phaser.GameObjects.Graphics,
+    up: number,
+    radius: number,
+    thickness: number,
+    seed: number,
+    alpha: number,
+  ): void {
+    const f = this.fighter.facing;
+    const points = Array.from({ length: 13 }, (_, step) => {
+      const share = step / 12;
+      const angle = Math.PI * (0.95 - share * 1.12);
+      return {
+        x: this.x + f * (8 + Math.cos(angle) * radius),
+        y: this.y - lerp(up * 0.35, up, share) + Math.sin(angle) * radius * 0.3,
+      };
+    });
+    SketchGraphics.sketchPolyline(g, points, this.accentColor, thickness, seed, alpha, false, false);
+  }
+
+  /** What's left of a clinch's grip, as a shrinking arc over both heads. */
+  private drawClinchGrip(g: Phaser.GameObjects.Graphics, grip: number, seed: number): void {
+    const half = 0.75 * grip;
+    if (half < 0.04) {
+      return;
+    }
+    const middle = -Math.PI / 2;
+    SketchGraphics.sketchArc(
+      g,
+      this.x + this.fighter.facing * 28,
+      this.y - 112,
+      44,
+      middle - half,
+      middle + half,
+      grip < 0.35 ? 0xdc2626 : 0xd97706,
+      4,
+      seed,
+      0.9,
+    );
+  }
+
+  private get isHeldInClinch(): boolean {
+    const { move } = this.fighter.grapplePose;
+    return this.fighter.isInClinch && (move === null || move === 'clinch_knee' || move === 'clinch_elbow');
   }
 
   /** Lines dragged back toward the body, thinning out where they started. */
@@ -2170,7 +2274,37 @@ export class StickFighter implements AfterimageListener {
         backFootTarget = { x: -20, y: 0 };
         frontHandTarget = { x: 38, y: -106 };
         backHandTarget = { x: 34, y: -92 };
-        if (move === 'shove') {
+        if (this.fighter.clinchGrip !== null) {
+          // Both hands locked behind the neck, elbows in, swaying to keep the opponent moving
+          const sway = Math.sin(this.fighter.currentTimeMs * 0.009) * 3;
+          const drive = windup * windup * settle;
+          hipX = -2 + sway;
+          hipY = -61;
+          shoulderX = 9 + sway * 0.4;
+          shoulderY = -99;
+          headOffsetX = 0;
+          frontHandTarget = { x: 53, y: -114 };
+          backHandTarget = { x: 48, y: -104 };
+          frontFootTarget = { x: 13, y: 0 };
+          backFootTarget = { x: -22, y: 0 };
+          if (move === 'clinch_knee') {
+            // Steps the leg far back, then the hips throw the knee up into the ribs
+            const load = Math.sin(Math.min(1, windup / 0.7) * Math.PI) * (1 - drive);
+            hipX = -8 * load + 24 * drive;
+            hipY = -61 - drive * 6;
+            shoulderX = 12 - drive * 11;
+            backFootTarget = { x: lerp(-24 - load * 16, 26, drive), y: lerp(0, -46, drive) };
+            frontFootTarget = { x: 7, y: -drive * 3 };
+            frontHandTarget = { x: 50, y: lerp(-114, -100, drive) };
+            backHandTarget = { x: 46, y: lerp(-104, -92, drive) };
+          } else if (move === 'clinch_elbow') {
+            // One hand keeps the neck while the other elbow comes over the top
+            const lift = Math.sin(Math.min(1, windup) * Math.PI) * 12;
+            shoulderX = 9 + drive * 19;
+            frontHandTarget = { x: lerp(26, 30, drive), y: lerp(-122, -124, drive) - lift };
+            frontElbowBend = 1;
+          }
+        } else if (move === 'shove') {
           // Both palms into the chest
           const push = clamp((windup - 0.35) / 0.65, 0, 1) * settle;
           hipX = 4 + push * 8;
@@ -2178,19 +2312,6 @@ export class StickFighter implements AfterimageListener {
           frontHandTarget = { x: lerp(22, 80, push), y: -97 };
           backHandTarget = { x: lerp(16, 76, push), y: -88 };
           frontFootTarget = { x: 20 + push * 10, y: 0 };
-        } else if (move === 'triple_knee') {
-          // Pull the head down and drive each knee in, stepping back between them
-          const { index, reach } = this.computeRepeatedHit('triple_knee', elapsedMs);
-          const drive = reach * settle;
-          hipX = 2 + drive * 12;
-          hipY = -62 - drive * 4;
-          shoulderX = 14 - drive * 13;
-          const kneeing = { x: lerp(-20, 19, drive), y: lerp(0, -46, drive) };
-          const planted = { x: 4, y: 0 };
-          frontFootTarget = index % 2 === 0 ? { ...kneeing, x: lerp(12, 19, drive) } : planted;
-          backFootTarget = index % 2 === 0 ? { x: -14, y: 0 } : kneeing;
-          frontHandTarget = { x: 40, y: lerp(-110, -90, drive) };
-          backHandTarget = { x: 35, y: lerp(-100, -82, drive) };
         } else if (move === 'clinch_dump') {
           // Lock up behind the neck, turn, and pull them down past the hip
           const turn = clamp((windup - 0.3) / 0.6, 0, 1) * settle;
@@ -2299,7 +2420,7 @@ export class StickFighter implements AfterimageListener {
       }
 
       case 'grabbed': {
-        const { move, windup, elapsedMs } = this.fighter.grapplePose;
+        const { move, windup, recovery } = this.fighter.grapplePose;
         const struggle = Math.sin(this.fighter.currentTimeMs * 0.03) * 2.5;
         hipX = -4;
         hipY = -58;
@@ -2313,16 +2434,18 @@ export class StickFighter implements AfterimageListener {
           const push = clamp((windup - 0.35) / 0.65, 0, 1);
           shoulderX = lerp(4, -12, push);
           headOffsetX = lerp(3, 7, push);
-        } else if (move === 'triple_knee') {
-          // Folded over the knee each time it lands
-          const { reach } = this.computeRepeatedHit('triple_knee', elapsedMs);
-          hipX = -6 - reach * 8;
-          shoulderX = 16;
-          shoulderY = lerp(-88, -80, reach);
-          headOffsetX = 14;
-          headOffsetY = -9;
-          frontHandTarget = { x: 30, y: -66 + struggle };
-          backHandTarget = { x: 20, y: -58 - struggle };
+        } else if (this.isHeldInClinch) {
+          // Head dragged down to chest height, and folded further by each knee
+          const hit = move === null ? 0 : windup * windup * (1 - recovery);
+          const isKnee = move === 'clinch_knee';
+          hipX = -9 - (isKnee ? hit * 8 : 0);
+          shoulderX = 13;
+          shoulderY = -88 + (isKnee ? hit * 5 : 0);
+          headOffsetX = 13 - (move === 'clinch_elbow' ? hit * 12 : 0);
+          headOffsetY = -11 - (move === 'clinch_elbow' ? hit * 5 : 0);
+          backFootTarget = { x: -24, y: 0 };
+          frontHandTarget = { x: 27, y: -66 + struggle * 2 };
+          backHandTarget = { x: 18, y: -58 - struggle * 2 };
         } else if (move === 'clinch_dump') {
           const flight = clamp((windup - 0.35) / 0.65, 0, 1);
           shoulderX = lerp(12, 2, flight);
@@ -2598,13 +2721,13 @@ export class StickFighter implements AfterimageListener {
 
   /** Which hit of a repeated grapple move is coming, and how far it has gone in, from 0 to 1. */
   private computeRepeatedHit(
-    move: 'ground_pound' | 'triple_knee',
+    move: 'ground_pound',
     elapsedMs: number,
   ): { index: number; reach: number } {
     const { earlyStrikesAtMs = [], strikeAtMs } = GRAPPLE_MOVES[move];
     const hits = [...earlyStrikesAtMs, strikeAtMs];
-    const swingMs = move === 'triple_knee' ? 110 : 70;
-    const pullBackMs = move === 'triple_knee' ? 100 : 70;
+    const swingMs = 70;
+    const pullBackMs = 70;
     // Each limb stays in briefly after its hit, then the other one takes over
     const next = hits.findIndex((hitMs) => elapsedMs < hitMs + pullBackMs);
     if (next < 0) {
@@ -3160,21 +3283,124 @@ export class StickFighter implements AfterimageListener {
       }
 
       case 'teep': {
-        // Knee up first, then the hips push the foot straight through
+        // The knee rises slowly, then the whole body leans back behind the foot and shoves
         return {
-          hipX: lerp(0, 30, ext),
-          hipY: lerp(-62, -65, ext),
-          shoulderX: lerp(0, -4, ext) - windup * 3,
-          shoulderY: lerp(-100, -96, ext),
-          headOffsetX: lerp(1, -5, ext),
-          headOffsetY: -20,
-          frontHandTarget: { x: lerp(24, -26, ext), y: lerp(-120, -66, ext) },
-          backHandTarget: { x: 14, y: -115 },
+          hipX: lerp(-windup * 5, 34, ext),
+          hipY: lerp(-62, -66, ext),
+          shoulderX: lerp(-windup * 4, -2, ext),
+          shoulderY: lerp(-100, -88, ext),
+          headOffsetX: lerp(1, -9, ext),
+          headOffsetY: -18,
+          frontHandTarget: { x: lerp(24, -30, ext), y: lerp(-120, -58, ext) },
+          backHandTarget: { x: lerp(14, 12, ext), y: lerp(-115, -112, ext) },
           frontFootTarget: {
-            x: windup > 0 ? lerp(14, 23, windup) : lerp(14, 98, ext),
-            y: windup > 0 ? lerp(0, -58, windup) : lerp(0, -86, ext),
+            x: windup > 0 ? lerp(14, 20, windup) : lerp(20, 100, ext),
+            y: windup > 0 ? lerp(0, -66, windup) : lerp(0, -84, ext),
           },
-          backFootTarget: { x: lerp(-14, 8, ext), y: 0 },
+          backFootTarget: { x: lerp(-14, 12, ext), y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'slicing_elbow': {
+        // Steps in and whips the elbow flat across the face
+        return {
+          hipX: lerp(-windup * 3, 14, ext),
+          hipY: -60,
+          shoulderX: lerp(4 - windup * 8, 31, ext),
+          shoulderY: lerp(-99, -103, ext),
+          headOffsetX: lerp(2, -7, ext),
+          headOffsetY: -19,
+          frontHandTarget: { x: lerp(20, 8, ext), y: -114 },
+          backHandTarget: { x: lerp(8 - windup * 16, 32, ext), y: lerp(-116, -120, ext) },
+          frontFootTarget: { x: lerp(15, 27, ext), y: 0 },
+          backFootTarget: { x: -16, y: -ext * 3 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'chopping_elbow': {
+        // Rises onto the toes with the arm overhead, then drops the point of the elbow straight down
+        const fall = clamp((elapsed - spec.startupMs + 30) / 70, 0, 1);
+        const rise = windup > 0 ? windup : 1;
+        const drop = windup > 0 && fall <= 0 ? 0 : fall * ext + (windup > 0 ? fall : 0);
+        return {
+          hipX: lerp(0, 15, Math.max(ext, windup * 0.4)),
+          hipY: windup > 0 ? -62 - rise * 9 : lerp(-61, -52, ext),
+          shoulderX: lerp(3, 27, Math.max(ext, windup * 0.4)),
+          shoulderY: windup > 0 ? -100 - rise * 11 : lerp(-99, -92, ext),
+          headOffsetX: lerp(1, 5, ext),
+          headOffsetY: -19,
+          frontHandTarget: {
+            x: windup > 0 ? lerp(20, 12, rise) : lerp(20, 34, drop),
+            y: windup > 0 ? lerp(-116, -160, rise) : lerp(-112, -66, drop),
+          },
+          backHandTarget: { x: lerp(12, -8, ext), y: lerp(-114, -92, ext) },
+          frontFootTarget: { x: lerp(15, 30, ext), y: -windup * 6 },
+          backFootTarget: { x: -16, y: -windup * 9 },
+          frontElbowBend: windup > 0 ? 1 : -1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'long_knee': {
+        // The hips go through first, with the body stretched back behind the knee
+        const lift = Math.max(windup * 0.35, ext);
+        return {
+          hipX: lerp(-windup * 4, 30, ext),
+          hipY: lerp(-61, -68, lift),
+          shoulderX: lerp(4, 6, ext),
+          shoulderY: lerp(-100, -100, ext),
+          headOffsetX: lerp(2, -8, ext),
+          headOffsetY: -18,
+          frontHandTarget: { x: lerp(34, 40, ext), y: lerp(-120, -84, ext) },
+          backHandTarget: { x: lerp(30, -26, ext), y: lerp(-114, -78, ext) },
+          frontFootTarget: { x: lerp(14, 8, ext), y: -ext * 4 },
+          backFootTarget: { x: lerp(-22 - windup * 12, 36, ext), y: lerp(0, -44, ext) },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'shin_high':
+      case 'shin_body':
+      case 'shin_low': {
+        // The back leg swings like a bat, nearly straight, and carries on past the target. The body
+        // turns over with it instead of snapping back.
+        const { foot, hipY, leanX } = SHIN_KICK_POSES[kind];
+        const past = clamp((elapsed - spec.startupMs - spec.activeMs * 0.6) / (recoveryMs * 0.5), 0, 1);
+        const settle = clamp((elapsed - spec.startupMs - spec.activeMs - recoveryMs * 0.45) / (recoveryMs * 0.55), 0, 1);
+        const swing = windup > 0 ? 0 : 1 - settle;
+        const footX = lerp(foot.x, 26, past);
+        const footY = lerp(foot.y, foot.y * 0.35 - 8, past);
+        return {
+          hipX: windup > 0 ? windup * 6 : 20 * swing,
+          hipY: windup > 0 ? -60 + windup * 3 : lerp(-61, hipY, swing),
+          shoulderX: windup > 0 ? 4 + windup * 9 : lerp(3, lerp(leanX, 4, past), swing),
+          shoulderY: windup > 0 ? -97 : lerp(-99, -94, swing),
+          headOffsetX: windup > 0 ? 4 : lerp(2, -7, swing * (1 - past)),
+          headOffsetY: -19,
+          // One arm guards while the other is flung back against the swing
+          frontHandTarget: { x: lerp(24, 16, swing), y: lerp(-118, -112, swing) },
+          backHandTarget: {
+            x: windup > 0 ? lerp(12, 34, windup) : lerp(12, lerp(-44, -14, past), swing),
+            y: windup > 0 ? lerp(-114, -104, windup) : lerp(-114, -66, swing),
+          },
+          frontFootTarget: { x: windup > 0 ? 15 + windup * 5 : lerp(14, 16, swing), y: -swing * 4 },
+          backFootTarget: {
+            x: windup > 0 ? lerp(-16, -40, windup) : lerp(-16, footX, swing),
+            y: windup > 0 ? -windup * 8 : lerp(0, footY, swing),
+          },
           frontElbowBend: 1,
           backElbowBend: 1,
           frontKneeBend: -1,
@@ -3471,6 +3697,13 @@ export class StickFighter implements AfterimageListener {
     }
   }
 }
+
+/** Where each shin kick meets the opponent, and where the shoulders go to balance it. */
+const SHIN_KICK_POSES = {
+  shin_high: { foot: { x: 76, y: -122 }, hipY: -67, leanX: -14 },
+  shin_body: { foot: { x: 84, y: -88 }, hipY: -65, leanX: -8 },
+  shin_low: { foot: { x: 84, y: -38 }, hipY: -58, leanX: 2 },
+} as const;
 
 /** Where each quick kick lands, and how far the body leans away from it. */
 const QUICK_KICK_POSES = {

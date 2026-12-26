@@ -4,7 +4,7 @@ import { BASE_MAX_HP, GRAPPLE_MOVES, SPECIAL_COST } from '../data/gameDesign';
 import { STYLE_IDS, STYLES, type StrikeSlot } from '../data/styles';
 import type { AttackKind, FightingStyle, RightStickSector } from '../types';
 import { ATTACK_SPECS } from './attackSpecs';
-import { FightSim } from './FightSim';
+import { FightSim, type FightEvent } from './FightSim';
 import { STEP_SEC } from './FixedStepper';
 import { seededRandom } from './random';
 import { addFighter, noLuck, press, run, STAGE } from './testHelpers';
@@ -121,7 +121,8 @@ describe('styles', () => {
 
   it('gives each style its own grapples', () => {
     for (const style of STYLE_IDS) {
-      STYLES[style].grapples.forEach((move, i) => {
+      const { grapples } = STYLES[style];
+      (grapples === 'clinch' ? [] : grapples).forEach((move, i) => {
         const { sim, b } = duel(style, 60);
         const events = run(sim, 80, { a: press({ grappleTaps: i + 1 }) });
         expect(events.at(-1)).toMatchObject({ type: 'grapple', move, isLastHit: true });
@@ -129,6 +130,68 @@ describe('styles', () => {
         expect(b.y).toBeLessThanOrEqual(STAGE.groundY);
       });
     }
+  });
+
+  describe('the clinch', () => {
+    const TAP = press({ grappleTaps: 1 });
+    const KNEE = press({ kickJustPressed: true });
+    const ELBOW = press({ punchJustPressed: true });
+    const landed = (events: FightEvent[]): string[] =>
+      events.map((event) => (event.type === 'grapple' ? event.move : event.type));
+
+    function clinch() {
+      const setup = duel('muay_thai', 60);
+      expect(landed(run(setup.sim, 10, { a: TAP }))).toEqual(['clinch']);
+      return setup;
+    }
+
+    it('holds on while knees and elbows land, then ends in a dump', () => {
+      const { sim, a, b } = clinch();
+      expect(landed(run(sim, 26, { a: KNEE }))).toEqual(['clinch_knee']);
+      expect(landed(run(sim, 20, { a: ELBOW }))).toEqual(['clinch_elbow']);
+      expect([a.action, b.action]).toEqual(['grapple', 'grabbed']);
+      const events = run(sim, 45, { a: TAP });
+      expect(events).toMatchObject([{ type: 'grapple', move: 'clinch_dump', isLastHit: true }]);
+      expect(b.isFloored).toBe(true);
+      expect(BASE_MAX_HP - b.hp).toBe(8 + 6 + 14);
+      expect(a.clinchGrip).toBeNull();
+    });
+
+    it('breaks on its own, and sooner when the held fighter keeps pressing', () => {
+      const stepsToBreak = (pressEvery: number): number => {
+        const { sim, a, b } = clinch();
+        let steps = 0;
+        while (b.action === 'grabbed' && steps < 200) {
+          const isPress = steps % pressEvery === 0;
+          run(sim, 1, isPress ? { b: ELBOW } : {});
+          steps += 1;
+        }
+        expect(a.action).toBe('hitstun');
+        run(sim, 30);
+        expect([a.action, b.action]).toEqual(['idle', 'idle']);
+        expect(b.x - a.x).toBeGreaterThan(60);
+        return steps;
+      };
+      const alone = stepsToBreak(Infinity);
+      expect(alone).toBeGreaterThan(80);
+      expect(stepsToBreak(10)).toBeLessThan(alone * 0.65);
+    });
+
+    it('ends when the held fighter is knocked out', () => {
+      const { sim, a, b } = clinch();
+      b.hp = 5;
+      run(sim, 40, { a: KNEE });
+      expect([a.action, b.action]).toEqual(['idle', 'ko']);
+    });
+  });
+
+  it('hurts more through a block with a shin kick', () => {
+    const lost = (style: FightingStyle): number => {
+      const { sim, b } = duel(style);
+      run(sim, 20, { a: press({ rightStickAttack: 'lower_kick' }) }, { b: press({ blockHeld: true }) });
+      return BASE_MAX_HP - b.hp;
+    };
+    expect(lost('muay_thai')).toBeGreaterThanOrEqual(lost('street') * 3);
   });
 
   it('makes Muay Thai slower on its feet, with a longer limp', () => {
@@ -251,7 +314,8 @@ describe('computer opponents', () => {
   it('use what makes their style different', () => {
     const signature: Record<FightingStyle, string[]> = {
       street: ['jab', 'cross', 'hook', 'uppercut', 'stomp', 'headbutt', 'combo'],
-      muay_thai: ['teep', 'elbow', 'rising_elbow', 'leg_kick', 'knee', 'triple_knee', 'combo'],
+      muay_thai: ['teep', 'slicing_elbow', 'chopping_elbow', 'rising_elbow', 'long_knee', 'shin_low',
+        'shin_body', 'shin_high', 'clinch_knee', 'clinch_elbow', 'clinch_dump', 'combo'],
       taekwondo: ['two_hand_push', 'arm_pull', 'quick_push', 'shoulder_push', 'cut_kick', 'quick_kick',
         'quick_high_kick', 'back_kick', 'hook_kick', 'axe_kick', 'tornado_kick', 'combo'],
     };

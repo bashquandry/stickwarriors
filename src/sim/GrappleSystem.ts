@@ -1,5 +1,5 @@
-import { GRAPPLE, GRAPPLE_MOVES, KICK_CATCH } from '../data/gameDesign';
-import type { GrappleMove } from '../types';
+import { CLINCH, GRAPPLE, GRAPPLE_MOVES, KICK_CATCH } from '../data/gameDesign';
+import type { ClinchPress, GrappleMove } from '../types';
 import type { Fighter } from './Fighter';
 import { expDecay, sin } from './math';
 
@@ -8,6 +8,7 @@ export interface GrappleHooks {
   clampX: (fromX: number, toX: number, feetY: number) => number;
   /** Called at the instant each hit lands. A move's last hit is the one that lets go. */
   onStrike: (attacker: Fighter, victim: Fighter, move: GrappleMove, isLastHit: boolean) => void;
+  onClinch: (attacker: Fighter, victim: Fighter, change: 'start' | 'broken') => void;
 }
 
 interface ActiveGrapple {
@@ -26,6 +27,15 @@ interface ActiveGrapple {
   attackerFromX: number;
   attackerToX: number;
   floorY: number;
+  /** Set when the attacker's style holds on instead of counting taps. */
+  clinch: ClinchState | null;
+}
+
+interface ClinchState {
+  heldMs: number;
+  gripMs: number;
+  /** What to do as soon as the current knee or elbow is over. */
+  next: ClinchPress | null;
 }
 
 /** Taps that start a grapple at once, since no move needs more. */
@@ -38,6 +48,7 @@ const POUND_STEP_OFF_PX = 50;
 /**
  * Runs close-range grapples. The first tap grabs at once, and the clinch lasts while taps are
  * counted, so one, two and three taps can each lead to a different move from the attacker's style.
+ * A Muay Thai fighter holds on instead, and each press is a knee, an elbow or the dump that ends it.
  * Holding grapple and rolling starts a roll throw or a ground and pound, and a block can catch a
  * kick. Separate pairs can grapple at the same time.
  */
@@ -178,6 +189,7 @@ export class GrappleSystem {
   }
 
   private end(grapple: ActiveGrapple): void {
+    grapple.attacker.clinchGrip = null;
     this.active = this.active.filter((other) => other !== grapple);
   }
 
@@ -206,7 +218,13 @@ export class GrappleSystem {
       return;
     }
 
-    this.grab(attacker, victim, total);
+    const grapple = this.grab(attacker, victim, total);
+    if (attacker.styleSpec.grapples === 'clinch') {
+      grapple.clinch = { heldMs: 0, gripMs: CLINCH.gripMs, next: null };
+      attacker.clinchGrip = 1;
+      victim.isInClinch = true;
+      this.hooks.onClinch(attacker, victim, 'start');
+    }
   }
 
   private grab(attacker: Fighter, victim: Fighter, taps: number): ActiveGrapple {
@@ -240,6 +258,7 @@ export class GrappleSystem {
       attackerFromX: attacker.x,
       attackerToX: attacker.x,
       floorY: victim.y,
+      clinch: null,
     };
     this.active.push(grapple);
     return grapple;
@@ -247,6 +266,9 @@ export class GrappleSystem {
 
   private startMove(grapple: ActiveGrapple, move: GrappleMove): void {
     grapple.move = move;
+    if (GRAPPLE_MOVES[move].isThrow) {
+      grapple.attacker.clinchGrip = null;
+    }
     // The clinch may have moved them since the grab
     grapple.throwFromX = grapple.victim.x;
     if (move === 'flip') {
@@ -301,6 +323,9 @@ export class GrappleSystem {
       return;
     }
 
+    if (grapple.clinch && !this.advanceClinch(grapple, grapple.clinch, dtMs)) {
+      return;
+    }
     if (grapple.move === null) {
       this.pullIntoHold(grapple, dtMs);
       grapple.sinceTapMs += dtMs;
@@ -312,7 +337,11 @@ export class GrappleSystem {
         if (grapple.taps < MOST_TAPS && grapple.sinceTapMs < waitMs) {
           return;
         }
-        this.startMove(grapple, attacker.styleSpec.grapples[Math.min(grapple.taps, MOST_TAPS) - 1]);
+        const { grapples } = attacker.styleSpec;
+        if (grapples === 'clinch') {
+          return;
+        }
+        this.startMove(grapple, grapples[Math.min(grapple.taps, MOST_TAPS) - 1]);
       }
     }
     if (grapple.move === null) {
@@ -368,6 +397,75 @@ export class GrappleSystem {
     }
   }
 
+  /**
+   * Runs the clinch until a throw ends it. Knees and elbows return to the hold, and the grip runs
+   * out faster the more the held fighter presses.
+   *
+   * @returns True once a throw has taken over.
+   */
+  private advanceClinch(grapple: ActiveGrapple, clinch: ClinchState, dtMs: number): boolean {
+    const { attacker, victim, dir } = grapple;
+    if (grapple.move === 'clinch_dump' || grapple.move === 'roll_throw') {
+      return true;
+    }
+    this.pullIntoHold(grapple, dtMs);
+    clinch.heldMs += dtMs;
+    clinch.gripMs -= dtMs + victim.takeStruggles() * CLINCH.strugglePressMs;
+    clinch.next = attacker.takeClinchPress() ?? clinch.next;
+    attacker.clinchGrip = Math.max(0, clinch.gripMs / CLINCH.gripMs);
+
+    if (grapple.move !== null) {
+      this.advanceClinchStrike(grapple, grapple.move, dtMs);
+      return false;
+    }
+    if (clinch.gripMs <= 0) {
+      this.cancel(grapple);
+      attacker.breakAway(dir === 1 ? -1 : 1, CLINCH.breakPushSpeed, CLINCH.breakStaggerMs);
+      victim.breakAway(dir, CLINCH.breakPushSpeed, 0);
+      victim.preventGrabs(GRAPPLE.regrabDelayMs);
+      this.hooks.onClinch(attacker, victim, 'broken');
+      return false;
+    }
+    if (this.isRollingBack(grapple)) {
+      this.startMove(grapple, 'roll_throw');
+      return true;
+    }
+    if (clinch.next === 'dump') {
+      if (clinch.heldMs < CLINCH.dumpAfterMs) {
+        return false;
+      }
+      this.startMove(grapple, 'clinch_dump');
+      return true;
+    }
+    if (clinch.next !== null) {
+      this.startMove(grapple, clinch.next === 'knee' ? 'clinch_knee' : 'clinch_elbow');
+      clinch.next = null;
+    }
+    return false;
+  }
+
+  private advanceClinchStrike(grapple: ActiveGrapple, move: GrappleMove, dtMs: number): void {
+    const { attacker, victim } = grapple;
+    const { strikeAtMs, durationMs } = GRAPPLE_MOVES[move];
+    const wasBeforeHit = grapple.moveMs < strikeAtMs;
+    grapple.moveMs += dtMs;
+    const windup = Math.min(1, grapple.moveMs / strikeAtMs);
+    const recovery = Math.min(
+      1,
+      Math.max(0, grapple.moveMs - strikeAtMs) / (durationMs - strikeAtMs),
+    );
+    attacker.setGrapplePose(move, windup, recovery, grapple.moveMs);
+    victim.setGrapplePose(move, windup, recovery, grapple.moveMs);
+    if (wasBeforeHit && windup >= 1) {
+      this.hooks.onStrike(attacker, victim, move, false);
+    } else if (recovery >= 1) {
+      grapple.move = null;
+      grapple.moveMs = 0;
+      attacker.setGrapplePose(null, 0, 0);
+      victim.setGrapplePose(null, 0, 0);
+    }
+  }
+
   /** Holds a kicker at leg's length, then sends them flying back the way they came. */
   private moveCaughtKicker(grapple: ActiveGrapple, windup: number): void {
     const { attacker, victim, dir, throwFromX, throwToX, floorY } = grapple;
@@ -384,7 +482,7 @@ export class GrappleSystem {
   private pullIntoHold(grapple: ActiveGrapple, dtMs: number): void {
     const { attacker, victim, dir } = grapple;
     const ease = 1 - expDecay(dtMs / 35);
-    const wantedX = victim.x + (attacker.x + dir * GRAPPLE.holdGapPx - victim.x) * ease;
+    const wantedX = victim.x + (attacker.x + dir * (grapple.clinch ? CLINCH.gapPx : GRAPPLE.holdGapPx) - victim.x) * ease;
     victim.x = this.hooks.clampX(victim.x, wantedX, victim.y);
     const shortfall = wantedX - victim.x;
     if (Math.abs(shortfall) > 0.5) {

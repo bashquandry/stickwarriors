@@ -96,7 +96,7 @@ describe('an online match', () => {
     const [host, guest] = await pair({ style: 'taekwondo' });
     expect(host.starts[0].rival.style).toBe('taekwondo');
 
-    const play = async (round: number): Promise<number> => {
+    const play = async (round: number): Promise<void> => {
       const a = new Device(host.starts[round]);
       const b = new Device(guest.starts[round]);
       while (!a.online.isOver || !b.online.isOver) {
@@ -110,14 +110,16 @@ describe('an online match', () => {
       expect(a.online.checksum()).toBe(b.online.checksum());
       const wins = [1, 2].map((team) => a.online.match.roundsWon(team));
       expect(Math.max(...wins)).toBe(2);
-      return a.online.checksum();
     };
-    const first = await play(0);
+    await play(0);
 
     host.connection.requestRematch();
     guest.connection.requestRematch();
     await vi.waitFor(() => expect([host.starts.length, guest.starts.length]).toEqual([2, 2]));
-    expect(await play(1)).not.toBe(first);
+    // Compares seeds, not results: these players are scripted, so two seeds can end the same way
+    expect(host.starts[1].seed).not.toBe(host.starts[0].seed);
+    expect(guest.starts[1].seed).toBe(host.starts[1].seed);
+    await play(1);
 
     host.connection.close();
     await vi.waitFor(() => expect(guest.ended).toBe('left'));

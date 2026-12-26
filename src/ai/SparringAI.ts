@@ -12,6 +12,9 @@ type FootsiePhase = 'engage' | 'skirmish' | 'retreat' | 'breather';
 const LOW_SKILL_COOLDOWN = 1.2;
 /** Below this skill, it only throws single strikes. */
 const CHAIN_SKILL = 0.5;
+/** How often it presses in a clinch, held and holding. (GUESSED) */
+const STRUGGLES_PER_SEC = 4;
+const CLINCH_PRESSES_PER_SEC = 5;
 
 export class SparringAI {
   private mode: SparringMode;
@@ -170,6 +173,11 @@ export class SparringAI {
 
     if (this.guardHoldMs > 0) {
       this.guardHoldMs = Math.max(0, this.guardHoldMs - dtMs);
+    }
+
+    if (self.action === 'grapple' || self.action === 'grabbed') {
+      this.pressInGrapple(input, dt, self);
+      return input;
     }
 
     const dx = opponent.x - self.x;
@@ -381,6 +389,25 @@ export class SparringAI {
     }
 
     return input;
+  }
+
+  /** Works a clinch it holds, or struggles out of a grapple it's caught in. */
+  private pressInGrapple(input: InputState, dt: number, self: Fighter): void {
+    if (self.action === 'grabbed') {
+      input.punchJustPressed = this.random() < dt * STRUGGLES_PER_SEC * this.skill;
+      return;
+    }
+    if (self.clinchGrip === null || this.random() >= dt * CLINCH_PRESSES_PER_SEC) {
+      return;
+    }
+    const roll = this.random();
+    if (self.clinchGrip < 0.45 && roll < 0.4) {
+      input.grappleTaps = 1;
+    } else if (roll < 0.75) {
+      input.kickJustPressed = true;
+    } else {
+      input.punchJustPressed = true;
+    }
   }
 
   private pick(options: readonly AiOption[]): AiOption {

@@ -62,7 +62,7 @@ A style decides which move each press gives, how strong it is, and how the fight
 | Style | Wins by | Struggles with |
 | :--- | :--- | :--- |
 | **Street Fighting** | Rough punches up close that fill the stun meter | Long-range kicks |
-| **Muay Thai** | Knees, elbows, the clinch and leg kicks | Slow feet, so quick opponents |
+| **Muay Thai** | A clinch it stays in for knees and elbows, and shin kicks that hurt through a block | Slow feet and slow kicks, so quick opponents |
 | **Taekwondo** | Pushes and pulls that set up kicks, and a front leg that stays up between them | Little damage up close, so anyone who gets past the pushes |
 
 - **Stance**: street fighters hunch forward, Muay Thai fighters stand tall with a high guard and a tapping front foot, and taekwondo fighters hop side-on with low hands.
@@ -95,8 +95,8 @@ The first tap grabs at once. The hold waits `240ms` for each further tap, then p
 
 | Taps | Street Fighting | Muay Thai | Taekwondo |
 | :--- | :--- | :--- | :--- |
-| 1 | Headbutt | Knee | Shove away |
-| 2 | Knee | Three knees | Knee |
+| 1 | Headbutt | The clinch | Shove away |
+| 2 | Knee | Clinch dump | Knee |
 | 3 | Flip | Clinch dump | Flip |
 
 Holding grapple and rolling starts two more moves. The roll can be on the left stick (down-back or down-forward) or with the thumb that's holding the center.
@@ -106,7 +106,8 @@ Holding grapple and rolling starts two more moves. The roll can be on the left s
 | Tap, press again within `300ms` and hold, then roll back | Roll throw | `18` | Rolls backward and throws the opponent overhead; weaker with a limp | 2 |
 | Hold, then roll down-forward near a stunned opponent on the ground | Ground and pound | `4 × 6` | Gets on top, punches four times, steps off; weaker with a numb arm | 2 |
 
-- Holding after a tap also keeps an opponent in the clinch, for up to `1s`.
+- The Muay Thai clinch doesn't wait for taps. The fighter holds on for up to `1.7s`, each press throws a knee or an elbow, and the held fighter presses anything to break free sooner. Values live in `CLINCH` in `src/data/gameDesign.ts`.
+- For the other styles, holding after a tap also keeps an opponent in the clinch, for up to `1s`.
 - The flip and the roll throw leave the opponent stunned on the ground for `2s`, and the clinch dump for `1.7s`. Ordinary strikes still miss them there; only a ground and pound reaches them.
 - With no room behind, both throws land the opponent in front instead.
 - If no one is in range, the roll, slide or strike happens as usual.

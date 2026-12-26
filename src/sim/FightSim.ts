@@ -47,6 +47,8 @@ export type FightEvent =
     }
   /** A blocked kick was caught. The throw that follows is a 'grapple' event. */
   | { type: 'kick_caught'; catcher: Fighter; kicker: Fighter; x: number; y: number }
+  /** Someone was locked in a clinch, or got out of one. */
+  | { type: 'clinch'; attacker: Fighter; victim: Fighter; change: 'start' | 'broken' }
   | { type: 'crate'; attacker: Fighter; hit: CrateHit }
   | { type: 'pickup'; fighter: Fighter; pickup: Pickup };
 
@@ -97,6 +99,8 @@ export class FightSim {
         ),
       onStrike: (attacker, victim, move, isLastHit) =>
         this.landGrapple(attacker, victim, move, isLastHit),
+      onClinch: (attacker, victim, change) =>
+        this.events.push({ type: 'clinch', attacker, victim, change }),
     });
   }
 
@@ -530,8 +534,10 @@ function grappleHitPoint(
       return { x: (attacker.x + victim.x) * 0.5, y: victim.y - 114 };
     case 'shove':
       return { x: (attacker.x + victim.x) * 0.5, y: victim.y - 92 };
+    case 'clinch_elbow':
+      return { x: (attacker.x + victim.x) * 0.5 + attacker.facing * 6, y: victim.y - 112 };
     case 'knee':
-    case 'triple_knee':
+    case 'clinch_knee':
       return { x: (attacker.x + victim.x) * 0.5, y: victim.y - 74 };
   }
 }
