@@ -1,6 +1,12 @@
+import '@fontsource/architects-daughter/latin-400.css';
+import '@fontsource/caveat/latin-600.css';
+import '@fontsource/caveat/latin-700.css';
+import '@fontsource/patrick-hand/latin-400.css';
 import Phaser from 'phaser';
+import { onAndroidBack } from './installedApp';
 import { installPageZoomGuard } from './input/pageZoomGuard';
 import { ArenaScene } from './scenes/ArenaScene';
+import type { FightScene } from './scenes/FightScene';
 import { HordeScene } from './scenes/HordeScene';
 import { OnlineScene } from './scenes/OnlineScene';
 import { OnlineLobby } from './ui/OnlineLobby';
@@ -35,6 +41,15 @@ function switchScene(key: string, data?: object): void {
 new OnlineLobby({
   onStart: (data) => switchScene('OnlineScene', data),
   onLeave: () => switchScene('ArenaScene'),
+});
+
+// Back closes an open menu, or else pauses the fight by opening the main one
+onAndroidBack(() => {
+  if ((game.scene.getScenes(true)[0] as FightScene | undefined)?.inputController.isModalOpen()) {
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape' }));
+  } else {
+    document.getElementById('btn-bottom-menu')?.click();
+  }
 });
 
 (window as unknown as Record<string, unknown>).__STICK_WARRIORS__ = {
