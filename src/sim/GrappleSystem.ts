@@ -28,16 +28,8 @@ interface ActiveGrapple {
   floorY: number;
 }
 
-const TAP_MOVES = (Object.keys(GRAPPLE_MOVES) as GrappleMove[])
-  .map((move) => ({ move, taps: GRAPPLE_MOVES[move].taps ?? 0 }))
-  .filter(({ taps }) => taps > 0)
-  .sort((a, b) => a.taps - b.taps);
-const MOST_TAPS = Math.max(...TAP_MOVES.map(({ taps }) => taps));
-
-/** Picks the strongest move earned by a number of taps. */
-function moveForTaps(taps: number): GrappleMove {
-  return (TAP_MOVES.findLast((option) => option.taps <= taps) ?? TAP_MOVES[0]).move;
-}
+/** Taps that start a grapple at once, since no move needs more. */
+const MOST_TAPS = 3;
 
 /** Where the attacker kneels over a pinned opponent, measured toward the opponent's head. */
 const POUND_SEAT_PX = 8;
@@ -45,8 +37,9 @@ const POUND_STEP_OFF_PX = 50;
 
 /**
  * Runs close-range grapples. The first tap grabs at once, and the clinch lasts while taps are
- * counted, so one, two and three taps can each lead to a different move. Holding grapple and
- * rolling starts a roll throw or a ground and pound, and a block can catch a kick. Separate pairs can grapple at the same time.
+ * counted, so one, two and three taps can each lead to a different move from the attacker's style.
+ * Holding grapple and rolling starts a roll throw or a ground and pound, and a block can catch a
+ * kick. Separate pairs can grapple at the same time.
  */
 export class GrappleSystem {
   private readonly hooks: GrappleHooks;
@@ -254,8 +247,17 @@ export class GrappleSystem {
 
   private startMove(grapple: ActiveGrapple, move: GrappleMove): void {
     grapple.move = move;
+    // The clinch may have moved them since the grab
+    grapple.throwFromX = grapple.victim.x;
     if (move === 'flip') {
       this.aimThrow(grapple, GRAPPLE.throwDistancePx);
+    } else if (move === 'clinch_dump') {
+      const { attacker, victim, dir } = grapple;
+      grapple.throwToX = this.hooks.clampX(
+        victim.x,
+        attacker.x + dir * GRAPPLE.dumpDistancePx,
+        victim.y,
+      );
     } else if (move === 'catch_throw') {
       const { attacker, victim, dir } = grapple;
       grapple.throwToX = this.hooks.clampX(
@@ -310,7 +312,7 @@ export class GrappleSystem {
         if (grapple.taps < MOST_TAPS && grapple.sinceTapMs < waitMs) {
           return;
         }
-        this.startMove(grapple, moveForTaps(grapple.taps));
+        this.startMove(grapple, attacker.styleSpec.grapples[Math.min(grapple.taps, MOST_TAPS) - 1]);
       }
     }
     if (grapple.move === null) {
@@ -335,6 +337,13 @@ export class GrappleSystem {
         const height = move === 'flip' ? GRAPPLE.throwHeightPx : GRAPPLE.rollThrowHeightPx;
         victim.x = grapple.throwFromX + (grapple.throwToX - grapple.throwFromX) * windup;
         victim.y = grapple.floorY - sin(Math.PI * windup) * height + 40 * windup * windup * windup;
+      }
+      if (move === 'clinch_dump') {
+        // Yanked off their feet and turned over, low to the ground
+        const flight = Math.max(0, windup - 0.35) / 0.65;
+        victim.x = grapple.throwFromX + (grapple.throwToX - grapple.throwFromX) * flight;
+        victim.y =
+          grapple.floorY - sin(Math.PI * flight) * GRAPPLE.dumpHeightPx + 40 * flight * flight * flight;
       }
       if (move === 'catch_throw') {
         this.moveCaughtKicker(grapple, windup);

@@ -22,8 +22,16 @@ export type AttackKind =
   | 'roundhouse_kick'
   | 'air_kick'
   | 'slide_attack'
-  | 'special_rush'
-  | 'cyber_shot';
+  | 'haymaker'
+  | 'rising_elbow'
+  | 'teep'
+  | 'flying_knee'
+  | 'double_round_kick'
+  | 'axe_kick'
+  | 'cut_kick'
+  | 'jump_spin_kick'
+  | 'back_kick'
+  | 'hook_kick';
 
 export type FighterAction =
   | 'idle'
@@ -35,7 +43,6 @@ export type FighterAction =
   | 'crouch'
   | 'attack'
   | 'special'
-  | 'frustrated'
   | 'block'
   | 'dodge'
   | 'hitstun'
@@ -47,13 +54,16 @@ export type FighterAction =
   | 'victory';
 
 /**
- * Close-range moves. Taps choose the first three, holding grapple and rolling starts the next two,
- * and a block sometimes turns into a catch throw.
+ * Close-range moves. Holding grapple and rolling starts a roll throw or a ground and pound, a block
+ * sometimes turns into a catch throw, and taps choose the rest, depending on the style.
  */
 export type GrappleMove =
   | 'headbutt'
   | 'knee'
   | 'flip'
+  | 'triple_knee'
+  | 'clinch_dump'
+  | 'shove'
   | 'roll_throw'
   | 'ground_pound'
   | 'catch_throw';
@@ -76,8 +86,8 @@ export type RightStickSector =
   | 'low_sweep'
   | 'stomp';
 
-export type CombatPath = 'unchosen' | 'fighter' | 'soldier' | 'cyber' | 'mystic';
-export type GameMode = 'arena' | 'journey' | 'horde' | 'online';
+export type FightingStyle = 'street' | 'muay_thai' | 'taekwondo';
+export type GameMode = 'arena' | 'horde' | 'online';
 export type SkillStat = 'speed' | 'strength' | 'endurance' | 'intuition';
 
 export interface SkillStats {
@@ -105,7 +115,7 @@ export interface ActiveHobbles {
   slowReactMs: number;
 }
 
-export type ItemKind = 'special_charge' | 'speed_boost' | 'cyber_gun';
+export type ItemKind = 'special_charge' | 'speed_boost';
 
 export interface ItemSpawn {
   x: number;
@@ -123,10 +133,6 @@ export interface InputState {
   dodgeJustPressed: boolean;
   specialJustPressed: boolean;
   blockHeld: boolean;
-  /** Shoots the gun in hand. */
-  fireJustPressed?: boolean;
-  /** Switches between a loaded gun and bare hands. */
-  swapWeaponJustPressed?: boolean;
   rightStickAttack?: RightStickSector | null;
   downDiagonalJustPressed?: boolean;
   specialHoldProgress?: number;
@@ -155,7 +161,12 @@ export interface AttackBox {
   aimZone: AimZone;
   kind: AttackKind;
   hobble?: HobbleKind;
+  /** How long the hobble lasts, when it isn't the usual time. */
+  hobbleMs?: number;
   stunDamage?: number;
+  knocksDown?: boolean;
+  /** Which part of an auto combo this is. Left out for ordinary strikes. */
+  combo?: 'hit' | 'finisher';
 }
 
 export interface HurtBox {

@@ -21,8 +21,6 @@ function hasPress(input: InputState): boolean {
     input.kickJustPressed ||
     input.dodgeJustPressed ||
     input.specialJustPressed ||
-    Boolean(input.fireJustPressed) ||
-    Boolean(input.swapWeaponJustPressed) ||
     Boolean(input.rightStickAttack) ||
     Boolean(input.downDiagonalJustPressed) ||
     (input.grappleTaps ?? 0) > 0 ||
@@ -56,8 +54,6 @@ export class InputLatch {
       kickJustPressed: waiting.kickJustPressed || input.kickJustPressed,
       dodgeJustPressed: waiting.dodgeJustPressed || input.dodgeJustPressed,
       specialJustPressed: waiting.specialJustPressed || input.specialJustPressed,
-      fireJustPressed: waiting.fireJustPressed || input.fireJustPressed,
-      swapWeaponJustPressed: waiting.swapWeaponJustPressed || input.swapWeaponJustPressed,
       downDiagonalJustPressed: waiting.downDiagonalJustPressed || input.downDiagonalJustPressed,
       rightStickAttack: input.rightStickAttack ?? waiting.rightStickAttack,
       grappleTaps: (waiting.grappleTaps ?? 0) + (input.grappleTaps ?? 0),
@@ -76,8 +72,6 @@ export class InputLatch {
       kickJustPressed: false,
       dodgeJustPressed: false,
       specialJustPressed: false,
-      fireJustPressed: false,
-      swapWeaponJustPressed: false,
       downDiagonalJustPressed: false,
       rightStickAttack: null,
       grappleTaps: 0,

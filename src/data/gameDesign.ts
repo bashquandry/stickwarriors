@@ -1,6 +1,5 @@
 import type {
   AvatarAppearance,
-  CombatPath,
   GameMode,
   GrappleMove,
   SkillStats,
@@ -9,7 +8,6 @@ import type {
 export const MAX_STAT = 10;
 export const SPECIAL_COST = 100;
 export const MAX_COMBAT_POINTS = 300;
-export const MAX_SPECIAL_SLOTS = 2;
 export const POINTS_PER_SKILL_POINT = 25;
 
 export const STAT_EFFECTS = {
@@ -51,25 +49,8 @@ export const PERFECT_BLOCK = {
   combatPoints: 8,
 } as const;
 
-/**
- * How often a standing punch or kick comes out as a flashier one, from 0 (never) to 1 (always).
- * Starting values, meant to be tuned. src/sim/moveVariety.ts says which moves can change.
- */
-export const MOVE_VARIETY = {
-  /** Mid-level kicks that become a side kick. */
-  sideKickChance: 0.1,
-  /** High kicks that become a roundhouse kick. */
-  roundhouseChance: 0.1,
-  /** Straight punches, hooks and elbows that become a spinning backhand or spinning elbow. */
-  spinningPunchChance: 0.1,
-  /** Within this distance the spin lands an elbow. Further away it's a backhand. */
-  spinningElbowRangePx: 64,
-} as const;
-
-/** Catching a kick while blocking, and throwing the kicker back. */
+/** Catching a kick while blocking, and throwing the kicker back. Each style has its own chance. */
 export const KICK_CATCH = {
-  /** Share of blocked kicks that are caught. A starting value, meant to be tuned. */
-  chance: 0.05,
   /** Distance the kicker is held at before the throw. */
   holdGapPx: 80,
   /** Share of the time before landing spent holding the foot. The rest is the throw. */
@@ -96,6 +77,9 @@ export const GRAPPLE = {
   regrabDelayMs: 1100,
   throwDistancePx: 84,
   throwHeightPx: 92,
+  /** How far in front a clinch dump lands, and how high it goes. */
+  dumpDistancePx: 104,
+  dumpHeightPx: 30,
   /** Longest that holding the button keeps an opponent in the clinch. */
   maxClinchMs: 1000,
   /** How long a roll made while holding grapple is remembered, if the fighter is still busy. */
@@ -110,8 +94,6 @@ export const GRAPPLE = {
 } as const;
 
 export interface GrappleMoveSpec {
-  /** Taps that choose the move, or null when it's started another way. */
-  taps: number | null;
   /** Progression tier that will unlock the move. Every move is available for now, for testing. */
   tier: number;
   /** Damage of each hit. */
@@ -130,12 +112,14 @@ export interface GrappleMoveSpec {
   /** Limb that weakens the move when hurt. */
   limb: 'arm' | 'leg' | null;
   combatPoints: number;
+  knocksDown?: boolean;
+  /** Sends the opponent through the air and slams them down. */
+  isThrow?: boolean;
   callout: string;
 }
 
 export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
   headbutt: {
-    taps: 1,
     tier: 1,
     damage: 10,
     stunDamage: 24,
@@ -149,7 +133,6 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     callout: 'BONK!',
   },
   knee: {
-    taps: 2,
     tier: 1,
     damage: 14,
     stunDamage: 20,
@@ -163,7 +146,6 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     callout: 'OOF!',
   },
   flip: {
-    taps: 3,
     tier: 3,
     damage: 20,
     stunDamage: 0,
@@ -175,10 +157,54 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     durationMs: 680,
     limb: 'arm',
     combatPoints: 13,
+    knocksDown: true,
+    isThrow: true,
     callout: 'SLAM!',
   },
+  triple_knee: {
+    tier: 2,
+    damage: 7,
+    stunDamage: 26,
+    knockbackX: 620,
+    knockbackY: 0,
+    hitstunMs: 400,
+    earlyStrikesAtMs: [170, 400],
+    strikeAtMs: 640,
+    durationMs: 880,
+    limb: 'leg',
+    combatPoints: 5,
+    callout: 'KNEES!',
+  },
+  clinch_dump: {
+    tier: 3,
+    damage: 19,
+    stunDamage: 0,
+    knockbackX: 90,
+    knockbackY: -140,
+    hitstunMs: 760,
+    floorStunMs: 1700,
+    strikeAtMs: 470,
+    durationMs: 680,
+    limb: 'arm',
+    combatPoints: 13,
+    knocksDown: true,
+    isThrow: true,
+    callout: 'DUMPED!',
+  },
+  shove: {
+    tier: 1,
+    damage: 4,
+    stunDamage: 8,
+    knockbackX: 980,
+    knockbackY: 0,
+    hitstunMs: 360,
+    strikeAtMs: 110,
+    durationMs: 280,
+    limb: null,
+    combatPoints: 4,
+    callout: 'BACK OFF!',
+  },
   roll_throw: {
-    taps: null,
     tier: 2,
     damage: 18,
     stunDamage: 0,
@@ -190,10 +216,11 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     durationMs: 720,
     limb: 'leg',
     combatPoints: 12,
+    knocksDown: true,
+    isThrow: true,
     callout: 'ROLL THROW!',
   },
   ground_pound: {
-    taps: null,
     tier: 2,
     damage: 6,
     stunDamage: 0,
@@ -205,10 +232,10 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     durationMs: 1230,
     limb: 'arm',
     combatPoints: 4,
+    knocksDown: true,
     callout: 'POW!',
   },
   catch_throw: {
-    taps: null,
     tier: 1,
     damage: 10,
     stunDamage: 0,
@@ -219,85 +246,9 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     durationMs: 760,
     limb: 'arm',
     combatPoints: 10,
+    knocksDown: true,
+    isThrow: true,
     callout: 'THROWN!',
-  },
-};
-
-/**
- * Journey Mode Boss Betrayal multiplier:
- * Level 1 = 1.1 (+10%), Level 30 = 4.0 (+300%).
- */
-export function bossBetrayalMultiplier(level: number): number {
-  return 1 + 0.10 * Math.max(1, level);
-}
-
-export interface CombatPathSpec {
-  id: CombatPath;
-  label: string;
-  focus: string;
-  smallWeapons: number;
-  largeWeapons: number;
-  defenseItems: number;
-  throwables: number;
-  magicAbilities: number;
-  maxSpecials: number;
-}
-
-export const COMBAT_PATHS: Record<CombatPath, CombatPathSpec> = {
-  unchosen: {
-    id: 'unchosen',
-    label: 'Street Brawler',
-    focus: 'Level 1 Street Brawler — bare-knuckle hands & kicks only, 0 weapons, 1 special slot.',
-    smallWeapons: 0,
-    largeWeapons: 0,
-    defenseItems: 0,
-    throwables: 0,
-    magicAbilities: 0,
-    maxSpecials: 1,
-  },
-  fighter: {
-    id: 'fighter',
-    label: 'Fighter',
-    focus: 'Close-quarters martial specialist — agile small melee weapons, heavy finisher, and counter defense.',
-    smallWeapons: 3,
-    largeWeapons: 1,
-    defenseItems: 2,
-    throwables: 0,
-    magicAbilities: 0,
-    maxSpecials: 2,
-  },
-  soldier: {
-    id: 'soldier',
-    label: 'Soldier',
-    focus: 'Tactical weapons specialist — dual sidearms, heavy rifles, ballistic defense, and munitions.',
-    smallWeapons: 2,
-    largeWeapons: 2,
-    defenseItems: 2,
-    throwables: 10,
-    magicAbilities: 0,
-    maxSpecials: 2,
-  },
-  cyber: {
-    id: 'cyber',
-    label: 'Cyber',
-    focus: 'Tech-augmented operative — cyber energy sidearms, pulse rifles, shield gear, and energy ordnance.',
-    smallWeapons: 2,
-    largeWeapons: 2,
-    defenseItems: 2,
-    throwables: 10,
-    magicAbilities: 0,
-    maxSpecials: 2,
-  },
-  mystic: {
-    id: 'mystic',
-    label: 'Mystic',
-    focus: 'Arcane warrior — enchanted blades, ward talismans, and up to 5 mystic abilities.',
-    smallWeapons: 2,
-    largeWeapons: 1,
-    defenseItems: 2,
-    throwables: 0,
-    magicAbilities: 5,
-    maxSpecials: 2,
   },
 };
 
@@ -339,7 +290,7 @@ export const ENEMY_RANKS: Record<EnemyRankId, EnemyRankSpec> = {
     skillScale: 0.9,
     skillMatchBonus: 0,
     maxPerRound: null,
-    summary: 'Path-trained combatants matching standard arena fighter baselines.',
+    summary: 'Trained combatants matching standard arena fighter baselines.',
   },
   elite: {
     id: 'elite',
@@ -367,15 +318,7 @@ export const GAME_MODES: Record<GameMode, GameModeSpec> = {
     subtitle: '1v1 Sparring & Build Lab',
     playableInTestLevel: true,
     summary:
-      'Playable 1v1 duel sandbox featuring persistent 4-stat skill progression, Combat Points specials, path-locked weapon checks, and destructible stage structures.',
-  },
-  journey: {
-    id: 'journey',
-    title: 'Journey Mode',
-    subtitle: 'Co-op Campaign & Boss Betrayal',
-    playableInTestLevel: false,
-    summary:
-      'Multi-round side-scrolling campaign with cooperative/competitive scoring, Boss Betrayal (1 + 10% × Level scaling), and path-switching bosses.',
+      'Playable 1v1 duel sandbox featuring persistent 4-stat skill progression, auto combos, and destructible stage structures.',
   },
   horde: {
     id: 'horde',

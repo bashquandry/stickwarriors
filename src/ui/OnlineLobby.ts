@@ -91,8 +91,8 @@ export class OnlineLobby {
     }
     this.showPanel('connecting', 'CONNECTING…');
     this.connection?.close();
-    const { appearance, combatPath } = PlayerProfile.load();
-    const connection = new MatchConnection(this.relay, request, { appearance, combatPath }, {
+    const { appearance, style } = PlayerProfile.load();
+    const connection = new MatchConnection(this.relay, request, { appearance, style }, {
       onCode: (code) => {
         this.codeText.textContent = code;
         this.showPanel('code', 'WAITING FOR YOUR FRIEND');

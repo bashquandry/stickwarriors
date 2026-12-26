@@ -113,29 +113,36 @@ describe('HordeMatch', () => {
   });
 
   it('lets only some enemies attack at once', () => {
-    const { match, player } = horde(seededRandom(5));
-    for (let wave = 1; wave <= 2; wave++) {
-      clearWave(match);
-      stepUntil(match, 'intro');
-    }
-    stepUntil(match, 'fight');
-    const attackers = new Set<string>();
-    for (let i = 0; i < 100; i++) {
-      player.hp = player.maxHp;
-      match.step(neutralInput());
-    }
-    expect(match.enemies).toHaveLength(crowdLimits(3).onPage);
-    for (let i = 0; i < 90; i++) {
-      player.hp = player.maxHp;
-      match.step(neutralInput());
-      for (const { fighter } of match.enemies) {
-        if (fighter.action === 'attack') {
-          attackers.add(fighter.id);
+    let fightsWithAttacks = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const { match, player } = horde(seededRandom(seed));
+      const stepSafely = () => {
+        player.hp = player.maxHp;
+        match.step(neutralInput());
+      };
+      for (let wave = 1; wave <= 2; wave++) {
+        clearWave(match);
+        stepUntil(match, 'intro');
+      }
+      stepUntil(match, 'fight');
+      for (let i = 0; i < 100; i++) {
+        stepSafely();
+      }
+      expect(match.enemies).toHaveLength(crowdLimits(3).onPage);
+      const attackers = new Set<string>();
+      for (let i = 0; i < 90; i++) {
+        stepSafely();
+        for (const { fighter } of match.enemies) {
+          if (fighter.action === 'attack') {
+            attackers.add(fighter.id);
+          }
         }
       }
+      expect(attackers.size).toBeLessThanOrEqual(crowdLimits(3).attacking);
+      fightsWithAttacks += attackers.size > 0 ? 1 : 0;
     }
-    expect(attackers.size).toBeGreaterThan(0);
-    expect(attackers.size).toBeLessThanOrEqual(crowdLimits(3).attacking);
+    // An enemy can hang back for the whole second and a half, but most fights see an attack.
+    expect(fightsWithAttacks).toBeGreaterThanOrEqual(15);
   });
 
   it('ends when the player falls, and starts over cleanly', () => {

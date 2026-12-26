@@ -42,7 +42,7 @@ class Player {
   public readonly connection: MatchConnection;
 
   public constructor(request: RelayRequest, card: Partial<PlayerCard> = {}) {
-    const own: PlayerCard = { appearance: defaultAppearance(), combatPath: 'fighter', ...card };
+    const own: PlayerCard = { appearance: defaultAppearance(), style: 'street', ...card };
     this.connection = new MatchConnection(url, request, own, {
       onCode: (code) => (this.code = code),
       onStart: (setup) => this.starts.push(setup),
@@ -71,8 +71,7 @@ class Device {
     this.setup = setup;
     this.online = new OnlineMatch(STAGE, {
       seed,
-      paths:
-        side === 0 ? [own.combatPath, rival.combatPath] : [rival.combatPath, own.combatPath],
+      styles: side === 0 ? [own.style, rival.style] : [rival.style, own.style],
     });
     this.mind = new SparringAI('ai_brawler', seededRandom(side + 5));
   }
@@ -94,8 +93,8 @@ class Device {
 
 describe('an online match', () => {
   it('pairs by code and plays a best of three in step, then a rematch', async () => {
-    const [host, guest] = await pair({ combatPath: 'cyber' });
-    expect(host.starts[0].rival.combatPath).toBe('cyber');
+    const [host, guest] = await pair({ style: 'taekwondo' });
+    expect(host.starts[0].rival.style).toBe('taekwondo');
 
     const play = async (round: number): Promise<number> => {
       const a = new Device(host.starts[round]);
@@ -191,8 +190,6 @@ describe('packed controls', () => {
       dodgeJustPressed: false,
       specialJustPressed: true,
       blockHeld: true,
-      fireJustPressed: true,
-      swapWeaponJustPressed: false,
       downDiagonalJustPressed: true,
       rightStickAttack: 'stomp',
       grappleTaps: 3,

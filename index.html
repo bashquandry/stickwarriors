@@ -51,7 +51,7 @@
             <span
               id="p1-specials-stars"
               class="circle-hud__star-badge"
-              title="Stored Specials"
+              title="Free auto combos"
               hidden
             ></span>
           </div>
@@ -96,7 +96,7 @@
             <span
               id="p2-specials-stars"
               class="circle-hud__star-badge circle-hud__star-badge--p2"
-              title="Rival Stored Specials"
+              title="Rival Free auto combos"
               hidden
             ></span>
           </div>
@@ -131,7 +131,7 @@
           id="right-touch-zone"
           class="touch-zone touch-zone--right"
           role="application"
-          aria-label="Right stick: punches on the left, kicks on the right, hold up for a special, hold down to block, tap up close to grab"
+          aria-label="Right stick: punches on the left, kicks on the right, hold up for an auto combo, hold down to block, tap up close to grab"
         ></div>
 
         <div id="left-thumb-pad" class="radial-stick left-thumb-pad" aria-hidden="true">
@@ -170,36 +170,6 @@
           <div id="right-stick-nub" class="stick-nub stick-nub--right"></div>
         </div>
 
-        <!-- Gun buttons, shown only while the player has a loaded gun -->
-        <button id="btn-fire" type="button" class="weapon-btn weapon-btn--fire" aria-label="Fire gun" hidden disabled>
-          <svg class="weapon-btn__svg" viewBox="0 0 64 64" aria-hidden="true">
-            <path class="weapon-btn__paper" d="M17.7 9.0Q23.1 5.9 29.2 5.0Q35.3 4.1 41.2 6.4Q47.0 8.6 51.5 12.9Q56.0 17.2 58.0 23.1Q60.0 29.0 58.9 35.1Q57.7 41.2 54.4 46.3Q51.1 51.4 46.2 55.2Q41.2 59.0 35.0 59.2Q28.7 59.4 22.9 57.3Q17.2 55.2 12.3 51.2Q7.5 47.1 5.9 41.0Q4.2 34.9 4.7 28.6Q5.1 22.4 8.8 17.2Q12.4 12.1 17.7 9.0Z" />
-            <path class="ink-line ink-line--rim" d="M23.1 5.9Q35.3 4.8 41.1 6.7Q47.0 8.5 51.2 13.1Q55.3 17.6 57.3 23.4Q59.2 29.1 58.7 35.3Q58.2 41.4 55.2 46.9Q52.1 52.4 46.7 55.7Q41.2 59.0 34.9 59.6Q28.6 60.2 22.9 57.7Q17.2 55.2 12.6 51.0Q8.1 46.8 6.3 40.8Q4.5 34.9 5.3 28.8Q6.1 22.7 9.5 17.6Q12.8 12.5 17.7 8.7Q22.7 4.8 29.1 3.6L35.6 2.3" />
-            <path class="ink-line ink-line--ghost" d="M22.8 4.9Q35.4 3.4 41.5 5.5Q47.5 7.7 52.2 12.2Q56.8 16.7 58.7 22.8Q60.6 29.0 60.0 35.4Q59.4 41.8 55.4 46.7Q51.4 51.7 46.3 55.3Q41.2 58.8 34.8 59.9Q28.5 60.9 22.6 58.5Q16.6 56.1 11.9 51.7Q7.3 47.3 5.8 41.1Q4.4 34.9 4.8 28.7Q5.3 22.4 8.8 17.2Q12.4 12.1 17.4 8.0Q22.4 3.9 29.0 3.2L35.5 2.5" />
-            <g class="weapon-icon" transform="translate(29 34)">
-              <path class="ink-fill" d="M-15-7.5L12-8.5L12.6-2.6L3-1.8Q2.4 3.4-2.6 2.8L-4.6 2.6L-6.6 12.4L-14 11.4L-11.6-.8L-15.4-1.6Z" />
-              <path class="ink-line" d="M-15-7.5L12-8.5L12.6-2.6L3-1.8Q2.4 3.4-2.6 2.8L-4.6 2.6L-6.6 12.4L-14 11.4L-11.6-.8L-15.4-1.6ZM-2.4 2.4Q-.8.6-2-1.4M-11.6-.8L3-1.8M-9-7.6L-9.4-4.4M-6-7.8L-6.4-4.6" />
-            </g>
-            <path class="ink-line weapon-btn__flash" d="M45.6 28.4L51.8 27.8M44.8 24.2L49.4 20.4M45 32.6L49.8 35.6" />
-          </svg>
-          <span id="btn-fire-shots" class="weapon-btn__shots"></span>
-        </button>
-        <button id="btn-swap-weapon" type="button" class="weapon-btn weapon-btn--swap" aria-label="Switch weapon" hidden>
-          <svg class="weapon-btn__svg" viewBox="0 0 64 64" aria-hidden="true">
-            <path class="weapon-btn__paper" d="M17.8 8.7Q22.7 4.9 29.1 4.2Q35.4 3.5 41.4 5.7Q47.4 7.9 51.3 12.8Q55.3 17.6 57.6 23.3Q60.0 29.1 59.1 35.2Q58.2 41.4 55.0 46.7Q51.7 52.0 46.3 55.0Q40.9 57.9 34.8 58.6Q28.7 59.3 22.8 57.4Q17.0 55.5 12.8 51.0Q8.6 46.5 6.4 40.7Q4.2 34.9 5.3 28.9Q6.4 22.8 9.6 17.7Q12.8 12.5 17.8 8.7Z" />
-            <path class="ink-line ink-line--rim" d="M22.8 5.2Q35.4 3.7 41.1 6.2Q46.8 8.8 51.6 12.8Q56.5 16.9 57.9 23.0Q59.4 29.1 59.0 35.3Q58.6 41.5 54.9 46.5Q51.2 51.5 46.2 55.2Q41.2 58.9 35.0 59.1Q28.7 59.2 22.7 57.6Q16.8 55.9 12.3 51.4Q7.9 46.9 5.8 40.9Q3.7 35.0 4.7 28.8Q5.7 22.6 8.8 17.1Q11.9 11.6 17.1 7.6Q22.3 3.6 28.9 3.6L35.4 3.6" />
-            <path class="ink-line ink-line--ghost" d="M22.9 5.3Q35.5 3.1 41.5 5.4Q47.6 7.6 51.7 12.5Q55.8 17.3 58.3 23.1Q60.8 29.0 59.9 35.3Q58.9 41.7 55.2 46.7Q51.4 51.7 46.4 55.6Q41.4 59.6 35.0 59.7Q28.7 59.8 22.8 57.7Q16.9 55.7 12.4 51.3Q7.9 46.9 5.8 40.9Q3.6 35.0 4.7 28.8Q5.8 22.6 8.8 17.1Q11.9 11.6 17.1 7.5Q22.3 3.5 28.9 3.0L35.5 2.6" />
-            <path class="ink-line" d="M14.6 24.6Q20 12.4 32.4 12.6Q42.8 12.8 48 21.4M48.8 14.4L48.4 22L41 20.8M49.6 39.8Q44 51.8 31.6 51.4Q21 51.2 16 42.6M15.4 49.8L15.6 42L23 43.4" />
-            <g class="weapon-icon weapon-icon--gun" transform="translate(33 31.6) scale(0.72)">
-              <path class="ink-fill" d="M-15-7.5L12-8.5L12.6-2.6L3-1.8Q2.4 3.4-2.6 2.8L-4.6 2.6L-6.6 12.4L-14 11.4L-11.6-.8L-15.4-1.6Z" />
-              <path class="ink-line" d="M-15-7.5L12-8.5L12.6-2.6L3-1.8Q2.4 3.4-2.6 2.8L-4.6 2.6L-6.6 12.4L-14 11.4L-11.6-.8L-15.4-1.6ZM-2.4 2.4Q-.8.6-2-1.4M-11.6-.8L3-1.8M-9-7.6L-9.4-4.4M-6-7.8L-6.4-4.6" />
-            </g>
-            <g class="weapon-icon weapon-icon--fist" transform="translate(32 32.4) scale(0.68)">
-              <path class="ink-fill" d="M-16-3Q-18-13-11-13.5Q-8-14-7.5-10.5Q-6-15.5-2-15Q1-15 1-11Q2.5-15.5 6-14.5Q9-14 8.8-10Q11-13 14-11Q17-9 16.5-3L16 4Q15 11 10 13.5L-9 13.5Q-16 11-16 3Z" />
-              <path class="ink-line" d="M-16-3Q-18-13-11-13.5Q-8-14-7.5-10.5Q-6-15.5-2-15Q1-15 1-11Q2.5-15.5 6-14.5Q9-14 8.8-10Q11-13 14-11Q17-9 16.5-3L16 4Q15 11 10 13.5L-9 13.5Q-16 11-16 3ZM-7.5-10.5L-7.5-2M1-11L1-2.5M8.8-10L8.8-2.5M-16-2Q-9-3-3-2.5Q6-3 7 1Q7 5 1 5.5L-6 6" />
-            </g>
-          </svg>
-        </button>
       </div>
 
       <!-- Single Small Bottom-Center Menu / Settings Button -->
@@ -245,7 +215,7 @@
                   <span class="chip-sep">&bull;</span>
                   <span id="hud-distance">360px</span>
                 </span>
-                <span id="p1-path-chip" class="path-chip">Path: Street Brawler</span>
+                <span id="p1-style-chip" class="style-chip">Street Fighting</span>
                 <span class="xp-chip">
                   <span id="p1-name">YOU</span> &bull; LV <span id="p1-skill-level">1</span> &bull; XP
                   <span id="p1-xp-value">0</span> &bull; vs <span id="p2-name">RIVAL</span>
@@ -254,7 +224,7 @@
 
               <div class="menu-quick-actions">
                 <button id="btn-ai-mode" type="button" class="sketch-btn sketch-btn--ai">
-                  AI: Street Brawler
+                  AI: Fights Back
                 </button>
                 <button id="btn-rematch" type="button" class="sketch-btn sketch-btn--rematch" title="Reset Match">
                   Rematch &#x21bb;
@@ -272,37 +242,47 @@
             </div>
           </section>
 
+          <!-- Fighting Style Section -->
+          <section class="sheet-section" aria-label="Fighting Style">
+            <h3 class="section-heading">1. PICK YOUR FIGHTING STYLE</h3>
+            <div class="style-grid">
+              <button type="button" class="sketch-btn style-card" data-style-id="street">
+                <span class="style-card__name">Street Fighting</span>
+                <span class="style-card__tag">Close and rough</span>
+              </button>
+              <button type="button" class="sketch-btn style-card" data-style-id="muay_thai">
+                <span class="style-card__name">Muay Thai</span>
+                <span class="style-card__tag">Elbows and knees</span>
+              </button>
+              <button type="button" class="sketch-btn style-card" data-style-id="taekwondo">
+                <span class="style-card__name">Taekwondo</span>
+                <span class="style-card__tag">Fast, long kicks</span>
+              </button>
+            </div>
+            <div class="style-notes">
+              <p id="style-summary" class="style-notes__summary"></p>
+              <dl id="style-moves" class="style-notes__moves"></dl>
+            </div>
+          </section>
+
           <!-- Play Modes Section -->
           <section class="sheet-section" aria-label="Play Modes">
-            <h3 class="section-heading">1. SELECT PLAY MODE</h3>
+            <h3 class="section-heading">2. SELECT PLAY MODE</h3>
             <div class="modes-grid">
               <!-- Arena Mode (1v1 — Active Test Level) -->
               <div class="mode-card mode-card--active">
                 <div class="mode-card__top">
                   <span class="mode-card__title">Arena Mode (1v1)</span>
-                  <span class="roadmap-badge roadmap-badge--live">LIVE SANDBOX</span>
+                  <span class="roadmap-badge roadmap-badge--live">PLAYABLE</span>
                 </div>
                 <p class="mode-card__desc">
-                  1v1 sparring &amp; build lab. Persistent 4-stat Skills &amp; stored &#9733; Specials carry across
-                  modes, while Arena speed boosts &amp; crate pickups last for the session.
+                  Best of three against a rival with a different style each match. Skills &amp; free auto combos
+                  (&#9733;) carry across modes, while speed boosts last for the session.
                 </p>
                 <button id="btn-mode-arena" type="button" class="sketch-btn sketch-btn--cta">
                   PLAY 1v1 ARENA
                 </button>
               </div>
-
-              <!-- Journey Mode (Stage 2 Roadmap) -->
-              <button id="btn-mode-journey" type="button" class="mode-card mode-card--roadmap">
-                <span class="mode-card__top">
-                  <span class="mode-card__title">Journey Mode</span>
-                  <span class="roadmap-badge">Stage 2 Roadmap</span>
-                </span>
-                <span class="mode-card__desc">
-                  Multi-round co-op/competitive levels &amp; Boss Betrayal (+10% &times; Level scaling, up to +300% at
-                  Lv30) with path-switching bosses.
-                </span>
-                <span class="mode-card__hint">Tap for Milestone roadmap note &rarr;</span>
-              </button>
 
               <!-- Horde Mode -->
               <div class="mode-card">
@@ -327,7 +307,7 @@
                 </div>
                 <p class="mode-card__desc">
                   Best of three against a friend. One of you creates a match, the other joins with its code. No
-                  Skills or stored Specials, so it&rsquo;s an even fight.
+                  Skills or saved &#9733; combos, so it&rsquo;s an even fight.
                 </p>
                 <button id="btn-mode-online" type="button" class="sketch-btn sketch-btn--cta">
                   PLAY A FRIEND
@@ -336,10 +316,10 @@
             </div>
           </section>
 
-          <!-- Embedded Avatar & Combat Path Test Bench -->
-          <section class="sheet-section" aria-label="Avatar and Combat Path Test Bench">
+          <!-- Embedded Avatar Test Bench -->
+          <section class="sheet-section" aria-label="Your Look">
             <div class="section-heading-row">
-              <h3 class="section-heading">2. AVATAR &amp; COMBAT PATH LAB</h3>
+              <h3 class="section-heading">3. YOUR LOOK</h3>
               <span class="stats-inline-pill js-profile-stats-summary">
                 SPD 0/10 &bull; STR 0/10 &bull; END 0/10 &bull; INT 0/10
               </span>
@@ -408,33 +388,12 @@
                 </div>
               </div>
 
-              <div class="bench-field bench-field--full">
-                <span class="bench-label">Combat Path Lab Switcher</span>
-                <div class="option-pills">
-                  <button type="button" class="sketch-btn option-pill is-selected" data-combat-path="unchosen">
-                    Unchosen (Lv1)
-                  </button>
-                  <button type="button" class="sketch-btn option-pill" data-combat-path="fighter">Fighter</button>
-                  <button type="button" class="sketch-btn option-pill" data-combat-path="soldier">Soldier</button>
-                  <button type="button" class="sketch-btn option-pill" data-combat-path="cyber">Cyber</button>
-                  <button type="button" class="sketch-btn option-pill" data-combat-path="mystic">Mystic</button>
-                </div>
-
-                <div class="path-loadout-note">
-                  <p class="path-loadout-note__summary js-path-summary">
-                    Level 1 Street Brawler &mdash; bare-knuckle hands &amp; kicks only, 0 weapons, 1 special slot.
-                  </p>
-                  <p class="path-loadout-note__tip">
-                    <em>Try breaking the stage crate to test path-locked Cyber Gun pickups!</em>
-                  </p>
-                </div>
-              </div>
             </div>
           </section>
 
           <!-- Compact Controls Cheat-Sheet -->
           <section class="sheet-section" aria-label="Controls Cheat Sheet">
-            <h3 class="section-heading">3. CONTROLS CHEAT-SHEET</h3>
+            <h3 class="section-heading">4. CONTROLS CHEAT-SHEET</h3>
             <div class="controls-cheatsheet">
               <div class="cheat-card">
                 <strong class="cheat-card__title">Left Stick (Movement &amp; Evasion)</strong>
@@ -447,17 +406,14 @@
               <div class="cheat-card">
                 <strong class="cheat-card__title">Right Stick (Radial Hit / Kick / Block)</strong>
                 <p class="cheat-card__body">
-                  Up close, tap the <strong>Center</strong> to grab: 1 tap Headbutt, 2 Knee, 3 Flip &bull;
+                  Up close, tap the <strong>Center</strong> 1 to 3 times to grab &bull;
                   <strong>Roll Throw</strong>: tap, press again and hold, then roll back &bull;
                   <strong>Ground &amp; Pound</strong>: thrown opponent on the ground, hold the center and pull
-                  down+forward (either stick for both, or hold <strong>G</strong> and press <strong>S+A/D</strong>) &bull; Hold <strong>6:00</strong> to Block &bull; Hold <strong>12:00</strong> for
-                  Special &bull; Left <strong>Hit</strong> arc: Uppercut, Hook, Elbow, Punch, Body, Low Hit &bull; Right
+                  down+forward (either stick for both, or hold <strong>G</strong> and press <strong>S+A/D</strong>) &bull; Hold <strong>6:00</strong> to Block &bull; Hold <strong>12:00</strong> for your
+                  auto combo &bull; Left <strong>Hit</strong> arc: Uppercut, Hook, Elbow, Punch, Body, Low Hit &bull; Right
                   <strong>Kick</strong> arc: High Kick, Higher, Kick, Lower, Leg Kick (Sweep while crouching), Stomp (roll thumb to chain!).
-                  With a loaded gun, tap the <strong>Gun</strong> button to fire and the <strong>Swap</strong> button to
-                  switch between gun and fists.
-                  Now and then a strike comes out as a <strong>Side Kick</strong>, <strong>Roundhouse</strong>,
-                  <strong>Spinning Backhand</strong> or <strong>Spinning Elbow</strong>, and a block catches a kick and
-                  throws the kicker back.
+                  Your style decides which move each spot gives. A block sometimes catches a kick and throws the
+                  kicker back.
                 </p>
               </div>
               <div class="cheat-card cheat-card--full">
@@ -469,8 +425,7 @@
                   <strong>Ctrl+J</strong> Low, <strong>U</strong> Hook, <strong>Y</strong> Elbow) &bull;
                   <strong>K</strong> Kick (<strong>W+K</strong> High, <strong>O</strong> Higher,
                   <strong>S/Ctrl+K</strong> Sweep, <strong>M</strong> Leg Kick, <strong>N</strong> Stomp) &bull;
-                  <strong>L</strong> Block / Tap Dodge &bull; <strong>G</strong> Grab (tap 1&ndash;3 times) &bull; <strong>I</strong> Special &bull;
-                  <strong>F</strong> Fire Gun &bull; <strong>Q</strong> Swap Gun / Fists
+                  <strong>L</strong> Block / Tap Dodge &bull; <strong>G</strong> Grab (tap 1&ndash;3 times) &bull; <strong>I</strong> Auto Combo
                 </p>
               </div>
             </div>
@@ -479,7 +434,7 @@
       </div>
 
       <!-- =====================================================================
-           MODAL 2: STANDALONE AVATAR & COMBAT PATH DRAWER (#avatar-modal)
+           MODAL 2: STANDALONE AVATAR DRAWER (#avatar-modal)
            ===================================================================== -->
       <div
         id="avatar-modal"
@@ -493,7 +448,7 @@
           <div class="notebook-sheet__header">
             <div>
               <span class="sheet-kicker">STICK WARRIOR CUSTOMIZER</span>
-              <h2 id="avatar-modal-title" class="sheet-title">AVATAR &amp; COMBAT PATH LAB</h2>
+              <h2 id="avatar-modal-title" class="sheet-title">YOUR LOOK</h2>
             </div>
             <button id="btn-close-avatar" type="button" class="sketch-btn sketch-btn--close">
               Back to Fight &#10005;
@@ -569,27 +524,6 @@
               </div>
             </div>
 
-            <div class="bench-field bench-field--full">
-              <span class="bench-label">Combat Path Lab Switcher</span>
-              <div class="option-pills">
-                <button type="button" class="sketch-btn option-pill is-selected" data-combat-path="unchosen">
-                  Unchosen (Lv1)
-                </button>
-                <button type="button" class="sketch-btn option-pill" data-combat-path="fighter">Fighter</button>
-                <button type="button" class="sketch-btn option-pill" data-combat-path="soldier">Soldier</button>
-                <button type="button" class="sketch-btn option-pill" data-combat-path="cyber">Cyber</button>
-                <button type="button" class="sketch-btn option-pill" data-combat-path="mystic">Mystic</button>
-              </div>
-
-              <div class="path-loadout-note">
-                <p class="path-loadout-note__summary js-path-summary">
-                  Level 1 Street Brawler &mdash; bare-knuckle hands &amp; kicks only, 0 weapons, 1 special slot.
-                </p>
-                <p class="path-loadout-note__tip">
-                  <em>Try breaking the stage crate to test path-locked Cyber Gun pickups!</em>
-                </p>
-              </div>
-            </div>
           </div>
         </div>
       </div>
@@ -750,7 +684,7 @@
                   <span id="skill-val-strength" class="skill-row__value">0 / 10</span>
                   <span id="skill-add-strength" class="skill-row__added"></span>
                 </div>
-                <span class="skill-row__desc">+6% strike, kick &amp; special attack damage per point</span>
+                <span class="skill-row__desc">+6% strike, kick &amp; auto combo damage per point</span>
               </div>
               <div class="skill-row__controls">
                 <button

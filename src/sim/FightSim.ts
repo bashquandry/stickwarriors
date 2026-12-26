@@ -1,10 +1,11 @@
-import { GRAPPLE_MOVES, KICK_CATCH, PERFECT_BLOCK } from '../data/gameDesign';
+import { GRAPPLE_MOVES, PERFECT_BLOCK } from '../data/gameDesign';
 import {
   penaltyForDamage,
   pointsForHit,
   pointsForSuccessfulBlock,
 } from '../progression/CombatPoints';
 import type { AttackBox, GrappleMove, InputState, ItemSpawn, StageConfig } from '../types';
+import { ATTACK_SPECS } from './attackSpecs';
 import { Fighter, type FighterOptions, type HitResult } from './Fighter';
 import { STEPS_PER_SEC, STEP_SEC } from './FixedStepper';
 import { GrappleSystem } from './GrappleSystem';
@@ -47,13 +48,7 @@ export type FightEvent =
   /** A blocked kick was caught. The throw that follows is a 'grapple' event. */
   | { type: 'kick_caught'; catcher: Fighter; kicker: Fighter; x: number; y: number }
   | { type: 'crate'; attacker: Fighter; hit: CrateHit }
-  | {
-      type: 'pickup';
-      fighter: Fighter;
-      pickup: Pickup;
-      /** False when the fighter's path can't use the weapon and they throw it away. */
-      usable: boolean;
-    };
+  | { type: 'pickup'; fighter: Fighter; pickup: Pickup };
 
 interface Strike {
   attacker: Fighter;
@@ -156,11 +151,15 @@ export class FightSim {
     this.grapples.cancelAll();
   }
 
-  /** The closest opponent still standing, or the closest one at all when none are. */
-  public nearestOpponent(self: Fighter): Fighter | null {
+  /**
+   * The closest opponent still standing, or the closest one at all when none are.
+   *
+   * @param isInPlace Leaves out opponents whose position doesn't pass.
+   */
+  public nearestOpponent(self: Fighter, isInPlace?: (x: number) => boolean): Fighter | null {
     let best: Fighter | null = null;
     for (const other of this.fighters) {
-      if (other.team === self.team) {
+      if (other.team === self.team || (isInPlace && !isInPlace(other.x))) {
         continue;
       }
       if (best === null) {
@@ -178,6 +177,14 @@ export class FightSim {
       }
     }
     return best;
+  }
+
+  /** Who a fighter turns to. An auto combo stays with whoever is in front, even in a crowd. */
+  private targetOf(self: Fighter): Fighter | null {
+    return (
+      (self.autoCombo && this.nearestOpponent(self, (x) => (x - self.x) * self.facing > 0)) ??
+      this.nearestOpponent(self)
+    );
   }
 
   /** True when this fighter could grab someone now, or get on top of someone stunned. */
@@ -201,15 +208,6 @@ export class FightSim {
       fighter.prevY = fighter.y;
     }
     this.pickups.step(STEP_SEC, this.timeMs);
-
-    // Swapping is instant, so it also works through hitstop and in the middle of a move
-    if (isLive) {
-      for (const fighter of this.fighters) {
-        if (inputs.get(fighter.id)?.swapWeaponJustPressed) {
-          fighter.swapWeapon();
-        }
-      }
-    }
 
     if (this.isFrozen) {
       if (isLive) {
@@ -237,7 +235,7 @@ export class FightSim {
       this.grapples.startFromRolls(turnOrder);
     }
     // Everyone reacts to where opponents were before the step, so moving first is no advantage
-    const opponentXs = this.fighters.map((fighter) => this.nearestOpponent(fighter)?.x);
+    const opponentXs = this.fighters.map((fighter) => this.targetOf(fighter)?.x);
     this.fighters.forEach((fighter, i) => {
       this.moveFighter(fighter, inputOf(fighter), opponentXs[i]);
     });
@@ -375,20 +373,18 @@ export class FightSim {
     if (!pickup) {
       return;
     }
-    const usable = this.useItem(fighter, pickup.kind);
-    this.events.push({ type: 'pickup', fighter, pickup, usable });
+    this.useItem(fighter, pickup.kind);
+    this.events.push({ type: 'pickup', fighter, pickup });
   }
 
-  private useItem(fighter: Fighter, kind: ItemSpawn['kind']): boolean {
+  private useItem(fighter: Fighter, kind: ItemSpawn['kind']): void {
     switch (kind) {
       case 'special_charge':
         fighter.storedSpecials += 1;
-        return true;
+        break;
       case 'speed_boost':
         fighter.applySpeedBoost(SPEED_BOOST_MS);
-        return true;
-      case 'cyber_gun':
-        return fighter.tryPickupWeapon('cyber_gun') === 'equipped';
+        break;
     }
   }
 
@@ -399,7 +395,6 @@ export class FightSim {
     isLastHit: boolean,
   ): void {
     const spec = GRAPPLE_MOVES[move];
-    const isSlam = move === 'flip' || move === 'roll_throw' || move === 'catch_throw';
     const { x, y } = grappleHitPoint(attacker, victim, move);
     const result = victim.receiveHit(
       {
@@ -415,6 +410,7 @@ export class FightSim {
         hitstunMs: spec.hitstunMs,
         stunDamage: spec.stunDamage,
         floorStunMs: spec.floorStunMs,
+        knocksDown: spec.knocksDown,
         pinned: !isLastHit,
       },
       // From the feet, so the body stays lying the same way when the attacker is right on top
@@ -422,7 +418,7 @@ export class FightSim {
     );
     attacker.addCombatPoints(spec.combatPoints);
     victim.addCombatPoints(-penaltyForDamage(result.damageDealt));
-    this.freeze(isSlam ? 0.09 : isLastHit ? 0.055 : 0.03);
+    this.freeze(spec.isThrow ? 0.09 : isLastHit ? 0.055 : 0.03);
     this.events.push({ type: 'grapple', attacker, victim, move, isLastHit, result, x, y });
   }
 
@@ -455,19 +451,22 @@ export class FightSim {
         defender.addCombatPoints(PERFECT_BLOCK.combatPoints);
         continue;
       }
-      attacker.addCombatPoints(pointsForHit(attack.kind, combo, result.blocked));
+      if (!attack.combo) {
+        attacker.addCombatPoints(pointsForHit(attack.kind, combo, result.blocked));
+      }
       if (result.blocked) {
         defender.addCombatPoints(pointsForSuccessfulBlock());
       }
     }
     for (const { attacker, defender, attack, result, x, y } of landed) {
-      const heavy = isHeavyAttack(attack);
+      const heavy = attack.damage >= 10 || ATTACK_SPECS[attack.kind].damage >= 10;
+      attacker.noteStrikeResult(!result.blocked);
       if (result.perfectBlock) {
         attacker.stagger(PERFECT_BLOCK.staggerMs, attacker.x < defender.x ? -1 : 1);
         this.freeze(0.08);
       } else if (!result.blocked) {
         defender.addCombatPoints(-penaltyForDamage(result.damageDealt));
-        this.freeze(result.stunned ? 0.095 : heavy ? 0.052 : 0.022);
+        this.freeze(result.stunned ? 0.095 : attack.combo === 'finisher' ? 0.14 : heavy ? 0.052 : 0.022);
       }
       this.events.push({ type: 'strike', attacker, defender, attack, result, heavy, x, y });
     }
@@ -503,7 +502,7 @@ export class FightSim {
   private tryCatchKick({ attacker, defender, attack, x, y }: Strike): boolean {
     const isCaught =
       defender.canCatchKick(attack.kind) &&
-      this.random() < KICK_CATCH.chance &&
+      this.random() < defender.styleSpec.kickCatchChance &&
       this.grapples.tryCatchKick(defender, attacker);
     if (isCaught) {
       this.freeze(0.07);
@@ -520,6 +519,7 @@ function grappleHitPoint(
 ): { x: number; y: number } {
   switch (move) {
     case 'flip':
+    case 'clinch_dump':
     case 'roll_throw':
     case 'catch_throw':
       return { x: victim.x, y: victim.y - 12 };
@@ -528,26 +528,10 @@ function grappleHitPoint(
       return { x: victim.x - victim.facing * 47, y: victim.y - 28 };
     case 'headbutt':
       return { x: (attacker.x + victim.x) * 0.5, y: victim.y - 114 };
+    case 'shove':
+      return { x: (attacker.x + victim.x) * 0.5, y: victim.y - 92 };
     case 'knee':
+    case 'triple_knee':
       return { x: (attacker.x + victim.x) * 0.5, y: victim.y - 74 };
   }
-}
-
-function isHeavyAttack(attack: AttackBox): boolean {
-  return (
-    attack.damage >= 10 ||
-    attack.kind === 'uppercut' ||
-    attack.kind === 'hook' ||
-    attack.kind === 'low_sweep' ||
-    attack.kind === 'high_kick' ||
-    attack.kind === 'higher_kick' ||
-    attack.kind === 'side_kick' ||
-    attack.kind === 'roundhouse_kick' ||
-    attack.kind === 'spinning_backhand' ||
-    attack.kind === 'spinning_elbow' ||
-    attack.kind === 'air_kick' ||
-    attack.kind === 'slide_attack' ||
-    attack.kind === 'special_rush' ||
-    attack.kind === 'cyber_shot'
-  );
 }

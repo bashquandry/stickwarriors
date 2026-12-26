@@ -25,8 +25,6 @@ const FLAGS = [
   'dodgeJustPressed',
   'specialJustPressed',
   'blockHeld',
-  'fireJustPressed',
-  'swapWeaponJustPressed',
   'downDiagonalJustPressed',
 ] as const satisfies readonly (keyof InputState)[];
 const AXIS_STEPS = 100;
@@ -61,8 +59,6 @@ export function unpackInput(packed: PackedInput): InputState {
     dodgeJustPressed: has('dodgeJustPressed'),
     specialJustPressed: has('specialJustPressed'),
     blockHeld: has('blockHeld'),
-    fireJustPressed: has('fireJustPressed'),
-    swapWeaponJustPressed: has('swapWeaponJustPressed'),
     downDiagonalJustPressed: has('downDiagonalJustPressed'),
     rightStickAttack: SECTORS[sector - 1] ?? null,
     grappleTaps,

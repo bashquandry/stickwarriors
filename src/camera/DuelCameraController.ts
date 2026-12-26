@@ -30,6 +30,8 @@ export class DuelCameraController {
   /** Keeps the ground above the thumb sticks when the phone is held upright. */
   private static readonly PORTRAIT_GROUND_PAD = 196;
   private static readonly MAX_ZOOM = 1.28;
+  /** How much closer the camera goes while an auto combo plays. */
+  private static readonly CLOSE_UP_ZOOM = 1.22;
 
   private readonly camera: Phaser.Cameras.Scene2D.Camera;
   private readonly stageConfig: StageConfig;
@@ -40,6 +42,7 @@ export class DuelCameraController {
   private initialized: boolean;
   private shakeIntensity: number;
   private shakeClock: number;
+  private isCloseUp = false;
 
   public constructor(camera: Phaser.Cameras.Scene2D.Camera, stageConfig: StageConfig) {
     this.camera = camera;
@@ -113,6 +116,11 @@ export class DuelCameraController {
     this.shakeIntensity = Math.min(18, Math.max(this.shakeIntensity + intensity * 0.35, intensity));
   }
 
+  /** Moves in on the fight for as long as this stays on. */
+  public setCloseUp(isCloseUp: boolean): void {
+    this.isCloseUp = isCloseUp;
+  }
+
   public getCurrentZoom(): number {
     return this.currentZoom;
   }
@@ -145,7 +153,9 @@ export class DuelCameraController {
       DuelCameraController.ABSOLUTE_MIN_ZOOM,
       Math.min(DuelCameraController.DEFAULT_MIN_ZOOM, viewW / maxTetherSpan),
     );
-    const targetZoom = Phaser.Math.Clamp(rawZoom, minZoomForViewport, DuelCameraController.MAX_ZOOM);
+    const closeUp = this.isCloseUp ? DuelCameraController.CLOSE_UP_ZOOM : 1;
+    const targetZoom =
+      Phaser.Math.Clamp(rawZoom, minZoomForViewport, DuelCameraController.MAX_ZOOM) * closeUp;
 
     const midX = (leftX + rightX) * 0.5;
     const targetX = this.clampFocusX(midX, targetZoom);

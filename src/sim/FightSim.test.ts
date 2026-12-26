@@ -137,57 +137,6 @@ describe('grapples', () => {
   });
 });
 
-describe('gun', () => {
-  function armedFight() {
-    const sim = new FightSim(STAGE, { random: noLuck });
-    const a = addFighter(sim, 'a', 1, -100, { combatPath: 'cyber' });
-    const b = addFighter(sim, 'b', 2, 100);
-    a.tryPickupWeapon('cyber_gun');
-    return { sim, a, b };
-  }
-  const FIRE = press({ fireJustPressed: true });
-  const SWAP = press({ swapWeaponJustPressed: true });
-
-  it('fires one shot per press until it is empty', () => {
-    const { sim, a, b } = armedFight();
-    const shots = [];
-    for (let i = 0; i < 3; i++) {
-      b.x = 100;
-      shots.push(...run(sim, 90, { a: FIRE }));
-    }
-    expect(shots.filter((event) => event.type === 'strike')).toHaveLength(2);
-    expect(shots[0]).toMatchObject({ attack: { kind: 'cyber_shot' } });
-    expect(a.armedCyberShots).toBe(0);
-    expect(a.hasGunOut).toBe(false);
-  });
-
-  it('keeps its shots while put away', () => {
-    const { sim, a } = armedFight();
-    run(sim, 1, { a: SWAP });
-    expect(a.hasGunOut).toBe(false);
-    run(sim, 60, { a: FIRE });
-    expect(a.armedCyberShots).toBe(2);
-    run(sim, 1, { a: SWAP });
-    run(sim, 60, { a: FIRE });
-    expect(a.armedCyberShots).toBe(1);
-  });
-
-  it('swaps during hitstop', () => {
-    const { sim, a } = armedFight();
-    sim.freeze(0.1);
-    run(sim, 1, { a: SWAP });
-    expect(a.hasGunOut).toBe(false);
-  });
-
-  it('is not used up by a special', () => {
-    const { sim, a } = armedFight();
-    a.storedSpecials = 1;
-    run(sim, 5, { a: press({ specialJustPressed: true }) });
-    expect(a.currentAttack?.kind).toBe('special_rush');
-    expect(a.armedCyberShots).toBe(2);
-  });
-});
-
 describe('stage', () => {
   it('blocks the way with the crate until it breaks and drops an item', () => {
     const sim = new FightSim(STAGE, { random: noLuck });
@@ -203,7 +152,7 @@ describe('stage', () => {
     expect(hits.at(-1)).toMatchObject({ type: 'crate', hit: { drop: { kind: 'special_charge' } } });
 
     const events = run(sim, 40, {}, { a: press({ moveX: 1 }) });
-    expect(events[0]).toMatchObject({ type: 'pickup', usable: true });
+    expect(events[0]).toMatchObject({ type: 'pickup' });
     expect(a.storedSpecials).toBe(1);
   });
 

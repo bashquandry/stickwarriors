@@ -1,7 +1,7 @@
 import type { AttackKind } from '../types';
 import { POINTS_PER_SKILL_POINT } from '../data/gameDesign';
 
-const BASE_HIT_POINTS: Record<Exclude<AttackKind, 'special_rush' | 'cyber_shot'>, number> = {
+const BASE_HIT_POINTS: Record<AttackKind, number> = {
   jab: 6,
   cross: 8,
   hook: 8,
@@ -23,20 +23,27 @@ const BASE_HIT_POINTS: Record<Exclude<AttackKind, 'special_rush' | 'cyber_shot'>
   roundhouse_kick: 13,
   air_kick: 10,
   slide_attack: 9,
+  haymaker: 12,
+  rising_elbow: 11,
+  teep: 9,
+  flying_knee: 11,
+  double_round_kick: 6,
+  axe_kick: 13,
+  cut_kick: 7,
+  jump_spin_kick: 12,
+  back_kick: 12,
+  hook_kick: 13,
 };
 
 /**
  * Computes Combat Points earned when an attack connects.
  * - Blocked strikes yield 1 point of pressure credit.
- * - Specials (`special_rush`, `cyber_shot`) spend meter/charges and refund 0 points.
+ * - Auto combos are paid for with Combat Points, so FightSim gives none back for them.
  * - Clean physical hits award base move value plus +3 per combo step beyond the first.
  */
 export function pointsForHit(kind: AttackKind, comboCount: number, blocked: boolean): number {
   if (blocked) {
     return 1;
-  }
-  if (kind === 'special_rush' || kind === 'cyber_shot') {
-    return 0;
   }
   const base = BASE_HIT_POINTS[kind];
   const comboBonus = Math.max(0, comboCount - 1) * 3;

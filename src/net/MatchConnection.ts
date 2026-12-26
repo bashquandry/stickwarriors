@@ -1,11 +1,15 @@
-import type { AvatarAppearance, CombatPath } from '../types';
-import { readAppearance, readCombatPath } from '../progression/PlayerProfile';
+import type { AvatarAppearance, FightingStyle } from '../types';
+import { readStyle } from '../data/styles';
+import { readAppearance } from '../progression/PlayerProfile';
 import { isPackedInput } from './inputCodec';
 import { LockstepSession } from './LockstepSession';
 import type { RelayRequest, Side } from './relayProtocol';
 
-/** Raise this whenever fights or messages change, so different versions refuse to play. */
-const GAME_VERSION = 1;
+/**
+ * Raise this whenever fights or messages change, so different versions refuse to play. The version
+ * with Journey mode, on the `journey` branch, uses 1.
+ */
+const GAME_VERSION = 2;
 
 const PING_COUNT = 8;
 const STEP_MS = 1000 / 60;
@@ -15,7 +19,7 @@ const MAX_DELAY_STEPS = 12;
 /** What each player brings to a match. */
 export interface PlayerCard {
   appearance: AvatarAppearance;
-  combatPath: CombatPath;
+  style: FightingStyle;
 }
 
 export interface OnlineSetup {
@@ -71,7 +75,7 @@ export class MatchConnection {
     own: PlayerCard,
     handlers: ConnectionHandlers,
   ) {
-    this.own = { appearance: { ...own.appearance }, combatPath: own.combatPath };
+    this.own = { appearance: { ...own.appearance }, style: own.style };
     this.handlers = handlers;
     this.socket = new WebSocket(url);
     this.socket.addEventListener('open', () => this.send(request));
@@ -177,7 +181,7 @@ export class MatchConnection {
     }
     this.rival = {
       appearance: readAppearance(message.appearance),
-      combatPath: readCombatPath(message.combatPath),
+      style: readStyle(message.style),
     };
     this.measureDelay();
   }
