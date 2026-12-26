@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SparringAI } from '../ai/SparringAI';
 import { BASE_MAX_HP, SPECIAL_COST } from '../data/gameDesign';
 import { STYLE_IDS, STYLES, type StrikeSlot } from '../data/styles';
-import type { AttackKind, FightingStyle, RightStickSector } from '../types';
+import type { AttackKind, FightingStyle, InputState, RightStickSector } from '../types';
 import { ATTACK_SPECS } from './attackSpecs';
 import { FightSim } from './FightSim';
 import { STEP_SEC } from './FixedStepper';
@@ -144,6 +144,50 @@ describe('styles', () => {
     });
   });
 
+  describe('capoeira', () => {
+    const LOW = press({ rightStickAttack: 'leg_kick' });
+    const HANDSTAND = press({ rightStickAttack: 'straight_kick' });
+    const damages = (presses: InputState[]): number[] => {
+      const { sim } = duel('capoeira', 70);
+      return presses.flatMap((input) => run(sim, 20, { a: input })).flatMap((event) =>
+        event.type === 'strike' ? [event.result.damageDealt] : [],
+      );
+    };
+
+    it('hits harder with each different spin in a row, but not with the same one again', () => {
+      const [low, handstand] = damages([LOW, HANDSTAND]);
+      const [lone] = damages([HANDSTAND]);
+      expect(handstand).toBeGreaterThan(lone);
+      expect(new Set(damages([LOW, LOW]))).toEqual(new Set([low]));
+    });
+
+    it('loses its momentum after a pause or a hit', () => {
+      const { sim, a, b } = duel('capoeira', 70);
+      run(sim, 20, { a: LOW });
+      run(sim, 12, { a: HANDSTAND });
+      expect(a.momentum).toBe(1);
+      run(sim, 70, {});
+      expect(a.momentum).toBe(0);
+      run(sim, 20, { a: LOW });
+      run(sim, 35, { a: HANDSTAND });
+      expect(a.momentum).toBe(1);
+      b.x = a.x + 60;
+      run(sim, 25, { b: press({ punchJustPressed: true }) });
+      expect(a.momentum).toBe(0);
+    });
+
+    it('cartwheels through an attack and out the other side', () => {
+      const { sim, a, b } = duel('capoeira', 80);
+      const events = run(sim, 40, { a: press({ rightStickAttack: 'body_shot' }), b: press({ punchJustPressed: true }) });
+      expect(events).toMatchObject([{ type: 'strike', attack: { kind: 'cartwheel' } }]);
+      expect(a.hp).toBe(BASE_MAX_HP);
+      expect(a.x).toBeGreaterThan(b.x + 30);
+      expect(a.facing).toBe(-1);
+      const next = run(sim, 25, { a: press({ rightStickAttack: 'higher_kick' }) });
+      expect(next).toMatchObject([{ type: 'strike', attack: { kind: 'compass_kick' } }]);
+    });
+  });
+
   it('hurts more through a block with a shin kick', () => {
     const lost = (style: FightingStyle): number => {
       const { sim, b } = duel(style);
@@ -279,6 +323,8 @@ describe('computer opponents', () => {
         'shin_body', 'shin_high', 'clinch_knee', 'clinch_elbow', 'clinch_dump', 'combo'],
       taekwondo: ['two_hand_push', 'arm_pull', 'quick_push', 'shoulder_push', 'cut_kick', 'quick_kick',
         'quick_high_kick', 'back_kick', 'hook_kick', 'axe_kick', 'clinch_knee', 'combo'],
+      capoeira: ['open_slap', 'ear_clap', 'diving_headbutt', 'cartwheel', 'crescent_kick', 'compass_kick',
+        'handstand_kick', 'low_spin', 'scissor_takedown', 'combo'],
     };
     for (const style of STYLE_IDS) {
       const used = new Set<string>();
@@ -296,6 +342,10 @@ describe('computer opponents', () => {
     ['street', 'karate'],
     ['muay_thai', 'karate'],
     ['taekwondo', 'karate'],
+    ['street', 'capoeira'],
+    ['muay_thai', 'capoeira'],
+    ['taekwondo', 'capoeira'],
+    ['karate', 'capoeira'],
   ] as const)('%s and %s are close to an even match', (a, b) => {
     const fights = 120;
     let wins = 0;

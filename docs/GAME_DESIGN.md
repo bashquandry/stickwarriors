@@ -66,8 +66,9 @@ A style decides which move each press gives, how strong it is, and how the fight
 | **Muay Thai** | A clinch it stays in for knees and elbows, and shin kicks that hurt through a block | Slow feet and slow kicks, so quick opponents |
 | **Taekwondo** | Pushes and pulls that set up kicks, and a front leg that stays up between them | Little damage up close, so anyone who gets past the pushes |
 | **Karate** | A lunge from far away that lands one clean punch and slides back out, and a block that hits back | Anyone who stays close, since a missed lunge leaves it open |
+| **Capoeira** | Going from one spin into a different one to build momentum, and cartwheeling past attacks | Weak single kicks, and losing its momentum when it blocks or gets hit |
 
-- **Stance**: street fighters hunch forward, Muay Thai fighters stand tall with a high guard and a tapping front foot, taekwondo fighters hop side-on with low hands, and karate fighters stand still in a long, low stance.
+- **Stance**: street fighters hunch forward, Muay Thai fighters stand tall with a high guard and a tapping front foot, taekwondo fighters hop side-on with low hands, karate fighters stand still in a long, low stance, and capoeira fighters sway from foot to foot without stopping.
 - **Auto combos**: each style has one for now. The camera moves in while it lands, and the last hit gets a big drawing. Up to three more per style will come with ranks.
 - **Computer opponents** follow their style's plan: how far away they like to be, and how often they use each move. The Arena rival gets a random style each match, and so does every Horde enemy.
 - **Balance**: `src/sim/styles.test.ts` plays 120 fights between computer opponents for each pair of styles, and fails if one wins more than 65% of them. It catches big problems only. Only real play shows what is fun.
@@ -96,7 +97,7 @@ A style decides which move each press gives, how strong it is, and how the fight
 A tap or a hold on the center grabs at once, and the fighter keeps hold. While holding, the hit side and the kick side each have a high, middle and low choice. There are no tap counts or rolls to remember. Each style's choices are in `grapples` in `src/data/styles.ts`, and the tables are in [Fight moves](FIGHT_MOVES.md#holding-an-opponent).
 
 - Light hits keep the hold, so they can be repeated. Throws, trips and big hits end it.
-- A hold lasts `1.2s` to `1.7s`, longest for Muay Thai. The held fighter presses anything to break free sooner. Values live in `HOLD` in `src/data/gameDesign.ts`.
+- A hold lasts `1.1s` to `1.7s`, longest for Muay Thai. The held fighter presses anything to break free sooner. Values live in `HOLD` in `src/data/gameDesign.ts`.
 - Throws leave the opponent stunned on the ground for up to `2s`, and trips for `1.3s`. Ordinary strikes miss them there. A grab next to them starts a ground and pound, or karate's punch down.
 - While holding, tapping the center again does nothing.
 - With no room behind, a flip or roll throw lands the opponent in front instead.

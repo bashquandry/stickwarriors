@@ -63,6 +63,11 @@ export interface StyleSpec {
    * the next one, and any other kick can follow without putting the foot down.
    */
   raisedLeg?: readonly AttackKind[];
+  /**
+   * Spinning moves that build momentum. Each one that follows a different one comes out sooner and
+   * hits harder.
+   */
+  spins?: readonly AttackKind[];
   surprises: readonly SurpriseStrike[];
   /** What each choice does while holding an opponent. */
   grapples: Readonly<Record<AimSpot, GrappleMove>>;
@@ -156,6 +161,16 @@ export const STRIKE_NAMES: Readonly<Record<AttackKind, string>> = {
   double_punch: 'Double punch',
   snap_kick: 'Snap kick',
   foot_sweep: 'Foot sweep',
+  open_slap: 'Open-hand slap',
+  ear_clap: 'Ear clap',
+  diving_headbutt: 'Diving headbutt',
+  cartwheel: 'Cartwheel',
+  crescent_kick: 'Crescent kick',
+  compass_kick: 'Compass kick',
+  handstand_kick: 'Handstand kick',
+  low_spin: 'Low spin',
+  scissor_takedown: 'Scissor takedown',
+  flip_kick: 'Flip kick',
 };
 
 export const GRAPPLE_NAMES: Readonly<Record<GrappleMove, string>> = {
@@ -180,7 +195,7 @@ export const GRAPPLE_NAMES: Readonly<Record<GrappleMove, string>> = {
 };
 
 /** The order of the picker. The first one is where new players start. */
-export const STYLE_IDS: readonly FightingStyle[] = ['street', 'muay_thai', 'taekwondo', 'karate'];
+export const STYLE_IDS: readonly FightingStyle[] = ['street', 'muay_thai', 'taekwondo', 'karate', 'capoeira'];
 
 /**
  * What makes each style its own. The numbers here, and the plans for computer opponents, are
@@ -443,6 +458,75 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
         { weight: 14, cooldownMs: 780, strike: 'high_kick' },
       ],
       antiAir: 'uppercut',
+    },
+  },
+  capoeira: {
+    id: 'capoeira',
+    label: 'Capoeira',
+    summary:
+      'Never stands still. Flow from one spinning kick into a different one to go faster and hit harder, and cartwheel past attacks.',
+    walkSpeed: 1.04,
+    punchDamage: 1,
+    kickDamage: 0.8,
+    punchStun: 1,
+    limpMs: 4200,
+    kickCatchChance: 0.02,
+    strikes: {
+      ...BASIC_STRIKES,
+      uppercut: 'ear_clap',
+      hook: 'open_slap',
+      straight_punch: 'diving_headbutt',
+      body_shot: 'cartwheel',
+      low_punch: 'low_spin',
+      high_kick: 'crescent_kick',
+      higher_kick: 'compass_kick',
+      straight_kick: 'handstand_kick',
+      lower_kick: 'front_kick',
+      leg_kick: 'low_spin',
+      stomp: 'scissor_takedown',
+      air_kick_high: 'flip_kick',
+    },
+    followUps: {},
+    spins: ['low_spin', 'handstand_kick', 'crescent_kick', 'compass_kick', 'cartwheel', 'flip_kick'],
+    surprises: [],
+    grapples: {
+      hit_high: 'headbutt',
+      hit_mid: 'shove',
+      hit_low: 'roll_throw',
+      kick_high: 'chin_kick',
+      kick_mid: 'clinch_knee',
+      kick_low: 'trip',
+    },
+    gripMs: 1100,
+    groundMove: 'ground_pound',
+    autoCombo: {
+      name: 'Whirlwind Combo',
+      moves: ['handstand_kick', 'low_spin', 'crescent_kick', 'compass_kick'],
+      finisherDamage: 16,
+      callout: 'WHIRLWIND!',
+    },
+    ai: {
+      spacingPx: 6,
+      closeRangePx: 90,
+      midRangePx: 130,
+      midChance: 0.05,
+      close: [
+        { weight: 20, cooldownMs: 1090, strike: 'leg_kick', then: ['straight_kick', 'higher_kick'] },
+        { weight: 18, cooldownMs: 1110, strike: 'straight_kick', then: ['high_kick', 'leg_kick'] },
+        { weight: 14, cooldownMs: 1150, strike: 'body_shot', then: ['higher_kick'] },
+        { weight: 12, cooldownMs: 1030, strike: 'hook' },
+        { weight: 9, cooldownMs: 1130, strike: 'uppercut' },
+        { weight: 6, cooldownMs: 1030, strike: 'elbow' },
+        { weight: 9, cooldownMs: 1270, strike: 'stomp' },
+        { weight: 10, cooldownMs: 1290, grab: true },
+      ],
+      mid: [
+        { weight: 24, cooldownMs: 1130, strike: 'straight_punch' },
+        { weight: 22, cooldownMs: 1170, strike: 'high_kick', then: ['leg_kick', 'higher_kick'] },
+        { weight: 16, cooldownMs: 1170, strike: 'lower_kick' },
+        { weight: 14, cooldownMs: 1230, strike: 'body_shot', then: ['high_kick'] },
+      ],
+      antiAir: 'higher_kick',
     },
   },
 };

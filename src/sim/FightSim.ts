@@ -284,7 +284,7 @@ export class FightSim {
 
   /**
    * Gently pushes overlapping fighters apart so bodies don't stack on one spot, while still
-   * letting dodges, rolls and backflips pass through.
+   * letting dodges, rolls, backflips and cartwheels pass through.
    */
   private separateBodies(): void {
     const isSolid = (fighter: Fighter): boolean =>
@@ -292,6 +292,7 @@ export class FightSim {
       fighter.action !== 'roll' &&
       fighter.action !== 'backflip' &&
       fighter.action !== 'ko' &&
+      !fighter.isPassingBy &&
       !this.grapples.isInvolved(fighter);
 
     const startXs = this.fighters.map((fighter) => fighter.x);

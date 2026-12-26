@@ -264,6 +264,7 @@ export class SparringAI {
 
     if (
       opponent.isFloored &&
+      !this.isWaiting &&
       self.isGrounded &&
       dist <= 110 &&
       this.random() < dt * FOLLOW_DOWN_PER_SEC * this.skill
@@ -289,6 +290,10 @@ export class SparringAI {
 
     // 4. Flying kick or knee when jumping toward opponent
     if (!self.isGrounded) {
+      // Jumping over something isn't a turn to attack
+      if (this.isWaiting) {
+        return input;
+      }
       input.moveX = dirToOpponent * 0.85;
       if (dist <= 118 && self.vy > -240 && this.attackCooldownMs <= 120) {
         input.rightStickAttack = HOLD_SPOTS[Math.floor(this.random() * HOLD_SPOTS.length)][1];

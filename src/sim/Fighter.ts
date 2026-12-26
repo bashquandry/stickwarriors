@@ -138,6 +138,12 @@ const FOLLOW_UP_WINDOW_MS = 270;
 const RAISED_LEG_MS = 380;
 /** Kicks in a row before the foot has to come down. */
 export const MAX_RAISED_KICKS = 4;
+const MAX_MOMENTUM = 3;
+/** How long after a spin a different one still builds on it. */
+const MOMENTUM_WINDOW_MS = 650;
+/** Each step of momentum skips this much of the startup and adds this share of damage. */
+const MOMENTUM_HEAD_START_MS = 12;
+const MOMENTUM_DAMAGE = 0.15;
 /** A kick from a raised leg starts this far into its windup. */
 const RAISED_LEG_HEAD_START_MS = 16;
 
@@ -238,6 +244,10 @@ export class Fighter {
   /** Quick kicks since the front foot last touched the ground, and the spot last pressed for one. */
   private raisedKicks = 0;
   private raisedPress: AttackKind | null = null;
+  /** Different spins in a row so far, up to MAX_MOMENTUM, for styles that build on them. */
+  public momentum = 0;
+  private lastSpin: AttackKind | null = null;
+  private momentumMs = 0;
   private crouchRiseTimerMs = 0;
 
   private stumbleKind: Stumble | null = null;
@@ -359,6 +369,36 @@ export class Fighter {
     const last = this.currentAttack?.kind ?? this.followUpFrom;
     const canFollow = last !== null && this.isRaisedLegKick(last) && this.raisedKicks < MAX_RAISED_KICKS;
     return canFollow ? last : null;
+  }
+
+  /** True while a move carries this fighter past others instead of into them. */
+  public get isPassingBy(): boolean {
+    if (this.action !== 'attack' || this.currentAttack === null) {
+      return false;
+    }
+    const { passSpeed, startupMs, activeMs } = ATTACK_SPECS[this.currentAttack.kind];
+    return passSpeed !== undefined && this.currentAttack.elapsedMs < startupMs + activeMs;
+  }
+
+  /** Counts a spin that follows a different one. Any other strike leaves the momentum to run out. */
+  private buildMomentum(kind: AttackKind): void {
+    if (!this.styleSpec.spins?.includes(kind)) {
+      return;
+    }
+    const flows = this.lastSpin !== null && this.lastSpin !== kind;
+    this.momentum = flows ? Math.min(MAX_MOMENTUM, this.momentum + 1) : 0;
+    this.lastSpin = kind;
+    this.momentumMs = MOMENTUM_WINDOW_MS;
+  }
+
+  private loseMomentum(): void {
+    this.momentum = 0;
+    this.lastSpin = null;
+    this.momentumMs = 0;
+  }
+
+  private momentumFor(kind: AttackKind): number {
+    return this.styleSpec.spins?.includes(kind) ? this.momentum : 0;
   }
 
   private isRaisedLegKick(kind: AttackKind): boolean {
@@ -621,6 +661,7 @@ export class Fighter {
         this.perfectBlockRetryMs = PERFECT_BLOCK.retryMs;
       }
       this.isBlocking = true;
+      this.loseMomentum();
       this.isCrouching = input.crouchHeld || input.aimY > 0.5;
       this.action = 'block';
       this.applyGroundFriction(dt, GROUND_FRICTION);
@@ -695,7 +736,12 @@ export class Fighter {
       y: this.y - spec.boxTopOffset,
       width: spec.reach - spec.startOffset,
       height: spec.boxHeight,
-      damage: this.computeOutgoingDamage(kind, isFinisher ? autoCombo.finisherDamage : spec.damage),
+      damage: this.computeOutgoingDamage(
+        kind,
+        isFinisher
+          ? autoCombo.finisherDamage
+          : spec.damage * (1 + this.momentumFor(kind) * MOMENTUM_DAMAGE),
+      ),
       knockbackX: (isLastHit ? spec.knockbackX : EARLY_HIT_KNOCKBACK_X) * this.facing,
       knockbackY: isLastHit ? spec.knockbackY : 0,
       hitstunMs: spec.hitstunMs,
@@ -944,6 +990,7 @@ export class Fighter {
     );
     this.stumbleKind = null;
     this.followUpFrom = null;
+    this.loseMomentum();
     this.hp = Math.max(0, this.hp - damageDealt);
     this.comboCount = 0;
     this.comboResetTimerMs = 0;
@@ -1146,6 +1193,7 @@ export class Fighter {
 
   public enterGrapple(role: 'grapple' | 'grabbed', facing: 1 | -1): void {
     this.action = role;
+    this.loseMomentum();
     this.facing = facing;
     this.vx = 0;
     this.vy = 0;
@@ -1236,6 +1284,7 @@ export class Fighter {
     this.followUpFrom = null;
     this.followUpMs = 0;
     this.raisedKicks = 0;
+    this.loseMomentum();
     this.raisedPress = null;
     this.stumbleKind = null;
     this.crouchRiseTimerMs = 0;
@@ -1348,6 +1397,12 @@ export class Fighter {
       this.followUpMs = Math.max(0, this.followUpMs - dtMs);
       if (this.followUpMs <= 0) {
         this.followUpFrom = null;
+      }
+    }
+    if (this.momentumMs > 0 && this.action !== 'attack') {
+      this.momentumMs -= dtMs;
+      if (this.momentumMs <= 0) {
+        this.loseMomentum();
       }
     }
     if (this.crouchRiseTimerMs > 0) {
@@ -1561,13 +1616,16 @@ export class Fighter {
     const fromRaisedLeg = this.raisedKick !== null;
     this.raisedKicks = this.isRaisedLegKick(kind) ? (fromRaisedLeg ? this.raisedKicks : 0) + 1 : 0;
     this.raisedPress = pressed;
+    this.buildMomentum(kind);
     this.action = 'attack';
     this.isBlocking = false;
     this.isCrouching = spec.lowProfile;
     this.attackPress = null;
     this.currentAttack = {
       kind,
-      elapsedMs: fromRaisedLeg ? RAISED_LEG_HEAD_START_MS : 0,
+      elapsedMs: fromRaisedLeg
+        ? RAISED_LEG_HEAD_START_MS
+        : this.momentumFor(kind) * MOMENTUM_HEAD_START_MS,
       connected: false,
       hitIndex: 0,
       fromRaisedLeg,
@@ -1592,6 +1650,10 @@ export class Fighter {
       this.vy = spec.air.rise;
     } else {
       this.vx = this.facing * spec.lungeVx;
+      if (spec.evadeMs !== undefined) {
+        this.dodgeInvulnMs = spec.evadeMs;
+        this.ghostSampleTimerMs = 60;
+      }
       if (kind === 'slide_attack') {
         this.afterimages?.add(-this.facing * 20, 0, 35);
         this.ghostSampleTimerMs = 60;
@@ -1971,6 +2033,22 @@ export class Fighter {
         this.ghostSampleTimerMs = 70;
         this.afterimages?.add(0, 0, 0, 2);
       }
+    }
+
+    if (this.isPassingBy && this.isGrounded) {
+      this.vx = this.facing * (spec.passSpeed ?? 0);
+      this.ghostSampleTimerMs -= dtMs;
+      if (this.ghostSampleTimerMs <= 0) {
+        this.ghostSampleTimerMs = 70;
+        this.afterimages?.add(0, 0, 0, 2);
+      }
+      this.integratePhysics(dt);
+      return;
+    }
+    if (spec.passSpeed !== undefined && (this.opponentX - this.x) * this.facing < -2) {
+      // Plants the feet and turns to the opponent it has just gone past
+      this.facing = this.facing === 1 ? -1 : 1;
+      this.vx = 0;
     }
 
     const isChasing =

@@ -532,6 +532,26 @@ export abstract class FightScene extends Phaser.Scene {
         return 'SNAP!';
       case 'foot_sweep':
         return 'SWEPT!';
+      case 'open_slap':
+        return 'SLAP!';
+      case 'ear_clap':
+        return 'EAR CLAP!';
+      case 'diving_headbutt':
+        return 'HEADBUTT!';
+      case 'cartwheel':
+        return 'CARTWHEEL!';
+      case 'crescent_kick':
+        return 'CRESCENT!';
+      case 'compass_kick':
+        return 'COMPASS KICK!';
+      case 'handstand_kick':
+        return 'UPSIDE DOWN!';
+      case 'low_spin':
+        return 'LOW SPIN!';
+      case 'scissor_takedown':
+        return 'SCISSORS!';
+      case 'flip_kick':
+        return 'FLIP KICK!';
       case 'flying_knee':
         return 'FLYING KNEE!';
       case 'double_round_kick':
