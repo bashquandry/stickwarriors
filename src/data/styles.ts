@@ -68,6 +68,10 @@ export interface StyleSpec {
    * hits harder.
    */
   spins?: readonly AttackKind[];
+  /** Standing in one place this long sinks the fighter into a rooted stance, until it walks away. */
+  rootsAfterMs?: number;
+  /** Arms so hard that blocking a punch hurts the arm that threw it. */
+  hasIronArms?: boolean;
   surprises: readonly SurpriseStrike[];
   /** What each choice does while holding an opponent. */
   grapples: Readonly<Record<AimSpot, GrappleMove>>;
@@ -171,6 +175,15 @@ export const STRIKE_NAMES: Readonly<Record<AttackKind, string>> = {
   low_spin: 'Low spin',
   scissor_takedown: 'Scissor takedown',
   flip_kick: 'Flip kick',
+  bow_punch: 'Bow stance punch',
+  cannon_fist: 'Cannon fist',
+  tiger_claw: 'Tiger claw',
+  crane_beak: 'Crane beak',
+  tiger_palms: 'Double tiger palms',
+  low_hammer: 'Stamping fist',
+  long_hammer: 'Long-arm hammer',
+  shadow_kick: 'No-shadow kick',
+  tiger_tail: 'Tiger tail kick',
 };
 
 export const GRAPPLE_NAMES: Readonly<Record<GrappleMove, string>> = {
@@ -195,7 +208,7 @@ export const GRAPPLE_NAMES: Readonly<Record<GrappleMove, string>> = {
 };
 
 /** The order of the picker. The first one is where new players start. */
-export const STYLE_IDS: readonly FightingStyle[] = ['street', 'muay_thai', 'taekwondo', 'karate', 'capoeira'];
+export const STYLE_IDS: readonly FightingStyle[] = ['street', 'muay_thai', 'taekwondo', 'karate', 'capoeira', 'kung_fu'];
 
 /**
  * What makes each style its own. The numbers here, and the plans for computer opponents, are
@@ -331,7 +344,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       'Almost all legs. Push or pull opponents off balance, then kick again and again without putting your foot down.',
     walkSpeed: 1.08,
     punchDamage: 1,
-    kickDamage: 0.9,
+    kickDamage: 0.95,
     punchStun: 0.8,
     limpMs: 4200,
     kickCatchChance: 0.05,
@@ -527,6 +540,74 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
         { weight: 14, cooldownMs: 1230, strike: 'body_shot', then: ['high_kick'] },
       ],
       antiAir: 'higher_kick',
+    },
+  },
+  kung_fu: {
+    id: 'kung_fu',
+    label: 'Kung Fu',
+    summary:
+      'Hung Gar. Stand your ground to sink into a rooted stance that light hits can’t break, then land slow, heavy strikes.',
+    walkSpeed: 0.86,
+    punchDamage: 1,
+    kickDamage: 1,
+    punchStun: 1.1,
+    limpMs: 4200,
+    kickCatchChance: 0.05,
+    strikes: {
+      ...BASIC_STRIKES,
+      uppercut: 'cannon_fist',
+      hook: 'tiger_claw',
+      elbow: 'crane_beak',
+      straight_punch: 'bow_punch',
+      body_shot: 'tiger_palms',
+      low_punch: 'low_hammer',
+      high_kick: 'long_hammer',
+      higher_kick: 'long_hammer',
+      straight_kick: 'front_kick',
+      lower_kick: 'tiger_tail',
+      leg_kick: 'shadow_kick',
+      stomp: 'stomp',
+    },
+    followUps: {},
+    rootsAfterMs: 350,
+    hasIronArms: true,
+    surprises: [],
+    grapples: {
+      hit_high: 'palm_strike',
+      hit_mid: 'elbow_spike',
+      hit_low: 'clinch_dump',
+      kick_high: 'knee',
+      kick_mid: 'clinch_knee',
+      kick_low: 'trip',
+    },
+    gripMs: 1500,
+    groundMove: 'down_punch',
+    autoCombo: {
+      name: 'Tiger and Crane Combo',
+      moves: ['crane_beak', 'shadow_kick', 'tiger_claw', 'tiger_palms'],
+      finisherDamage: 15,
+      callout: 'TIGER PALMS!',
+    },
+    ai: {
+      spacingPx: -10,
+      closeRangePx: 88,
+      midRangePx: 128,
+      midChance: 0.045,
+      close: [
+        { weight: 20, cooldownMs: 640, strike: 'elbow', then: ['hook', 'body_shot'] },
+        { weight: 18, cooldownMs: 660, strike: 'leg_kick', then: ['straight_punch'] },
+        { weight: 14, cooldownMs: 700, strike: 'hook' },
+        { weight: 13, cooldownMs: 760, strike: 'body_shot' },
+        { weight: 11, cooldownMs: 760, strike: 'uppercut' },
+        { weight: 9, cooldownMs: 700, strike: 'low_punch' },
+        { weight: 10, cooldownMs: 780, grab: true },
+      ],
+      mid: [
+        { weight: 34, cooldownMs: 780, strike: 'straight_punch' },
+        { weight: 20, cooldownMs: 780, strike: 'lower_kick' },
+        { weight: 16, cooldownMs: 800, strike: 'high_kick' },
+      ],
+      antiAir: 'uppercut',
     },
   },
 };

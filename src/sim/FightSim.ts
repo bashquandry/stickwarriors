@@ -464,7 +464,12 @@ export class FightSim {
         attacker.stagger(PERFECT_BLOCK.staggerMs, attacker.x < defender.x ? -1 : 1);
         defender.counterAttack();
         this.freeze(0.08);
-      } else if (!result.blocked) {
+      } else if (result.blocked) {
+        if (!result.autoBlocked && defender.styleSpec.hasIronArms && ATTACK_SPECS[attack.kind].limb === 'arm') {
+          attacker.numbArm();
+          result.numbedAttacker = true;
+        }
+      } else {
         defender.addCombatPoints(-penaltyForDamage(result.damageDealt));
         this.freeze(result.stunned ? 0.095 : attack.combo === 'finisher' ? 0.14 : heavy ? 0.052 : 0.022);
       }

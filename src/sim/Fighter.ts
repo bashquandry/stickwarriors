@@ -62,6 +62,10 @@ export interface HitResult {
   stunned: boolean;
   hobbleApplied: HobbleKind | null;
   damageDealt: number;
+  /** The fighter was rooted, so the hit hurt but didn't stop its strike. */
+  stoodFirm?: boolean;
+  /** The block hurt the arm that threw the punch. */
+  numbedAttacker?: boolean;
   /** The fighter was off balance, so the hit hurt more. */
   wasOffBalance?: boolean;
 }
@@ -138,6 +142,11 @@ const FOLLOW_UP_WINDOW_MS = 270;
 const RAISED_LEG_MS = 380;
 /** Kicks in a row before the foot has to come down. */
 export const MAX_RAISED_KICKS = 4;
+/** A rooted fighter hits this much harder and is pushed back this much less. */
+const ROOTED_DAMAGE = 1.15;
+const ROOTED_KNOCKBACK = 0.5;
+/** Hits weaker than this can't interrupt a rooted fighter's strike. */
+const ROOTED_BREAK_DAMAGE = 8;
 const MAX_MOMENTUM = 3;
 /** How long after a spin a different one still builds on it. */
 const MOMENTUM_WINDOW_MS = 650;
@@ -248,6 +257,8 @@ export class Fighter {
   public momentum = 0;
   private lastSpin: AttackKind | null = null;
   private momentumMs = 0;
+  /** How long this fighter has stood its ground, for styles with a rooted stance. */
+  private plantedMs = 0;
   private crouchRiseTimerMs = 0;
 
   private stumbleKind: Stumble | null = null;
@@ -389,6 +400,27 @@ export class Fighter {
     this.momentum = flows ? Math.min(MAX_MOMENTUM, this.momentum + 1) : 0;
     this.lastSpin = kind;
     this.momentumMs = MOMENTUM_WINDOW_MS;
+  }
+
+  /** Sunk into a stance that is hard to move or interrupt. */
+  public get isRooted(): boolean {
+    const { rootsAfterMs } = this.styleSpec;
+    return rootsAfterMs !== undefined && this.plantedMs >= rootsAfterMs;
+  }
+
+  /** Standing still, blocking or crouching sinks the stance, and strikes and holds keep it. */
+  private updateRoot(dtMs: number): void {
+    const { action } = this;
+    if (action === 'idle' || action === 'block' || action === 'crouch') {
+      this.plantedMs += dtMs;
+    } else if (!this.isGrounded || (action !== 'attack' && action !== 'special' && action !== 'grapple')) {
+      this.plantedMs = 0;
+    }
+  }
+
+  /** Hurts the arm this fighter just punched with. */
+  public numbArm(): void {
+    this.applyHobble('arm_hurt');
   }
 
   private loseMomentum(): void {
@@ -896,7 +928,7 @@ export class Fighter {
       this.hp = Math.max(0, this.hp - chipDamage);
       this.stamina = Math.max(0, this.stamina - 12);
       this.staminaRegenDelayMs = 450;
-      this.vx = awayDir * Math.max(120, Math.abs(attack.knockbackX) * (attack.pushesGuard ? 1 : 0.45));
+      this.vx = awayDir * Math.max(120, Math.abs(attack.knockbackX) * (attack.pushesGuard ? 1 : this.isRooted ? 0.45 * ROOTED_KNOCKBACK : 0.45));
       this.blockFlashMs = 150;
       this.blockStunMs = 130;
       this.gainXp(8);
@@ -988,6 +1020,33 @@ export class Fighter {
       1,
       Math.round(attack.damage * resistMult * (wasOffBalance ? OFF_BALANCE_DAMAGE : 1)),
     );
+    const stunDamage = attack.stunDamage ?? 20;
+    // A good shove uproots anyone
+    const isRooted = this.isRooted && !attack.pushesGuard;
+    const standsFirm =
+      isRooted &&
+      this.action === 'attack' &&
+      attack.damage < ROOTED_BREAK_DAMAGE &&
+      !attack.knocksDown &&
+      !attack.stumble &&
+      !attack.combo &&
+      damageDealt < this.hp &&
+      this.stunMeter + stunDamage < 100;
+    if (standsFirm) {
+      this.hp -= damageDealt;
+      this.stunMeter += stunDamage;
+      this.hitFlashMs = 130;
+      return {
+        landed: true,
+        blocked: false,
+        autoBlocked: false,
+        stunned: false,
+        hobbleApplied: attack.hobble === undefined ? null : this.applyHobble(attack.hobble, attack.hobbleMs),
+        damageDealt,
+        stoodFirm: true,
+      };
+    }
+    const knockback = Math.abs(attack.knockbackX) * (isRooted ? ROOTED_KNOCKBACK : 1);
     this.stumbleKind = null;
     this.followUpFrom = null;
     this.loseMomentum();
@@ -1031,7 +1090,7 @@ export class Fighter {
     }
 
     // Accumulate Stun Meter & check for dizzy stun threshold
-    this.stunMeter = Math.min(100, this.stunMeter + (attack.stunDamage ?? 20));
+    this.stunMeter = Math.min(100, this.stunMeter + stunDamage);
     let stunned = false;
 
     if (this.stunMeter >= 100) {
@@ -1055,7 +1114,7 @@ export class Fighter {
       };
     }
 
-    this.vx = awayDir * Math.abs(attack.knockbackX);
+    this.vx = awayDir * knockback;
     if (attack.knockbackY < 0) {
       this.vy = attack.knockbackY;
       this.isGrounded = false;
@@ -1284,6 +1343,7 @@ export class Fighter {
     this.followUpFrom = null;
     this.followUpMs = 0;
     this.raisedKicks = 0;
+    this.plantedMs = 0;
     this.loseMomentum();
     this.raisedPress = null;
     this.stumbleKind = null;
@@ -1353,7 +1413,8 @@ export class Fighter {
     const strengthMult = 1 + this.stats.strength * STAT_EFFECTS.strength.damageMultPerPt;
     const isLimbHurt = isPunch ? this.hobbles.armHurtMs > 0 : this.hobbles.limpMs > 0;
     const limbMult = isLimbHurt ? HURT_LIMB_DAMAGE : 1;
-    return Math.max(1, Math.round(baseDamage * styleMult * strengthMult * limbMult));
+    const rootMult = this.isRooted ? ROOTED_DAMAGE : 1;
+    return Math.max(1, Math.round(baseDamage * styleMult * strengthMult * limbMult * rootMult));
   }
 
   private applyHobble(kind: HobbleKind, limpMs = LIMP_DURATION_MS): HobbleKind {
@@ -1399,6 +1460,7 @@ export class Fighter {
         this.followUpFrom = null;
       }
     }
+    this.updateRoot(dtMs);
     if (this.momentumMs > 0 && this.action !== 'attack') {
       this.momentumMs -= dtMs;
       if (this.momentumMs <= 0) {

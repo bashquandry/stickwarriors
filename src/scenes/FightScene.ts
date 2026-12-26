@@ -445,6 +445,9 @@ export abstract class FightScene extends Phaser.Scene {
       const burstColor = result.autoBlocked ? 0x0f766e : 0x334155;
       this.spawnImpactBurst(x, y, 26, 7, burstColor, defenderInk, true);
       this.cameraController.addShake(result.autoBlocked ? 2.8 : 2.2);
+      if (result.numbedAttacker) {
+        this.spawnCallout(x, y - 30, 'IRON ARMS!', '#b45309', false);
+      }
       return;
     }
 
@@ -467,6 +470,9 @@ export abstract class FightScene extends Phaser.Scene {
 
     if (result.wasOffBalance && !result.stunned) {
       this.spawnCallout(x, y - 46, 'OFF BALANCE!', '#d97706', false);
+    }
+    if (result.stoodFirm) {
+      this.spawnCallout(x, y - 46, 'STOOD FIRM!', '#b45309', false);
     }
     let shake = heavy ? (attack.damage >= 13 ? 8.2 : 5.8) : 3.0;
     if (result.stunned) {
@@ -552,6 +558,24 @@ export abstract class FightScene extends Phaser.Scene {
         return 'SCISSORS!';
       case 'flip_kick':
         return 'FLIP KICK!';
+      case 'bow_punch':
+        return 'BOOM!';
+      case 'cannon_fist':
+        return 'CANNON FIST!';
+      case 'tiger_claw':
+        return 'TIGER CLAW!';
+      case 'crane_beak':
+        return 'CRANE BEAK!';
+      case 'tiger_palms':
+        return 'TIGER PALMS!';
+      case 'low_hammer':
+        return 'STAMPED!';
+      case 'long_hammer':
+        return 'HAMMER!';
+      case 'shadow_kick':
+        return 'NO SHADOW!';
+      case 'tiger_tail':
+        return 'TIGER TAIL!';
       case 'flying_knee':
         return 'FLYING KNEE!';
       case 'double_round_kick':

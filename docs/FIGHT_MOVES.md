@@ -6,34 +6,34 @@ The numbers are for a fighter with no Skill points, and an opponent who isn't bl
 
 ## Fighting styles
 
-Each fighter has one of five styles. The controls are the same in all of them, and the style decides which move comes out. A spot on the right stick always attacks at the same height, whatever the style. The one exception is taekwondo's raised leg, described below.
+Each fighter has one of six styles. The controls are the same in all of them, and the style decides which move comes out. A spot on the right stick always attacks at the same height, whatever the style. The one exception is taekwondo's raised leg, described below.
 
-| Press | Street Fighting | Muay Thai | Taekwondo | Karate | Capoeira |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Straight punch, then again | Jab, then cross | Jab, then cross | **Two-handed push** | **Lunge punch** | **Diving headbutt** |
-| Hook spot | Hook | **Slicing elbow** | **Arm pull** | **Knife hand** | **Open-hand slap** |
-| Elbow spot | Elbow | **Chopping elbow** | **Quick push** | **Spinning backhand** | Elbow |
-| Uppercut spot | Uppercut | **Rising elbow** | **Turning push** | **Double punch** | **Ear clap** |
-| Body shot spot | Body shot | **Long knee** | **Body punch** | **Reverse punch** | **Cartwheel** |
-| Low hit | Low hit | Low hit | **Cut kick** | Low hit | **Low spin** |
-| High kick | High kick | **High shin kick** | **Spinning hook kick** | **Roundhouse kick** | **Crescent kick** |
-| Higher kick | High kick | **High shin kick** | **Axe kick** | **Roundhouse kick** | **Compass kick** |
-| Straight kick | Front kick, called a push kick | **Teep** | **Quick kick** | **Snap kick** | **Handstand kick** |
-| Lower kick | Lower kick, called a rib kick | **Rib shin kick** | **Back kick** | **Side kick** | Push kick |
-| Leg kick spot | Leg kick | **Low shin kick**, with a longer limp | **Cut kick** | **Foot sweep** | **Low spin** |
-| Stomp spot | Stomp | **Low shin kick** | **Cut kick** | **Foot sweep** | **Scissor takedown** |
-| Surprise strikes | None | Spinning elbow | Double round kick | None | None |
+| Press | Street Fighting | Muay Thai | Taekwondo | Karate | Capoeira | Kung Fu |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Straight punch, then again | Jab, then cross | Jab, then cross | **Two-handed push** | **Lunge punch** | **Diving headbutt** | **Bow stance punch** |
+| Hook spot | Hook | **Slicing elbow** | **Arm pull** | **Knife hand** | **Open-hand slap** | **Tiger claw** |
+| Elbow spot | Elbow | **Chopping elbow** | **Quick push** | **Spinning backhand** | Elbow | **Crane beak** |
+| Uppercut spot | Uppercut | **Rising elbow** | **Turning push** | **Double punch** | **Ear clap** | **Cannon fist** |
+| Body shot spot | Body shot | **Long knee** | **Body punch** | **Reverse punch** | **Cartwheel** | **Double tiger palms** |
+| Low hit | Low hit | Low hit | **Cut kick** | Low hit | **Low spin** | **Stamping fist** |
+| High kick | High kick | **High shin kick** | **Spinning hook kick** | **Roundhouse kick** | **Crescent kick** | **Long-arm hammer** |
+| Higher kick | High kick | **High shin kick** | **Axe kick** | **Roundhouse kick** | **Compass kick** | **Long-arm hammer** |
+| Straight kick | Front kick, called a push kick | **Teep** | **Quick kick** | **Snap kick** | **Handstand kick** | Push kick |
+| Lower kick | Lower kick, called a rib kick | **Rib shin kick** | **Back kick** | **Side kick** | Push kick | **Tiger tail kick** |
+| Leg kick spot | Leg kick | **Low shin kick**, with a longer limp | **Cut kick** | **Foot sweep** | **Low spin** | **No-shadow kick** |
+| Stomp spot | Stomp | **Low shin kick** | **Cut kick** | **Foot sweep** | **Scissor takedown** | Stomp |
+| Surprise strikes | None | Spinning elbow | Double round kick | None | None | None |
 
 Sweeps while crouching, slides and all defense are shared.
 
-| | Street Fighting | Muay Thai | Taekwondo | Karate | Capoeira |
-| :--- | ---: | ---: | ---: | ---: | ---: |
-| Walking speed | 100% | 88% | 108% | 98% | 104% |
-| Punch and elbow damage | 100% | 110% | 100% | 100% | 100% |
-| Kick and knee strike damage | 100% | 115% | 90% | 100% | 80% |
-| Stun from punches and elbows | 125% | 100% | 80% | 100% | 100% |
-| Limp from leg hits | 4.2 s | 6.5 s | 4.2 s | 4.2 s | 4.2 s |
-| Blocked kicks caught | 5% | 15% | 5% | 8% | 2% |
+| | Street Fighting | Muay Thai | Taekwondo | Karate | Capoeira | Kung Fu |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Walking speed | 100% | 88% | 108% | 98% | 104% | 86% |
+| Punch and elbow damage | 100% | 110% | 100% | 100% | 100% | 100% |
+| Kick and knee strike damage | 100% | 115% | 95% | 100% | 80% | 100% |
+| Stun from punches and elbows | 125% | 100% | 80% | 100% | 100% | 110% |
+| Limp from leg hits | 4.2 s | 6.5 s | 4.2 s | 4.2 s | 4.2 s | 4.2 s |
+| Blocked kicks caught | 5% | 15% | 5% | 8% | 2% | 5% |
 
 The damage in the tables below is before these percentages. Everything above is set in `src/data/styles.ts`, and the numbers are first guesses.
 
@@ -41,14 +41,14 @@ The damage in the tables below is before these percentages. Everything above is 
 
 Jump and press. The right stick has three choices on each side, and one air attack comes out per jump.
 
-| Press in the air | Street Fighting | Muay Thai | Taekwondo | Karate | Capoeira |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Hit side, high | Hammer fist | **Flying elbow** | Hammer fist | Hammer fist | Hammer fist |
-| Hit side, middle | Flying punch | Flying punch | Flying punch | Flying punch | Flying punch |
-| Hit side, low | Diving punch | Diving punch | Diving punch | Diving punch | Diving punch |
-| Kick side, high | Flying spin kick | Flying spin kick | **Tornado kick** | Flying spin kick | **Flip kick** |
-| Kick side, middle | Flying kick | **Flying knee** | Flying kick | Flying kick | Flying kick |
-| Kick side, low | Heel drop | Heel drop | Heel drop | Heel drop | Heel drop |
+| Press in the air | Street Fighting | Muay Thai | Taekwondo | Karate | Capoeira | Kung Fu |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Hit side, high | Hammer fist | **Flying elbow** | Hammer fist | Hammer fist | Hammer fist | Hammer fist |
+| Hit side, middle | Flying punch | Flying punch | Flying punch | Flying punch | Flying punch | Flying punch |
+| Hit side, low | Diving punch | Diving punch | Diving punch | Diving punch | Diving punch | Diving punch |
+| Kick side, high | Flying spin kick | Flying spin kick | **Tornado kick** | Flying spin kick | **Flip kick** | Flying spin kick |
+| Kick side, middle | Flying kick | **Flying knee** | Flying kick | Flying kick | Flying kick | Flying kick |
+| Kick side, low | Heel drop | Heel drop | Heel drop | Heel drop | Heel drop | Heel drop |
 
 - Jump and attack can be pressed together. The attack waits until the fighter is off the ground.
 - An air attack steers toward an opponent who is close, and can hit until the fighter lands.
@@ -58,16 +58,16 @@ Jump and press. The right stick has three choices on each side, and one air atta
 
 Tap or hold the right stick's center up close to grab. The fighter then keeps hold, and the right stick has three choices on each side.
 
-| Press while holding | Street Fighting | Muay Thai | Taekwondo | Karate | Capoeira |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| Hit side, high | Headbutt | Elbow | **Spin around** | Palm strike | Headbutt |
-| Hit side, middle | Gut punch | Elbow spike | **Shove away** | Gut punch | **Shove away** |
-| Hit side, low | **Flip** | **Dump** | **Flip** | **Flip** | **Roll throw** |
-| Kick side, high | **Big knee** | Knee to the face | **Chin kick** | **Big knee** | **Chin kick** |
-| Kick side, middle | Knee | Knee | Knee | Knee | Knee |
-| Kick side, low | **Trip** | **Trip** | **Roll throw** | **Trip** | **Trip** |
-| Grab next to an opponent lying stunned | Ground and pound | Ground and pound | Ground and pound | **Punch down** | Ground and pound |
-| Longest hold | 1.3 s | 1.7 s | 1.2 s | 1.2 s | 1.1 s |
+| Press while holding | Street Fighting | Muay Thai | Taekwondo | Karate | Capoeira | Kung Fu |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Hit side, high | Headbutt | Elbow | **Spin around** | Palm strike | Headbutt | Palm strike |
+| Hit side, middle | Gut punch | Elbow spike | **Shove away** | Gut punch | **Shove away** | Elbow spike |
+| Hit side, low | **Flip** | **Dump** | **Flip** | **Flip** | **Roll throw** | **Dump** |
+| Kick side, high | **Big knee** | Knee to the face | **Chin kick** | **Big knee** | **Chin kick** | **Big knee** |
+| Kick side, middle | Knee | Knee | Knee | Knee | Knee | Knee |
+| Kick side, low | **Trip** | **Trip** | **Roll throw** | **Trip** | **Trip** | **Trip** |
+| Grab next to an opponent lying stunned | Ground and pound | Ground and pound | Ground and pound | **Punch down** | Ground and pound | **Punch down** |
+| Longest hold | 1.3 s | 1.7 s | 1.2 s | 1.2 s | 1.1 s | 1.5 s |
 
 - The moves in bold end the hold. After the others, the fighter keeps hold and can pick again.
 - The arc over both heads shows how much grip is left. Each press by the held fighter takes `0.13` seconds off.
@@ -88,6 +88,16 @@ A capoeira fighter never stands still, and its spinning moves lead into each oth
 - Repeating the same spin starts over. So does getting hit, getting grabbed, blocking, or waiting longer than `0.65` seconds.
 - The low spin and compass kick duck under high attacks.
 - The cartwheel goes straight past the opponent and comes out behind them. Attacks go through the fighter for the first `0.17` seconds.
+
+### Kung fu's rooted stance
+
+The style is Hung Gar, a southern Chinese style known for deep stances and its tiger and crane moves.
+
+- Standing still, crouching or blocking for `0.35` seconds roots the fighter in a horse stance. Small cracks beside the feet show it. Strikes keep it, and walking, jumping or dodging ends it.
+- A rooted fighter hits 15% harder and is pushed back half as far.
+- Hits under `8` damage still hurt, but can't stop a rooted fighter's strike. Heavier hits, shoves, pulls and knockdowns can.
+- Its arms are hard as iron. Punching its block numbs the arm that threw the punch.
+- There are no high kicks. The top of the kick side swings the long-arm hammer instead.
 
 ### Muay Thai's shin kicks
 
@@ -142,6 +152,13 @@ Taekwondo's arm pull drags the opponent forward. Its turning push, and spinning 
 | Open-hand slap | `open_slap` | Capoeira: hit side, above the elbow | `U` | High | 8 | 56 ms | A quick swing from the hip. Chains early. |
 | Ear clap | `ear_clap` | Capoeira: hit side, top | `W`+`J` | High | 11 | 88 ms | Both palms on the ears. Fills the stun meter quickly. |
 | Diving headbutt | `diving_headbutt` | Capoeira: hit side, straight | `J` | Mid | 11 | 84 ms | Drives in a long way and knocks them back. |
+| Bow stance punch | `bow_punch` | Kung Fu: hit side, straight | `J` | Mid | 12 | 106 ms | A long step into a deep stance. Pushes well back. |
+| Cannon fist | `cannon_fist` | Kung Fu: hit side, top | `W`+`J` | High | 16 | 118 ms | Swings up from the floor and launches them. |
+| Tiger claw | `tiger_claw` | Kung Fu: hit side, above the elbow | `U` | High | 11 | 84 ms | Rakes the face and dazes them, so they recover more slowly. |
+| Crane beak | `crane_beak` | Kung Fu: hit side, just above straight | `Y` | Mid | 7 | 50 ms | The style's quick strike. Chains early. |
+| Double tiger palms | `tiger_palms` | Kung Fu: hit side, below straight | `S`+`J` | Mid | 14 | 112 ms | Throws them far back, even through a block. |
+| Stamping fist | `low_hammer` | Kung Fu: hit side, bottom | `Ctrl`+`J` | Low | 11 | 92 ms | Drops onto the leg. Ducks under high attacks. |
+| Long-arm hammer | `long_hammer` | Kung Fu: kick side, top, or between high and straight | `W`+`K` or `O` | High | 17 | 146 ms | The arm wheels over the top. Slow, and hurts through a block. |
 | Low hit | `low_punch` | Hit side, bottom, or straight while crouching | `Ctrl`+`J` | Low | 7 | 56 ms | Ducks under high attacks. Chains early. |
 
 ## Pushes and pulls
@@ -163,7 +180,7 @@ These are taekwondo's hit side. They do little damage, and make room or an openi
 | Front kick | `front_kick` | Kick side, straight | `K` | Mid | 10 | 82 ms | Pushes the opponent well back. |
 | Teep | `teep` | Muay Thai: kick side, straight | `K` | Mid | 9 | 118 ms | A slow, leaning shove with the foot. Very long reach, and pushes them far back even through a block. |
 | Long knee | `long_knee` | Muay Thai: hit side, below straight | `S`+`J` | Mid | 12 | 86 ms | Drives forward a long way. |
-| High shin kick | `shin_high` | Muay Thai: kick side, top, or between high and straight | `W`+`K` or `O` | High | 17 | 124 ms | The strongest single strike. Numbs the arm. Hurts through a block. |
+| High shin kick | `shin_high` | Muay Thai: kick side, top, or between high and straight | `W`+`K` or `O` | High | 17 | 124 ms | One of the two strongest strikes. Numbs the arm. Hurts through a block. |
 | Rib shin kick | `shin_body` | Muay Thai: kick side, below straight | None | Mid | 14 | 108 ms | Hurts through a block. |
 | Low shin kick | `shin_low` | Muay Thai: kick side, near the bottom | `M` or `N` | Low | 10 | 92 ms | Causes a long limp. Hurts through a block. |
 | Quick kick | `quick_kick` | Taekwondo: kick side, straight | `K` | Mid | 7 | 50 ms | The front foot stays up afterwards. Chains early. |
@@ -185,6 +202,8 @@ These are taekwondo's hit side. They do little damage, and make room or an openi
 | Cartwheel | `cartwheel` | Capoeira: hit side, below straight | `S`+`J` | Mid | 10 | 90 ms | Goes through attacks and out the other side. |
 | Low spin | `low_spin` | Capoeira: kick side, near the bottom, or hit side, bottom | `M` or `Ctrl`+`J` | Low | 7 | 70 ms | Causes a limp. Ducks under high attacks. Chains early. |
 | Scissor takedown | `scissor_takedown` | Capoeira: kick side, bottom | `N` | Low | 11 | 126 ms | Knocks them down, stunned for up to `1` second. Slow to get up from. |
+| No-shadow kick | `shadow_kick` | Kung Fu: kick side, near the bottom | `M` | Low | 8 | 58 ms | The hands flash high to hide it. Causes a limp. Chains early. |
+| Tiger tail kick | `tiger_tail` | Kung Fu: kick side, below straight | None | Mid | 16 | 124 ms | Both hands on the floor, heel out behind. Very long reach. |
 | Leg kick | `leg_kick` | Kick side, near the bottom | `M` | Low | 8 | 64 ms | Causes a limp. Chains early. |
 | Sweep | `low_sweep` | Straight, lower or leg kick while crouching | `S`+`K` or `Ctrl`+`K` | Low | 10 | 88 ms | Knocks down and causes a limp. Ducks under high attacks. |
 | Stomp | `stomp` | Kick side, bottom | `N` | Low | 9 | 54 ms | Short reach, but fills the stun meter quickly. Chains early. |
@@ -245,8 +264,8 @@ These come from a grab next to an opponent who is lying stunned:
 
 | Move | Code name | Style | Damage | Effect |
 | :--- | :--- | :--- | ---: | :--- |
-| Ground and pound | `ground_pound` | Every style except Karate | 4 × 5 | Four punches from on top. |
-| Punch down | `down_punch` | Karate | 17 | One big punch. |
+| Ground and pound | `ground_pound` | Every style except Karate and Kung Fu | 4 × 5 | Four punches from on top. |
+| Punch down | `down_punch` | Karate and Kung Fu | 17 | One big punch. |
 
 Computer opponents use all of these, and break out of holds.
 
@@ -269,7 +288,7 @@ Computer opponents use all of these, and break out of holds.
 | Catch throw | `catch_throw` | 5% of blocked kicks, 2% for capoeira, 8% for karate, or 15% for Muay Thai | 10 | Grabs the kicker's foot and throws them back the way they came, onto the ground. |
 
 - It is automatic while holding a block, and the blocker takes no damage.
-- It works on front, lower, high, higher, side, roundhouse, axe, back, hook, quick, quick high, snap and crescent kicks, high and rib shin kicks, and teeps. Low kicks, stomps, foot sweeps, slides, double round kicks and air attacks can't be caught, and auto-guard never catches.
+- It works on front, lower, high, higher, side, roundhouse, axe, back, hook, quick, quick high, snap, crescent and tiger tail kicks, high and rib shin kicks, and teeps. Low kicks, stomps, foot sweeps, slides, double round kicks and air attacks can't be caught, and auto-guard never catches.
 - Computer opponents can catch the player's kicks too.
 - Change the chance in each style's `kickCatchChance` in `src/data/styles.ts`.
 
@@ -281,9 +300,10 @@ Holding the right stick up, or pressing `I`, plays a whole combo from the fighte
 | :--- | :--- | ---: |
 | Street Fighting | Jab, cross, hook, haymaker | 6 + 9 + 10 + 14 |
 | Muay Thai | Jab, cross, slicing elbow, low shin kick | 6 + 9 + 10 + 12 |
-| Taekwondo | Quick kick, quick high kick, cut kick, tornado kick | 6 + 7 + 5 + 15 |
+| Taekwondo | Quick kick, quick high kick, cut kick, tornado kick | 7 + 8 + 6 + 16 |
 | Karate | Lunge punch, knife hand, snap kick, reverse punch | 8 + 10 + 9 + 12 |
 | Capoeira | Handstand kick, low spin, crescent kick, compass kick | 8 + 6 + 10 + 13 |
+| Kung Fu | Crane beak, no-shadow kick, tiger claw, double tiger palms | 7 + 8 + 11 + 15 |
 
 - The fighter steps in first, for `110` ms. That is the opponent's warning.
 - Each hit that lands leads straight to the next. The last one knocks the opponent down.
