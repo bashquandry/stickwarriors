@@ -2,15 +2,15 @@ import { ArenaMatch } from '../sim/ArenaMatch';
 import type { Fighter } from '../sim/Fighter';
 import { FightSim } from '../sim/FightSim';
 import { seededRandom } from '../sim/random';
-import type { CombatPath, InputState, StageConfig } from '../types';
+import type { FightingStyle, InputState, StageConfig } from '../types';
 
 const START_X = 180;
 const IDS = ['left', 'right'] as const;
 
 export interface OnlineMatchOptions {
   seed: number;
-  /** Combat Paths by side. */
-  paths: readonly [CombatPath, CombatPath];
+  /** Fighting styles by side. */
+  styles: readonly [FightingStyle, FightingStyle];
 }
 
 /**
@@ -24,7 +24,7 @@ export class OnlineMatch {
   public readonly fighters: readonly [Fighter, Fighter];
   private stepCount = 0;
 
-  public constructor(stage: StageConfig, { seed, paths }: OnlineMatchOptions) {
+  public constructor(stage: StageConfig, { seed, styles }: OnlineMatchOptions) {
     this.sim = new FightSim(stage, { random: seededRandom(seed) });
     // Skills and stored Specials stay out of it, so the better player wins, not the older save
     const join = (side: 0 | 1): Fighter =>
@@ -34,7 +34,7 @@ export class OnlineMatch {
         team: side + 1,
         startX: side === 0 ? -START_X : START_X,
         facing: side === 0 ? 1 : -1,
-        combatPath: paths[side],
+        style: styles[side],
         canPerfectBlock: true,
       });
     this.fighters = [join(0), join(1)];
@@ -82,7 +82,7 @@ export class OnlineMatch {
     const state = [this.match.roundNumber, this.sim.obstacles.crateHp, this.sim.pickups.active.length];
     for (const f of this.fighters) {
       state.push(f.x, f.y, f.vx, f.vy, f.facing, f.hp, f.stamina, f.combatPoints, f.stunMeter);
-      state.push(f.stateTimerMs, f.comboCount, f.storedSpecials, f.armedCyberShots);
+      state.push(f.stateTimerMs, f.comboCount, f.storedSpecials, f.hobbles.limpMs);
     }
     let hash = 0x811c9dc5;
     for (const byte of new Uint8Array(new Float64Array(state).buffer)) {

@@ -2,9 +2,8 @@ import { LEFT_STICK, RIGHT_STICK, findStickZone, type StickZone } from './stickC
 import type Phaser from 'phaser';
 import type {
   AvatarAppearance,
-  CombatPath,
+  FightingStyle,
   GameMode,
-  GrappleHold,
   HeadAccessory,
   InputState,
   RightStickSector,
@@ -13,11 +12,11 @@ import type {
 } from '../types';
 import {
   AVATAR_SWATCHES,
-  COMBAT_PATHS,
   GAME_MODES,
   MAX_STAT,
   SPECIAL_COST,
 } from '../data/gameDesign';
+import { describeMoves, readStyle, STYLES } from '../data/styles';
 
 export interface HudSnapshot {
   p1Name: string;
@@ -32,7 +31,7 @@ export interface HudSnapshot {
   p1SpecialReady: boolean;
   p1SpeedBoostMs: number;
   p1Hobbles: string[];
-  p1PathLabel: string;
+  p1StyleLabel: string;
   /** False when there is no opponent to show, such as between waves. */
   p2Visible: boolean;
   p2Name: string;
@@ -55,7 +54,7 @@ export interface HudCallbacks {
   onResetMatch: () => void;
   onSelectMode?: (mode: GameMode) => void;
   onChangeAppearance?: (patch: Partial<AvatarAppearance>) => void;
-  onChangeCombatPath?: (path: CombatPath) => void;
+  onChangeStyle?: (style: FightingStyle) => void;
 }
 
 export interface HordeResult {
@@ -84,7 +83,7 @@ interface HudDomRefs {
   p1Name: HTMLElement | null;
   p1SkillLevel: HTMLElement | null;
   p1XpValue: HTMLElement | null;
-  p1PathChip: HTMLElement | null;
+  p1StyleChip: HTMLElement | null;
 
   p2CircleHud: HTMLElement | null;
   p2HpRing: SVGCircleElement | null;
@@ -119,10 +118,6 @@ interface HudDomRefs {
   leftThumbPad: HTMLElement | null;
   leftThumbNub: HTMLElement | null;
 
-  btnFire: HTMLButtonElement | null;
-  btnFireShots: HTMLElement | null;
-  btnSwapWeapon: HTMLButtonElement | null;
-
   rightCombatStick: HTMLElement | null;
   rightStickNub: HTMLElement | null;
   rightStickActiveWedge: SVGPathElement | null;
@@ -131,7 +126,6 @@ interface HudDomRefs {
   menuModal: HTMLElement | null;
   btnCloseMenu: HTMLButtonElement | null;
   btnModeArena: HTMLButtonElement | null;
-  btnModeJourney: HTMLButtonElement | null;
   btnModeHorde: HTMLButtonElement | null;
   btnModeOnline: HTMLButtonElement | null;
   /** Run by OnlineLobby. */
@@ -165,7 +159,7 @@ interface HudRenderCache {
   p1SpecialReady: boolean;
   p1SpecialsText: string;
   p1HasSpecials: boolean;
-  p1PathText: string;
+  p1StyleText: string;
   p1StatusKey: string;
   p1ComboText: string;
   p1ComboVisible: boolean;
@@ -206,13 +200,6 @@ interface StickOrigin {
   radius: number;
 }
 
-/** A thumb resting on the center of the right stick, then rolling out of it. */
-interface GrappleThumb {
-  hold: GrappleHold;
-  sinceMs: number;
-  leftCenterMs: number | null;
-}
-
 const SKILL_STAT_KEYS: ReadonlyArray<SkillStat> = [
   'speed',
   'strength',
@@ -225,14 +212,6 @@ const VALID_HEAD_ACCESSORIES = new Set<HeadAccessory>([
   'headband',
   'cap',
   'helmet',
-]);
-
-const VALID_COMBAT_PATHS = new Set<CombatPath>([
-  'unchosen',
-  'fighter',
-  'soldier',
-  'cyber',
-  'mystic',
 ]);
 
 const PREVENT_DEFAULT_CODES = new Set<string>([
@@ -450,7 +429,7 @@ export class InputController {
     headAccessory: 'headband',
     hasArmor: false,
   };
-  private profilePath: CombatPath = 'unchosen';
+  private profileStyle: FightingStyle = readStyle(null);
   private profileStats: SkillStats = {
     speed: 0,
     strength: 0,
@@ -493,13 +472,8 @@ export class InputController {
   private leftStickOrigin: StickOrigin | null = null;
   private rightStickOrigin: StickOrigin | null = null;
   private rightZone: StickZone | null = null;
-  private grappleTapsQueued = 0;
+  private grabQueued = false;
 
-  // Gun buttons, shared by touch and keyboard
-  private gunShots = 0;
-  private gunOut = false;
-  private fireQueued = false;
-  private swapWeaponQueued = false;
   /** When the current touch began, or null once it can no longer be a tap. */
   private rightTapStartMs: number | null = null;
   private rightStickArmedFromInner = true;
@@ -510,12 +484,6 @@ export class InputController {
   private rightSpecialHoldMs = 0;
   private rightSpecialLastTickMs = 0;
   private rightSpecialFiredThisHold = false;
-
-  // Holding grapple, by touch or keyboard
-  private lastGrappleTapMs = -Infinity;
-  private grappleThumb: GrappleThumb | null = null;
-  private grappleRollQueued: { dir: 1 | -1; hold: GrappleHold } | null = null;
-  private kbGrappleHold: GrappleHold | null = null;
 
   // Touch one-frame edge triggers
   private touchJumpQueued = false;
@@ -538,9 +506,6 @@ export class InputController {
   private readonly onLeftPadPointerDownBound: (e: PointerEvent) => void;
   private readonly onRightStickPointerDownBound: (e: PointerEvent) => void;
 
-  private readonly onFirePointerDownBound: (e: PointerEvent) => void;
-  private readonly onSwapWeaponPointerDownBound: (e: PointerEvent) => void;
-
   private readonly onMenuBtnClickBound: (e: MouseEvent) => void;
   private readonly onAiModeClickBound: (e: MouseEvent) => void;
   private readonly onRematchClickBound: (e: MouseEvent) => void;
@@ -549,7 +514,6 @@ export class InputController {
   private readonly onCloseMenuClickBound: (e: MouseEvent) => void;
   private readonly onCloseAvatarClickBound: (e: MouseEvent) => void;
   private readonly onModeArenaClickBound: (e: MouseEvent) => void;
-  private readonly onModeJourneyClickBound: (e: MouseEvent) => void;
   private readonly onModeHordeClickBound: (e: MouseEvent) => void;
   private readonly onModeOnlineClickBound: (e: MouseEvent) => void;
   private readonly onHordeRetryClickBound: (e: MouseEvent) => void;
@@ -577,7 +541,7 @@ export class InputController {
       p1Name: document.getElementById('p1-name'),
       p1SkillLevel: document.getElementById('p1-skill-level'),
       p1XpValue: document.getElementById('p1-xp-value'),
-      p1PathChip: document.getElementById('p1-path-chip'),
+      p1StyleChip: document.getElementById('p1-style-chip'),
 
       p2CircleHud: document.getElementById('p2-circle-hud'),
       p2HpRing: document.getElementById('p2-hp-ring') as SVGCircleElement | null,
@@ -612,10 +576,6 @@ export class InputController {
       leftThumbPad: document.getElementById('left-thumb-pad'),
       leftThumbNub: document.getElementById('left-thumb-nub'),
 
-      btnFire: document.getElementById('btn-fire') as HTMLButtonElement | null,
-      btnFireShots: document.getElementById('btn-fire-shots'),
-      btnSwapWeapon: document.getElementById('btn-swap-weapon') as HTMLButtonElement | null,
-
       rightCombatStick: document.getElementById('right-combat-stick'),
       rightStickNub: document.getElementById('right-stick-nub'),
       rightStickActiveWedge: document.getElementById(
@@ -628,7 +588,6 @@ export class InputController {
       menuModal: document.getElementById('notebook-menu-modal'),
       btnCloseMenu: document.getElementById('btn-close-menu') as HTMLButtonElement | null,
       btnModeArena: document.getElementById('btn-mode-arena') as HTMLButtonElement | null,
-      btnModeJourney: document.getElementById('btn-mode-journey') as HTMLButtonElement | null,
       btnModeHorde: document.getElementById('btn-mode-horde') as HTMLButtonElement | null,
       btnModeOnline: document.getElementById('btn-mode-online') as HTMLButtonElement | null,
       onlineModal: document.getElementById('online-modal'),
@@ -661,7 +620,7 @@ export class InputController {
       p1SpecialReady: false,
       p1SpecialsText: '',
       p1HasSpecials: false,
-      p1PathText: '',
+      p1StyleText: '',
       p1StatusKey: '',
       p1ComboText: '',
       p1ComboVisible: false,
@@ -700,15 +659,6 @@ export class InputController {
     this.onLeftPadPointerDownBound = (e: PointerEvent): void => this.handleLeftPadPointerDown(e);
     this.onRightStickPointerDownBound = (e: PointerEvent): void =>
       this.handleRightStickPointerDown(e);
-
-    this.onFirePointerDownBound = (e: PointerEvent): void => {
-      e.preventDefault();
-      this.queueFire();
-    };
-    this.onSwapWeaponPointerDownBound = (e: PointerEvent): void => {
-      e.preventDefault();
-      this.queueSwapWeapon();
-    };
 
     this.onMenuBtnClickBound = (e: MouseEvent): void => {
       (e.currentTarget as HTMLElement | null)?.blur();
@@ -750,15 +700,6 @@ export class InputController {
         this.callbacks?.onSelectMode?.('arena');
       }
       this.showToast('1v1 Arena Active — persistent Skills carry across rounds & modes!');
-    };
-
-    this.onModeJourneyClickBound = (): void => {
-      const journey = GAME_MODES.journey;
-      if (!journey.playableInTestLevel) {
-        this.showToast(
-          'Journey Mode queued for Milestone 3 — train your persistent Skills in 1v1 Arena!',
-        );
-      }
     };
 
     this.onModeHordeClickBound = (): void => {
@@ -868,8 +809,10 @@ export class InputController {
     }
 
     const stickBlocking = this.rightZone?.id === 'block';
-    if (this.isGrappleRollOver(now)) {
-      this.grappleThumb = null;
+    // Holding the center grabs too, and the thumb can then slide straight to a choice
+    if (this.rightTapStartMs !== null && now - this.rightTapStartMs >= RIGHT_STICK.grabHoldMs) {
+      this.rightTapStartMs = null;
+      this.grabQueued = true;
     }
 
     const moveX = this.computeEffectiveMoveX();
@@ -888,15 +831,10 @@ export class InputController {
       dodgeJustPressed: this.kbDodgeQueued || this.touchDodgeQueued,
       specialJustPressed: this.kbSpecialQueued || this.touchSpecialQueued,
       blockHeld: this.keyLHeld || stickBlocking,
-      fireJustPressed: this.fireQueued,
-      swapWeaponJustPressed: this.swapWeaponQueued,
       rightStickAttack,
       downDiagonalJustPressed: this.kbDownDiagQueued || this.touchDownDiagQueued,
       specialHoldProgress,
-      grappleTaps: this.grappleTapsQueued,
-      grappleHold:
-        this.grappleRollQueued?.hold ?? this.grappleThumb?.hold ?? this.kbGrappleHold,
-      grappleRoll: this.grappleRollQueued?.dir ?? null,
+      grabJustPressed: this.grabQueued,
     };
 
     this.clearQueuedEdgeTriggers();
@@ -904,16 +842,16 @@ export class InputController {
   }
 
   /**
-   * Synchronizes active swatches, head/armor toggles, combat path buttons, and stat summary pills
+   * Synchronizes active swatches, head/armor toggles, style buttons, and stat summary pills
    * across both `#notebook-menu-modal` and `#avatar-modal`.
    */
   public syncProfileState(
     appearance: AvatarAppearance,
-    path: CombatPath,
+    style: FightingStyle,
     stats: SkillStats,
   ): void {
     this.profileAppearance = { ...appearance };
-    this.profilePath = path;
+    this.profileStyle = style;
     this.profileStats = { ...stats };
     this.renderProfileControls();
   }
@@ -951,7 +889,7 @@ export class InputController {
   }
 
   /**
-   * Opens the standalone Avatar & Combat Path customizer drawer (`#avatar-modal`).
+   * Opens the standalone Avatar customizer drawer (`#avatar-modal`).
    */
   public showAvatarDrawer(): void {
     if (this.skillModalOpen || this.hordeModalOpen) {
@@ -972,7 +910,7 @@ export class InputController {
   }
 
   /**
-   * Closes the standalone Avatar & Combat Path customizer drawer.
+   * Closes the standalone Avatar customizer drawer.
    */
   public hideAvatarDrawer(): void {
     this.avatarModalOpen = false;
@@ -1097,8 +1035,6 @@ export class InputController {
       dom.p2SpecialsStars,
       dom.p1Combo,
       dom.p2Combo,
-      dom.btnFire,
-      dom.btnSwapWeapon,
     ]) {
       if (element) {
         element.hidden = true;
@@ -1140,42 +1076,8 @@ export class InputController {
     this.dom.rightCombatStick?.classList.toggle('is-grapple-ready', ready);
   }
 
-  /** Shows the fire and swap buttons while the player has a loaded gun. */
-  public setWeapon(shots: number, isOut: boolean): void {
-    if (shots === this.gunShots && isOut === this.gunOut) {
-      return;
-    }
-    this.gunShots = shots;
-    this.gunOut = isOut;
-    const { btnFire, btnFireShots, btnSwapWeapon } = this.dom;
-    if (btnFire) {
-      btnFire.hidden = shots <= 0;
-      btnFire.disabled = !isOut;
-    }
-    if (btnFireShots) {
-      btnFireShots.textContent = String(shots);
-    }
-    if (btnSwapWeapon) {
-      btnSwapWeapon.hidden = shots <= 0;
-      btnSwapWeapon.classList.toggle('is-gun-out', isOut);
-      btnSwapWeapon.setAttribute('aria-label', isOut ? 'Switch to fists' : 'Switch to gun');
-    }
-  }
-
-  private queueFire(): void {
-    if (this.gunOut && !this.isModalOpen()) {
-      this.fireQueued = true;
-    }
-  }
-
-  private queueSwapWeapon(): void {
-    if (this.gunShots > 0 && !this.isModalOpen()) {
-      this.swapWeaponQueued = true;
-    }
-  }
-
   public updateHud(snapshot: HudSnapshot): void {
-    // Player 1 Name, Skill Level, XP & Path (inside consolidated menu modal)
+    // Player 1 Name, Skill Level, XP & style (inside consolidated menu modal)
     if (snapshot.p1Name !== this.cache.p1Name) {
       this.cache.p1Name = snapshot.p1Name;
       if (this.dom.p1Name) {
@@ -1199,11 +1101,11 @@ export class InputController {
       }
     }
 
-    const p1PathText = `Path: ${snapshot.p1PathLabel || 'Lv1 Brawler'}`;
-    if (p1PathText !== this.cache.p1PathText) {
-      this.cache.p1PathText = p1PathText;
-      if (this.dom.p1PathChip) {
-        this.dom.p1PathChip.textContent = p1PathText;
+    const p1StyleText = snapshot.p1StyleLabel;
+    if (p1StyleText !== this.cache.p1StyleText) {
+      this.cache.p1StyleText = p1StyleText;
+      if (this.dom.p1StyleChip) {
+        this.dom.p1StyleChip.textContent = p1StyleText;
       }
     }
 
@@ -1469,8 +1371,6 @@ export class InputController {
       this.onRightStickPointerDownBound,
     );
 
-    this.dom.btnFire?.removeEventListener('pointerdown', this.onFirePointerDownBound);
-    this.dom.btnSwapWeapon?.removeEventListener('pointerdown', this.onSwapWeaponPointerDownBound);
 
     this.dom.btnBottomMenu?.removeEventListener('click', this.onMenuBtnClickBound);
     this.dom.btnAiMode?.removeEventListener('click', this.onAiModeClickBound);
@@ -1480,7 +1380,6 @@ export class InputController {
     this.dom.btnCloseMenu?.removeEventListener('click', this.onCloseMenuClickBound);
     this.dom.btnCloseAvatar?.removeEventListener('click', this.onCloseAvatarClickBound);
     this.dom.btnModeArena?.removeEventListener('click', this.onModeArenaClickBound);
-    this.dom.btnModeJourney?.removeEventListener('click', this.onModeJourneyClickBound);
     this.dom.btnModeHorde?.removeEventListener('click', this.onModeHordeClickBound);
     this.dom.btnModeOnline?.removeEventListener('click', this.onModeOnlineClickBound);
     this.dom.btnHordeRetry?.removeEventListener('click', this.onHordeRetryClickBound);
@@ -1512,8 +1411,6 @@ export class InputController {
       passive: false,
     });
 
-    this.dom.btnFire?.addEventListener('pointerdown', this.onFirePointerDownBound);
-    this.dom.btnSwapWeapon?.addEventListener('pointerdown', this.onSwapWeaponPointerDownBound);
 
     this.dom.btnBottomMenu?.addEventListener('click', this.onMenuBtnClickBound);
     this.dom.btnAiMode?.addEventListener('click', this.onAiModeClickBound);
@@ -1523,7 +1420,6 @@ export class InputController {
     this.dom.btnCloseMenu?.addEventListener('click', this.onCloseMenuClickBound);
     this.dom.btnCloseAvatar?.addEventListener('click', this.onCloseAvatarClickBound);
     this.dom.btnModeArena?.addEventListener('click', this.onModeArenaClickBound);
-    this.dom.btnModeJourney?.addEventListener('click', this.onModeJourneyClickBound);
     this.dom.btnModeHorde?.addEventListener('click', this.onModeHordeClickBound);
     this.dom.btnModeOnline?.addEventListener('click', this.onModeOnlineClickBound);
     this.dom.btnHordeRetry?.addEventListener('click', this.onHordeRetryClickBound);
@@ -1627,14 +1523,11 @@ export class InputController {
       return;
     }
 
-    const pathBtn = target.closest<HTMLButtonElement>('[data-combat-path]');
-    if (pathBtn) {
-      const rawPath = pathBtn.dataset.combatPath as CombatPath | undefined;
-      if (rawPath && VALID_COMBAT_PATHS.has(rawPath)) {
-        this.profilePath = rawPath;
-        this.renderProfileControls();
-        this.callbacks?.onChangeCombatPath?.(rawPath);
-      }
+    const styleBtn = target.closest<HTMLButtonElement>('[data-style-id]');
+    if (styleBtn) {
+      this.profileStyle = readStyle(styleBtn.dataset.styleId);
+      this.renderProfileControls();
+      this.callbacks?.onChangeStyle?.(this.profileStyle);
     }
   }
 
@@ -1671,25 +1564,35 @@ export class InputController {
       btn.setAttribute('aria-pressed', String(selected));
     });
 
-    const pathButtons = document.querySelectorAll<HTMLButtonElement>('[data-combat-path]');
-    pathButtons.forEach((btn) => {
-      const selected = btn.dataset.combatPath === this.profilePath;
+    const styleButtons = document.querySelectorAll<HTMLButtonElement>('[data-style-id]');
+    styleButtons.forEach((btn) => {
+      const selected = btn.dataset.styleId === this.profileStyle;
       btn.classList.toggle('is-selected', selected);
       btn.setAttribute('aria-pressed', String(selected));
     });
-
-    const pathSpec = COMBAT_PATHS[this.profilePath];
-    const loadoutText = `${pathSpec.focus} [Capacity: ${pathSpec.smallWeapons} Small / ${pathSpec.largeWeapons} Large Wpns \u2022 ${pathSpec.defenseItems} Defense \u2022 ${pathSpec.throwables} Throwables \u2022 ${pathSpec.magicAbilities} Magic \u2022 ${pathSpec.maxSpecials} Max Specials]`;
-    const summaryNodes = document.querySelectorAll<HTMLElement>('.js-path-summary');
-    summaryNodes.forEach((node) => {
-      node.textContent = loadoutText;
-    });
+    this.renderStyleNotes();
 
     const statsText = `SPD ${this.profileStats.speed}/${MAX_STAT} \u2022 STR ${this.profileStats.strength}/${MAX_STAT} \u2022 END ${this.profileStats.endurance}/${MAX_STAT} \u2022 INT ${this.profileStats.intuition}/${MAX_STAT}`;
     const statsNodes = document.querySelectorAll<HTMLElement>('.js-profile-stats-summary');
     statsNodes.forEach((node) => {
       node.textContent = statsText;
     });
+  }
+
+  /** Fills in what the chosen style is about, and what each spot on the right stick does in it. */
+  private renderStyleNotes(): void {
+    const summary = document.getElementById('style-summary');
+    if (summary) {
+      summary.textContent = STYLES[this.profileStyle].summary;
+    }
+    const rows = describeMoves(this.profileStyle).flatMap(({ label, moves }) => {
+      const term = document.createElement('dt');
+      term.textContent = label;
+      const details = document.createElement('dd');
+      details.textContent = moves;
+      return [term, details];
+    });
+    document.getElementById('style-moves')?.replaceChildren(...rows);
   }
 
   private handleSkillStepClick(target: EventTarget | null): void {
@@ -1937,28 +1840,13 @@ export class InputController {
 
       case 'KeyG':
         if (!e.repeat) {
-          const now = performance.now();
-          this.grappleTapsQueued += 1;
-          this.kbGrappleHold = this.holdKindAt(now);
-          this.lastGrappleTapMs = now;
+          this.grabQueued = true;
         }
         break;
 
       case 'KeyI':
         if (!e.repeat) {
           this.kbSpecialQueued = true;
-        }
-        break;
-
-      case 'KeyF':
-        if (!e.repeat) {
-          this.queueFire();
-        }
-        break;
-
-      case 'KeyQ':
-        if (!e.repeat) {
-          this.queueSwapWeapon();
         }
         break;
 
@@ -2028,10 +1916,6 @@ export class InputController {
         }
         this.keyLHeld = false;
         this.keyLDodgedOnPress = false;
-        break;
-
-      case 'KeyG':
-        this.kbGrappleHold = null;
         break;
 
       default:
@@ -2148,48 +2032,8 @@ export class InputController {
       this.rightStickOrigin = this.measureStick(this.dom.rightCombatStick);
     }
 
-    const now = performance.now();
-    this.rightTapStartMs = now;
-    this.grappleThumb = { hold: this.holdKindAt(now), sinceMs: now, leftCenterMs: null };
+    this.rightTapStartMs = performance.now();
     this.updateRightStickVector(e.clientX, e.clientY);
-  }
-
-  private holdKindAt(now: number): GrappleHold {
-    return now - this.lastGrappleTapMs <= RIGHT_STICK.tapThenHoldMs ? 'after_tap' : 'held';
-  }
-
-  private isGrappleRollOver(now: number): boolean {
-    const leftCenterMs = this.grappleThumb?.leftCenterMs ?? null;
-    return leftCenterMs !== null && now - leftCenterMs > RIGHT_STICK.grappleRollMs;
-  }
-
-  /**
-   * Spots a thumb that rested on the center and then rolled to one side, level or downward.
-   * The attack in that direction still fires, and plays when there is no one to grapple.
-   */
-  private trackGrappleRoll(rx: number, ry: number, now: number): void {
-    const dist = Math.hypot(rx, ry);
-    if (dist < RIGHT_STICK.centerMax) {
-      if (this.grappleThumb === null || this.isGrappleRollOver(now)) {
-        this.grappleThumb = { hold: 'held', sinceMs: now, leftCenterMs: null };
-      }
-      this.grappleThumb.leftCenterMs = null;
-      return;
-    }
-    const thumb = this.grappleThumb;
-    if (thumb === null || dist < RIGHT_STICK.zoneMin) {
-      return;
-    }
-    thumb.leftCenterMs ??= now;
-    if (
-      thumb.leftCenterMs - thumb.sinceMs < RIGHT_STICK.grappleHoldMinMs ||
-      this.isGrappleRollOver(now)
-    ) {
-      this.grappleThumb = null;
-    } else if (Math.abs(rx) >= dist * 0.5 && ry >= dist * -0.4) {
-      this.grappleRollQueued = { dir: rx > 0 ? 1 : -1, hold: thumb.hold };
-      this.grappleThumb = null;
-    }
   }
 
   private handleWindowPointerMove(e: PointerEvent): void {
@@ -2208,12 +2052,8 @@ export class InputController {
       this.resetLeftPad();
     }
     if (this.rightStickPointerId !== null && e.pointerId === this.rightStickPointerId) {
-      if (
-        this.rightTapStartMs !== null &&
-        performance.now() - this.rightTapStartMs <= RIGHT_STICK.tapMaxMs
-      ) {
-        this.grappleTapsQueued += 1;
-        this.lastGrappleTapMs = performance.now();
+      if (this.rightTapStartMs !== null) {
+        this.grabQueued = true;
       }
       this.resetRightStick();
     }
@@ -2347,7 +2187,6 @@ export class InputController {
     }
 
     const now = performance.now();
-    this.trackGrappleRoll(rawRx, rawRy, now);
 
     if (dist < RIGHT_STICK.centerMax) {
       this.rightStickArmedFromInner = true;
@@ -2441,7 +2280,6 @@ export class InputController {
     this.rightStickPointerId = null;
     this.rightStickOrigin = null;
     this.rightTapStartMs = null;
-    this.grappleThumb = null;
     this.rightStickArmedFromInner = true;
     this.rightStickLastFiredSector = null;
     this.setRightZone(null, performance.now());
@@ -2486,12 +2324,9 @@ export class InputController {
     this.touchKickQueued = false;
     this.touchDodgeQueued = false;
     this.touchSpecialQueued = false;
-    this.grappleTapsQueued = 0;
-    this.fireQueued = false;
-    this.swapWeaponQueued = false;
+    this.grabQueued = false;
     this.touchSectorQueued = null;
     this.touchDownDiagQueued = false;
-    this.grappleRollQueued = null;
   }
 
   private resetAllInputs(): void {
@@ -2502,7 +2337,6 @@ export class InputController {
     this.ctrlKeysHeld.clear();
     this.keyLHeld = false;
     this.keyLDodgedOnPress = false;
-    this.kbGrappleHold = null;
     this.kbDownDiagLatchedSign = 0;
 
     this.clearQueuedEdgeTriggers();

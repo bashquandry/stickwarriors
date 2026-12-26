@@ -59,28 +59,21 @@ describe('FixedStepper', () => {
 describe('InputLatch', () => {
   it('gives a press to one step only, and keeps held controls held', () => {
     const latch = new InputLatch();
-    latch.push(press({ moveX: 1, punchJustPressed: true, grappleTaps: 1 }));
-    expect(latch.take()).toMatchObject({ moveX: 1, punchJustPressed: true, grappleTaps: 1 });
-    expect(latch.take()).toMatchObject({ moveX: 1, punchJustPressed: false, grappleTaps: 0 });
+    latch.push(press({ moveX: 1, punchJustPressed: true, grabJustPressed: true }));
+    expect(latch.take()).toMatchObject({ moveX: 1, punchJustPressed: true, grabJustPressed: true });
+    expect(latch.take()).toMatchObject({ moveX: 1, punchJustPressed: false, grabJustPressed: false });
   });
 
   it('keeps a press, with its direction, through frames that run no step', () => {
     const latch = new InputLatch();
-    latch.push(press({ aimY: -1, punchJustPressed: true, grappleTaps: 1 }));
+    latch.push(press({ aimY: -1, punchJustPressed: true, grabJustPressed: true }));
     latch.push(press({ aimY: 0, blockHeld: true }));
     latch.push(press({ aimY: 0, blockHeld: true }));
     expect(latch.take()).toMatchObject({
       aimY: -1,
       punchJustPressed: true,
       blockHeld: true,
-      grappleTaps: 1,
+      grabJustPressed: true,
     });
-  });
-
-  it('adds up grapple taps from several frames', () => {
-    const latch = new InputLatch();
-    latch.push(press({ grappleTaps: 1 }));
-    latch.push(press({ grappleTaps: 2 }));
-    expect(latch.take().grappleTaps).toBe(3);
   });
 });

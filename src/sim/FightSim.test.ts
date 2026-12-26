@@ -10,6 +10,7 @@ import { addFighter, noLuck, press, run, STAGE } from './testHelpers';
 
 const PUNCH = press({ punchJustPressed: true });
 const BLOCK = press({ blockHeld: true });
+const GRAB = press({ grabJustPressed: true });
 
 /** Two opponents close enough to hit and grab each other. */
 function duel(options: { canPerfectBlock?: boolean } = {}) {
@@ -117,74 +118,13 @@ describe('blocking', () => {
 });
 
 describe('grapples', () => {
-  it.each([
-    [1, 'headbutt'],
-    [2, 'knee'],
-    [3, 'flip'],
-  ] as const)('%i taps land a %s', (grappleTaps, move) => {
-    const { sim, b } = duel();
-    expect(sim.canGrab(sim.fighters[0])).toBe(true);
-    const events = run(sim, 70, { a: press({ grappleTaps }) });
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ type: 'grapple', move });
-    expect(b.hp).toBe(BASE_MAX_HP - GRAPPLE_MOVES[move].damage);
-  });
-
   it('beats a block', () => {
     const { sim, b } = duel();
-    run(sim, 40, { a: press({ grappleTaps: 1 }) }, { b: BLOCK });
-    expect(b.hp).toBe(BASE_MAX_HP - GRAPPLE_MOVES.headbutt.damage);
-  });
-});
-
-describe('gun', () => {
-  function armedFight() {
-    const sim = new FightSim(STAGE, { random: noLuck });
-    const a = addFighter(sim, 'a', 1, -100, { combatPath: 'cyber' });
-    const b = addFighter(sim, 'b', 2, 100);
-    a.tryPickupWeapon('cyber_gun');
-    return { sim, a, b };
-  }
-  const FIRE = press({ fireJustPressed: true });
-  const SWAP = press({ swapWeaponJustPressed: true });
-
-  it('fires one shot per press until it is empty', () => {
-    const { sim, a, b } = armedFight();
-    const shots = [];
-    for (let i = 0; i < 3; i++) {
-      b.x = 100;
-      shots.push(...run(sim, 90, { a: FIRE }));
-    }
-    expect(shots.filter((event) => event.type === 'strike')).toHaveLength(2);
-    expect(shots[0]).toMatchObject({ attack: { kind: 'cyber_shot' } });
-    expect(a.armedCyberShots).toBe(0);
-    expect(a.hasGunOut).toBe(false);
-  });
-
-  it('keeps its shots while put away', () => {
-    const { sim, a } = armedFight();
-    run(sim, 1, { a: SWAP });
-    expect(a.hasGunOut).toBe(false);
-    run(sim, 60, { a: FIRE });
-    expect(a.armedCyberShots).toBe(2);
-    run(sim, 1, { a: SWAP });
-    run(sim, 60, { a: FIRE });
-    expect(a.armedCyberShots).toBe(1);
-  });
-
-  it('swaps during hitstop', () => {
-    const { sim, a } = armedFight();
-    sim.freeze(0.1);
-    run(sim, 1, { a: SWAP });
-    expect(a.hasGunOut).toBe(false);
-  });
-
-  it('is not used up by a special', () => {
-    const { sim, a } = armedFight();
-    a.storedSpecials = 1;
-    run(sim, 5, { a: press({ specialJustPressed: true }) });
-    expect(a.currentAttack?.kind).toBe('special_rush');
-    expect(a.armedCyberShots).toBe(2);
+    expect(sim.canGrab(sim.fighters[0])).toBe(true);
+    run(sim, 5, { a: GRAB }, { b: BLOCK });
+    expect(b.action).toBe('grabbed');
+    run(sim, 40, { a: PUNCH }, { b: BLOCK });
+    expect(b.hp).toBe(BASE_MAX_HP - GRAPPLE_MOVES.gut_punch.damage);
   });
 });
 
@@ -203,7 +143,7 @@ describe('stage', () => {
     expect(hits.at(-1)).toMatchObject({ type: 'crate', hit: { drop: { kind: 'special_charge' } } });
 
     const events = run(sim, 40, {}, { a: press({ moveX: 1 }) });
-    expect(events[0]).toMatchObject({ type: 'pickup', usable: true });
+    expect(events[0]).toMatchObject({ type: 'pickup' });
     expect(a.storedSpecials).toBe(1);
   });
 
@@ -254,13 +194,11 @@ describe('more than two fighters', () => {
     addFighter(sim, 'b', 2, -240);
     addFighter(sim, 'c', 1, 200);
     addFighter(sim, 'd', 2, 260);
-    const events = run(sim, 60, {
-      a: press({ grappleTaps: 1 }),
-      d: press({ grappleTaps: 2 }),
-    });
+    run(sim, 5, { a: GRAB, d: GRAB });
+    const events = run(sim, 30, { a: PUNCH, d: press({ rightStickAttack: 'high_kick' }) });
     expect(events.map((e) => e.type === 'grapple' && [e.attacker.id, e.victim.id, e.move])).toEqual(
       expect.arrayContaining([
-        ['a', 'b', 'headbutt'],
+        ['a', 'b', 'gut_punch'],
         ['d', 'c', 'knee'],
       ]),
     );
@@ -271,8 +209,8 @@ describe('more than two fighters', () => {
     const a = addFighter(sim, 'a', 1, 0);
     const b = addFighter(sim, 'b', 2, 60);
     addFighter(sim, 'c', 2, -60);
-    const events = run(sim, 20, { a: press({ grappleTaps: 1 }), c: PUNCH });
-    expect(events.map((e) => e.type)).toEqual(['strike']);
+    const events = run(sim, 20, { a: GRAB, c: PUNCH });
+    expect(events.map((e) => e.type)).toEqual(['hold', 'strike']);
     expect(a.hp).toBeLessThan(BASE_MAX_HP);
     expect(b.hp).toBe(BASE_MAX_HP);
     expect(b.action).toBe('idle');
@@ -280,7 +218,7 @@ describe('more than two fighters', () => {
 
   it('frees the other fighter when someone leaves mid-grapple', () => {
     const { sim, a, b } = duel();
-    run(sim, 3, { a: press({ grappleTaps: 1 }) });
+    run(sim, 3, { a: GRAB });
     expect(b.action).toBe('grabbed');
     sim.removeFighter(a);
     expect(b.action).toBe('idle');
@@ -338,7 +276,7 @@ describe('fairness', () => {
     const winners = [0, 1].map((waitSteps) => {
       const { sim, a } = duel();
       run(sim, waitSteps);
-      const grab = press({ grappleTaps: 1 });
+      const grab = GRAB;
       run(sim, 2, { a: grab, b: grab });
       return a.action;
     });
