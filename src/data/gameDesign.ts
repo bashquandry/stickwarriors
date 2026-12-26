@@ -3,6 +3,7 @@ import type {
   GameMode,
   GrappleMove,
   SkillStats,
+  Stumble,
 } from '../types';
 
 export const MAX_STAT = 10;
@@ -71,9 +72,6 @@ export const BASE_MAX_HP = 200;
 export const GRAPPLE = {
   /** How close two fighters must be, center to center. */
   rangePx: 84,
-  holdGapPx: 54,
-  /** How long the hold waits for another tap before choosing a move. */
-  tapWindowMs: 240,
   /** A tap this soon before getting into range still grabs. */
   earlyTapMs: 160,
   /** After a grapple lands, how long that fighter can't be grabbed again. */
@@ -83,10 +81,8 @@ export const GRAPPLE = {
   /** How far in front a clinch dump lands, and how high it goes. */
   dumpDistancePx: 104,
   dumpHeightPx: 30,
-  /** Longest that holding the button keeps an opponent in the clinch. */
-  maxClinchMs: 1000,
-  /** How long a roll made while holding grapple is remembered, if the fighter is still busy. */
-  rollMemoryMs: 200,
+  /** A tap during a throw still follows them down, for this long. */
+  followDownMs: 450,
   rollThrowDistancePx: 142,
   rollThrowHeightPx: 80,
   /** How far the thrower rolls back during a roll throw. */
@@ -96,14 +92,16 @@ export const GRAPPLE = {
   poundMountMs: 220,
 } as const;
 
-/** The hold that Muay Thai fighters keep, landing knees and elbows until the opponent breaks free. */
-export const CLINCH = {
+/**
+ * The hold that every grapple starts with. High and middle attacks mostly keep it, and low ones end
+ * it. How long a grip lasts depends on the style.
+ */
+export const HOLD = {
   gapPx: 62,
-  gripMs: 1700,
   /** How much sooner each of the held fighter's presses breaks the grip. */
   strugglePressMs: 130,
-  /** Shortest hold before a dump, so the opponent sees it coming. */
-  dumpAfterMs: 300,
+  /** Shortest hold before a throw or trip, so the opponent sees it coming. */
+  throwAfterMs: 260,
   breakPushSpeed: 300,
   /** How long the fighter who lost the grip is open. */
   breakStaggerMs: 220,
@@ -131,22 +129,83 @@ export interface GrappleMoveSpec {
   knocksDown?: boolean;
   /** Sends the opponent through the air and slams them down. */
   isThrow?: boolean;
+  /** Goes back to the hold afterwards, so another move can follow. */
+  keepsHold?: boolean;
+  /** Leaves the opponent off balance. */
+  stumble?: Stumble;
   callout: string;
 }
 
 export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
   headbutt: {
     tier: 1,
-    damage: 10,
-    stunDamage: 24,
-    knockbackX: 640,
+    damage: 9,
+    stunDamage: 0,
+    knockbackX: 0,
     knockbackY: 0,
-    hitstunMs: 330,
-    strikeAtMs: 130,
-    durationMs: 360,
+    hitstunMs: 0,
+    strikeAtMs: 170,
+    durationMs: 380,
     limb: null,
-    combatPoints: 8,
+    combatPoints: 5,
+    keepsHold: true,
     callout: 'BONK!',
+  },
+  gut_punch: {
+    tier: 1,
+    damage: 6,
+    stunDamage: 0,
+    knockbackX: 0,
+    knockbackY: 0,
+    hitstunMs: 0,
+    strikeAtMs: 95,
+    durationMs: 240,
+    limb: 'arm',
+    combatPoints: 3,
+    keepsHold: true,
+    callout: 'OOF!',
+  },
+  palm_strike: {
+    tier: 1,
+    damage: 8,
+    stunDamage: 0,
+    knockbackX: 0,
+    knockbackY: 0,
+    hitstunMs: 0,
+    strikeAtMs: 130,
+    durationMs: 310,
+    limb: 'arm',
+    combatPoints: 4,
+    keepsHold: true,
+    callout: 'PALM!',
+  },
+  elbow_spike: {
+    tier: 1,
+    damage: 9,
+    stunDamage: 0,
+    knockbackX: 0,
+    knockbackY: 0,
+    hitstunMs: 0,
+    strikeAtMs: 185,
+    durationMs: 390,
+    limb: 'arm',
+    combatPoints: 5,
+    keepsHold: true,
+    callout: 'SPIKE!',
+  },
+  face_knee: {
+    tier: 1,
+    damage: 11,
+    stunDamage: 0,
+    knockbackX: 0,
+    knockbackY: 0,
+    hitstunMs: 0,
+    strikeAtMs: 230,
+    durationMs: 460,
+    limb: 'leg',
+    combatPoints: 6,
+    keepsHold: true,
+    callout: 'CRUNCH!',
   },
   knee: {
     tier: 1,
@@ -188,6 +247,7 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     durationMs: 330,
     limb: 'leg',
     combatPoints: 4,
+    keepsHold: true,
     callout: 'KNEE!',
   },
   clinch_elbow: {
@@ -201,6 +261,7 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     durationMs: 240,
     limb: 'arm',
     combatPoints: 3,
+    keepsHold: true,
     callout: 'ELBOW!',
   },
   clinch_dump: {
@@ -232,6 +293,49 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     combatPoints: 4,
     callout: 'BACK OFF!',
   },
+  chin_kick: {
+    tier: 2,
+    damage: 13,
+    stunDamage: 34,
+    knockbackX: 420,
+    knockbackY: -230,
+    hitstunMs: 460,
+    strikeAtMs: 210,
+    durationMs: 470,
+    limb: 'leg',
+    combatPoints: 9,
+    callout: 'CHIN KICK!',
+  },
+  spin_pull: {
+    tier: 1,
+    damage: 4,
+    stunDamage: 8,
+    knockbackX: 120,
+    knockbackY: 0,
+    hitstunMs: 620,
+    strikeAtMs: 190,
+    durationMs: 330,
+    limb: 'arm',
+    combatPoints: 5,
+    stumble: 'turned',
+    callout: 'SPUN AROUND!',
+  },
+  trip: {
+    tier: 2,
+    damage: 10,
+    stunDamage: 0,
+    knockbackX: 40,
+    knockbackY: -110,
+    hitstunMs: 700,
+    floorStunMs: 1300,
+    strikeAtMs: 330,
+    durationMs: 540,
+    limb: 'leg',
+    combatPoints: 9,
+    knocksDown: true,
+    isThrow: true,
+    callout: 'TRIPPED!',
+  },
   roll_throw: {
     tier: 2,
     damage: 18,
@@ -250,7 +354,7 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
   },
   ground_pound: {
     tier: 2,
-    damage: 6,
+    damage: 5,
     stunDamage: 0,
     knockbackX: 40,
     knockbackY: -80,
@@ -262,6 +366,20 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     combatPoints: 4,
     knocksDown: true,
     callout: 'POW!',
+  },
+  down_punch: {
+    tier: 2,
+    damage: 17,
+    stunDamage: 0,
+    knockbackX: 40,
+    knockbackY: -80,
+    hitstunMs: 700,
+    strikeAtMs: 520,
+    durationMs: 820,
+    limb: 'arm',
+    combatPoints: 12,
+    knocksDown: true,
+    callout: 'FINISHED!',
   },
   catch_throw: {
     tier: 1,

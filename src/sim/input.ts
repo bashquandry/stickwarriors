@@ -1,4 +1,32 @@
-import type { InputState } from '../types';
+import type { AimSpot, InputState, RightStickSector } from '../types';
+
+const SPOTS: Readonly<Record<RightStickSector, AimSpot>> = {
+  uppercut: 'hit_high',
+  hook: 'hit_high',
+  elbow: 'hit_mid',
+  straight_punch: 'hit_mid',
+  body_shot: 'hit_low',
+  low_punch: 'hit_low',
+  high_kick: 'kick_high',
+  higher_kick: 'kick_high',
+  straight_kick: 'kick_mid',
+  lower_kick: 'kick_mid',
+  leg_kick: 'kick_low',
+  low_sweep: 'kick_low',
+  stomp: 'kick_low',
+};
+
+/** Which of the six simpler choices a press asks for, in a hold or in the air. */
+export function aimSpotOf(input: InputState): AimSpot | null {
+  if (input.rightStickAttack) {
+    return SPOTS[input.rightStickAttack];
+  }
+  if (!input.punchJustPressed && !input.kickJustPressed) {
+    return null;
+  }
+  const side = input.punchJustPressed ? 'hit' : 'kick';
+  return `${side}_${input.aimY < -0.4 ? 'high' : input.aimY > 0.4 ? 'low' : 'mid'}`;
+}
 
 export function neutralInput(): InputState {
   return {
@@ -23,8 +51,7 @@ function hasPress(input: InputState): boolean {
     input.specialJustPressed ||
     Boolean(input.rightStickAttack) ||
     Boolean(input.downDiagonalJustPressed) ||
-    (input.grappleTaps ?? 0) > 0 ||
-    Boolean(input.grappleRoll)
+    Boolean(input.grabJustPressed)
   );
 }
 
@@ -56,9 +83,7 @@ export class InputLatch {
       specialJustPressed: waiting.specialJustPressed || input.specialJustPressed,
       downDiagonalJustPressed: waiting.downDiagonalJustPressed || input.downDiagonalJustPressed,
       rightStickAttack: input.rightStickAttack ?? waiting.rightStickAttack,
-      grappleTaps: (waiting.grappleTaps ?? 0) + (input.grappleTaps ?? 0),
-      grappleHold: input.grappleHold ?? waiting.grappleHold,
-      grappleRoll: input.grappleRoll ?? waiting.grappleRoll,
+      grabJustPressed: waiting.grabJustPressed || input.grabJustPressed,
     };
   }
 
@@ -74,8 +99,7 @@ export class InputLatch {
       specialJustPressed: false,
       downDiagonalJustPressed: false,
       rightStickAttack: null,
-      grappleTaps: 0,
-      grappleRoll: null,
+      grabJustPressed: false,
     };
     return input;
   }

@@ -4,7 +4,6 @@ import type {
   AvatarAppearance,
   FightingStyle,
   GameMode,
-  GrappleHold,
   HeadAccessory,
   InputState,
   RightStickSector,
@@ -199,13 +198,6 @@ interface StickOrigin {
   x: number;
   y: number;
   radius: number;
-}
-
-/** A thumb resting on the center of the right stick, then rolling out of it. */
-interface GrappleThumb {
-  hold: GrappleHold;
-  sinceMs: number;
-  leftCenterMs: number | null;
 }
 
 const SKILL_STAT_KEYS: ReadonlyArray<SkillStat> = [
@@ -480,7 +472,7 @@ export class InputController {
   private leftStickOrigin: StickOrigin | null = null;
   private rightStickOrigin: StickOrigin | null = null;
   private rightZone: StickZone | null = null;
-  private grappleTapsQueued = 0;
+  private grabQueued = false;
 
   /** When the current touch began, or null once it can no longer be a tap. */
   private rightTapStartMs: number | null = null;
@@ -492,12 +484,6 @@ export class InputController {
   private rightSpecialHoldMs = 0;
   private rightSpecialLastTickMs = 0;
   private rightSpecialFiredThisHold = false;
-
-  // Holding grapple, by touch or keyboard
-  private lastGrappleTapMs = -Infinity;
-  private grappleThumb: GrappleThumb | null = null;
-  private grappleRollQueued: { dir: 1 | -1; hold: GrappleHold } | null = null;
-  private kbGrappleHold: GrappleHold | null = null;
 
   // Touch one-frame edge triggers
   private touchJumpQueued = false;
@@ -823,8 +809,10 @@ export class InputController {
     }
 
     const stickBlocking = this.rightZone?.id === 'block';
-    if (this.isGrappleRollOver(now)) {
-      this.grappleThumb = null;
+    // Holding the center grabs too, and the thumb can then slide straight to a choice
+    if (this.rightTapStartMs !== null && now - this.rightTapStartMs >= RIGHT_STICK.grabHoldMs) {
+      this.rightTapStartMs = null;
+      this.grabQueued = true;
     }
 
     const moveX = this.computeEffectiveMoveX();
@@ -846,10 +834,7 @@ export class InputController {
       rightStickAttack,
       downDiagonalJustPressed: this.kbDownDiagQueued || this.touchDownDiagQueued,
       specialHoldProgress,
-      grappleTaps: this.grappleTapsQueued,
-      grappleHold:
-        this.grappleRollQueued?.hold ?? this.grappleThumb?.hold ?? this.kbGrappleHold,
-      grappleRoll: this.grappleRollQueued?.dir ?? null,
+      grabJustPressed: this.grabQueued,
     };
 
     this.clearQueuedEdgeTriggers();
@@ -1855,10 +1840,7 @@ export class InputController {
 
       case 'KeyG':
         if (!e.repeat) {
-          const now = performance.now();
-          this.grappleTapsQueued += 1;
-          this.kbGrappleHold = this.holdKindAt(now);
-          this.lastGrappleTapMs = now;
+          this.grabQueued = true;
         }
         break;
 
@@ -1934,10 +1916,6 @@ export class InputController {
         }
         this.keyLHeld = false;
         this.keyLDodgedOnPress = false;
-        break;
-
-      case 'KeyG':
-        this.kbGrappleHold = null;
         break;
 
       default:
@@ -2054,48 +2032,8 @@ export class InputController {
       this.rightStickOrigin = this.measureStick(this.dom.rightCombatStick);
     }
 
-    const now = performance.now();
-    this.rightTapStartMs = now;
-    this.grappleThumb = { hold: this.holdKindAt(now), sinceMs: now, leftCenterMs: null };
+    this.rightTapStartMs = performance.now();
     this.updateRightStickVector(e.clientX, e.clientY);
-  }
-
-  private holdKindAt(now: number): GrappleHold {
-    return now - this.lastGrappleTapMs <= RIGHT_STICK.tapThenHoldMs ? 'after_tap' : 'held';
-  }
-
-  private isGrappleRollOver(now: number): boolean {
-    const leftCenterMs = this.grappleThumb?.leftCenterMs ?? null;
-    return leftCenterMs !== null && now - leftCenterMs > RIGHT_STICK.grappleRollMs;
-  }
-
-  /**
-   * Spots a thumb that rested on the center and then rolled to one side, level or downward.
-   * The attack in that direction still fires, and plays when there is no one to grapple.
-   */
-  private trackGrappleRoll(rx: number, ry: number, now: number): void {
-    const dist = Math.hypot(rx, ry);
-    if (dist < RIGHT_STICK.centerMax) {
-      if (this.grappleThumb === null || this.isGrappleRollOver(now)) {
-        this.grappleThumb = { hold: 'held', sinceMs: now, leftCenterMs: null };
-      }
-      this.grappleThumb.leftCenterMs = null;
-      return;
-    }
-    const thumb = this.grappleThumb;
-    if (thumb === null || dist < RIGHT_STICK.zoneMin) {
-      return;
-    }
-    thumb.leftCenterMs ??= now;
-    if (
-      thumb.leftCenterMs - thumb.sinceMs < RIGHT_STICK.grappleHoldMinMs ||
-      this.isGrappleRollOver(now)
-    ) {
-      this.grappleThumb = null;
-    } else if (Math.abs(rx) >= dist * 0.5 && ry >= dist * -0.4) {
-      this.grappleRollQueued = { dir: rx > 0 ? 1 : -1, hold: thumb.hold };
-      this.grappleThumb = null;
-    }
   }
 
   private handleWindowPointerMove(e: PointerEvent): void {
@@ -2114,12 +2052,8 @@ export class InputController {
       this.resetLeftPad();
     }
     if (this.rightStickPointerId !== null && e.pointerId === this.rightStickPointerId) {
-      if (
-        this.rightTapStartMs !== null &&
-        performance.now() - this.rightTapStartMs <= RIGHT_STICK.tapMaxMs
-      ) {
-        this.grappleTapsQueued += 1;
-        this.lastGrappleTapMs = performance.now();
+      if (this.rightTapStartMs !== null) {
+        this.grabQueued = true;
       }
       this.resetRightStick();
     }
@@ -2253,7 +2187,6 @@ export class InputController {
     }
 
     const now = performance.now();
-    this.trackGrappleRoll(rawRx, rawRy, now);
 
     if (dist < RIGHT_STICK.centerMax) {
       this.rightStickArmedFromInner = true;
@@ -2347,7 +2280,6 @@ export class InputController {
     this.rightStickPointerId = null;
     this.rightStickOrigin = null;
     this.rightTapStartMs = null;
-    this.grappleThumb = null;
     this.rightStickArmedFromInner = true;
     this.rightStickLastFiredSector = null;
     this.setRightZone(null, performance.now());
@@ -2392,10 +2324,9 @@ export class InputController {
     this.touchKickQueued = false;
     this.touchDodgeQueued = false;
     this.touchSpecialQueued = false;
-    this.grappleTapsQueued = 0;
+    this.grabQueued = false;
     this.touchSectorQueued = null;
     this.touchDownDiagQueued = false;
-    this.grappleRollQueued = null;
   }
 
   private resetAllInputs(): void {
@@ -2406,7 +2337,6 @@ export class InputController {
     this.ctrlKeysHeld.clear();
     this.keyLHeld = false;
     this.keyLDodgedOnPress = false;
-    this.kbGrappleHold = null;
     this.kbDownDiagLatchedSign = 0;
 
     this.clearQueuedEdgeTriggers();

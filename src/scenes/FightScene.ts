@@ -305,8 +305,8 @@ export abstract class FightScene extends Phaser.Scene {
       case 'grapple':
         this.showGrapple(event);
         break;
-      case 'clinch':
-        this.showClinch(event);
+      case 'hold':
+        this.showHold(event);
         break;
       case 'kick_caught':
         this.showKickCaught(event);
@@ -399,7 +399,7 @@ export abstract class FightScene extends Phaser.Scene {
     const { accentColor, inkColor } = this.appearanceOf(attacker);
     this.spawnImpactBurst(x, y, isSlam ? 50 : 36, isSlam ? 12 : 9, accentColor, inkColor, false);
     if (!isLastHit) {
-      if (attacker.clinchGrip !== null) {
+      if (attacker.holdGrip !== null) {
         this.spawnCallout(x, y - 16, GRAPPLE_MOVES[move].callout, this.hexToCss(accentColor), false);
       }
       this.cameraController.addShake(3.5);
@@ -412,7 +412,7 @@ export abstract class FightScene extends Phaser.Scene {
     this.cameraController.addShake(isSlam ? 10 : 6);
   }
 
-  private showClinch({ attacker, victim, change }: EventOf<'clinch'>): void {
+  private showHold({ attacker, victim, change }: EventOf<'hold'>): void {
     const x = (attacker.x + victim.x) / 2;
     if (change === 'broken') {
       const { accentColor, inkColor } = this.appearanceOf(victim);
@@ -420,7 +420,7 @@ export abstract class FightScene extends Phaser.Scene {
       this.spawnCallout(x, victim.y - 148, 'BROKE FREE!', this.hexToCss(accentColor), true);
       return;
     }
-    const text = victim === this.p1 ? 'TAP FAST TO ESCAPE!' : 'LOCKED IN!';
+    const text = victim === this.p1 ? 'TAP FAST TO ESCAPE!' : 'GOT YOU!';
     const { accentColor } = this.appearanceOf(attacker);
     this.spawnCallout(x, victim.y - 158, text, this.hexToCss(accentColor), true, victim === this.p1 ? 1.3 : 0.6);
   }
@@ -510,6 +510,28 @@ export abstract class FightScene extends Phaser.Scene {
       case 'shin_body':
       case 'shin_low':
         return this.calloutSalt % 2 === 0 ? 'THWACK!' : 'WHUMP!';
+      case 'flying_spin_kick':
+        return 'SPIN KICK!';
+      case 'heel_drop':
+        return 'HEEL DROP!';
+      case 'hammer_fist':
+        return 'HAMMER!';
+      case 'flying_elbow':
+        return 'FLYING ELBOW!';
+      case 'dive_punch':
+        return 'DIVE!';
+      case 'lunge_punch':
+        return 'LUNGE!';
+      case 'reverse_punch':
+        return 'KIAI!';
+      case 'knife_hand':
+        return 'KNIFE HAND!';
+      case 'double_punch':
+        return 'DOUBLE!';
+      case 'snap_kick':
+        return 'SNAP!';
+      case 'foot_sweep':
+        return 'SWEPT!';
       case 'flying_knee':
         return 'FLYING KNEE!';
       case 'double_round_kick':

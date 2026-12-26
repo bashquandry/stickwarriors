@@ -6,50 +6,79 @@ The numbers are for a fighter with no Skill points, and an opponent who isn't bl
 
 ## Fighting styles
 
-Each fighter has one of three styles. The controls are the same in all of them, and the style decides which move comes out. A spot on the right stick always attacks at the same height, whatever the style. The one exception is taekwondo's raised leg, described below.
+Each fighter has one of four styles. The controls are the same in all of them, and the style decides which move comes out. A spot on the right stick always attacks at the same height, whatever the style. The one exception is taekwondo's raised leg, described below.
 
-| Press | Street Fighting | Muay Thai | Taekwondo |
-| :--- | :--- | :--- | :--- |
-| Straight punch, then again | Jab, then cross | Jab, then cross | **Two-handed push** |
-| Hook spot | Hook | **Slicing elbow** | **Arm pull** |
-| Elbow spot | Elbow | **Chopping elbow** | **Quick push** |
-| Uppercut spot | Uppercut | **Rising elbow** | **Turning push** |
-| Body shot spot | Body shot | **Long knee** | **Body punch** |
-| Low hit | Low hit | Low hit | **Cut kick** |
-| High kick | High kick | **High shin kick** | **Spinning hook kick** |
-| Higher kick | High kick | **High shin kick** | **Axe kick** |
-| Straight kick | Front kick, called a push kick | **Teep** | **Quick kick** |
-| Lower kick | Lower kick, called a rib kick | **Rib shin kick** | **Back kick** |
-| Leg kick spot | Leg kick | **Low shin kick**, with a longer limp | **Cut kick** |
-| Stomp spot | Stomp | **Low shin kick** | **Cut kick** |
-| Hit in the air | Air punch | **Flying knee** | **Flying kick** |
-| Kick in the air | Flying kick | **Flying knee** | **Tornado kick** |
-| Grapple, 1 tap | Headbutt | **The clinch** | **Shove away** |
-| Grapple, 2 taps | Knee | **Clinch dump** | Knee |
-| Grapple, 3 taps | Flip | The same as 2 taps | Flip |
-| Surprise strikes | None | Spinning elbow | Double round kick |
+| Press | Street Fighting | Muay Thai | Taekwondo | Karate |
+| :--- | :--- | :--- | :--- | :--- |
+| Straight punch, then again | Jab, then cross | Jab, then cross | **Two-handed push** | **Lunge punch** |
+| Hook spot | Hook | **Slicing elbow** | **Arm pull** | **Knife hand** |
+| Elbow spot | Elbow | **Chopping elbow** | **Quick push** | **Spinning backhand** |
+| Uppercut spot | Uppercut | **Rising elbow** | **Turning push** | **Double punch** |
+| Body shot spot | Body shot | **Long knee** | **Body punch** | **Reverse punch** |
+| Low hit | Low hit | Low hit | **Cut kick** | Low hit |
+| High kick | High kick | **High shin kick** | **Spinning hook kick** | **Roundhouse kick** |
+| Higher kick | High kick | **High shin kick** | **Axe kick** | **Roundhouse kick** |
+| Straight kick | Front kick, called a push kick | **Teep** | **Quick kick** | **Snap kick** |
+| Lower kick | Lower kick, called a rib kick | **Rib shin kick** | **Back kick** | **Side kick** |
+| Leg kick spot | Leg kick | **Low shin kick**, with a longer limp | **Cut kick** | **Foot sweep** |
+| Stomp spot | Stomp | **Low shin kick** | **Cut kick** | **Foot sweep** |
+| Surprise strikes | None | Spinning elbow | Double round kick | None |
 
-Sweeps, slides, roll throws, ground and pound, and all defense are shared.
+Sweeps while crouching, slides and all defense are shared.
 
-| | Street Fighting | Muay Thai | Taekwondo |
-| :--- | ---: | ---: | ---: |
-| Walking speed | 100% | 88% | 108% |
-| Punch and elbow damage | 100% | 110% | 100% |
-| Kick and knee strike damage | 100% | 115% | 90% |
-| Stun from punches and elbows | 125% | 100% | 80% |
-| Limp from leg hits | 4.2 s | 6.5 s | 4.2 s |
-| Blocked kicks caught | 5% | 15% | 5% |
+| | Street Fighting | Muay Thai | Taekwondo | Karate |
+| :--- | ---: | ---: | ---: | ---: |
+| Walking speed | 100% | 88% | 108% | 98% |
+| Punch and elbow damage | 100% | 110% | 100% | 100% |
+| Kick and knee strike damage | 100% | 115% | 90% | 100% |
+| Stun from punches and elbows | 125% | 100% | 80% | 100% |
+| Limp from leg hits | 4.2 s | 6.5 s | 4.2 s | 4.2 s |
+| Blocked kicks caught | 5% | 15% | 5% | 8% |
 
 The damage in the tables below is before these percentages. Everything above is set in `src/data/styles.ts`, and the numbers are first guesses.
 
-### Muay Thai's clinch
+### In the air
 
-One tap of grapple locks both hands behind the opponent's neck, and the fighter keeps hold.
+Jump and press. The right stick has three choices on each side, and one air attack comes out per jump.
 
-- Any kick spot throws a **knee**, and any hit spot throws an **elbow**. Keep pressing for more.
-- Tapping grapple again **dumps** them on the ground. Rolling back does a roll throw instead.
-- The arc over both heads shows how much grip is left. It lasts `1.7` seconds, and each press by the held fighter takes `0.13` seconds off.
+| Press in the air | Street Fighting | Muay Thai | Taekwondo | Karate |
+| :--- | :--- | :--- | :--- | :--- |
+| Hit side, high | Hammer fist | **Flying elbow** | Hammer fist | Hammer fist |
+| Hit side, middle | Flying punch | Flying punch | Flying punch | Flying punch |
+| Hit side, low | Diving punch | Diving punch | Diving punch | Diving punch |
+| Kick side, high | Flying spin kick | Flying spin kick | **Tornado kick** | Flying spin kick |
+| Kick side, middle | Flying kick | **Flying knee** | Flying kick | Flying kick |
+| Kick side, low | Heel drop | Heel drop | Heel drop | Heel drop |
+
+- Jump and attack can be pressed together. The attack waits until the fighter is off the ground.
+- An air attack steers toward an opponent who is close, and can hit until the fighter lands.
+- With a keyboard, hold `W` for high or `S` for low.
+
+### Holding an opponent
+
+Tap or hold the right stick's center up close to grab. The fighter then keeps hold, and the right stick has three choices on each side.
+
+| Press while holding | Street Fighting | Muay Thai | Taekwondo | Karate |
+| :--- | :--- | :--- | :--- | :--- |
+| Hit side, high | Headbutt | Elbow | **Spin around** | Palm strike |
+| Hit side, middle | Gut punch | Elbow spike | **Shove away** | Gut punch |
+| Hit side, low | **Flip** | **Dump** | **Flip** | **Flip** |
+| Kick side, high | **Big knee** | Knee to the face | **Chin kick** | **Big knee** |
+| Kick side, middle | Knee | Knee | Knee | Knee |
+| Kick side, low | **Trip** | **Trip** | **Roll throw** | **Trip** |
+| Grab next to an opponent lying stunned | Ground and pound | Ground and pound | Ground and pound | **Punch down** |
+| Longest hold | 1.3 s | 1.7 s | 1.2 s | 1.2 s |
+
+- The moves in bold end the hold. After the others, the fighter keeps hold and can pick again.
+- The arc over both heads shows how much grip is left. Each press by the held fighter takes `0.13` seconds off.
 - When the grip runs out, the two are pushed apart. The fighter who was holding is open for `0.22` seconds.
+- Throws and trips wait until the hold is `0.26` seconds old, so the held fighter sees them coming.
+
+### Karate's lunge
+
+A lunge punch runs at the opponent from far away, hits once, and slides straight back out of reach. If it misses, the fighter is left open.
+
+A perfect block makes a karate fighter answer with a reverse punch by itself.
 
 ### Muay Thai's shin kicks
 
@@ -65,7 +94,7 @@ After a cut kick, quick kick or quick high kick, the front foot stays up for `38
 
 ### Off balance
 
-An arm pull drags the opponent forward, and a turning push spins them half around. Until they recover, about half a second later, they can't act and the next hit does 25% more damage.
+Taekwondo's arm pull drags the opponent forward. Its turning push, and spinning them around from a hold, turn them half around. Until they recover, about half a second later, they can't act and the next hit does 25% more damage.
 
 ## How strikes work
 
@@ -96,6 +125,11 @@ An arm pull drags the opponent forward, and a turning push spins them half aroun
 | Slicing elbow | `slicing_elbow` | Muay Thai: hit side, above the elbow | `U` | High | 10 | 56 ms | Cuts across the face. Short reach. |
 | Chopping elbow | `chopping_elbow` | Muay Thai: hit side, just above straight | `Y` | Mid | 14 | 104 ms | Slow, but fills the stun meter quickly. |
 | Body shot | `body_shot` | Hit side, below straight | `S`+`J` | Mid | 8 | 64 ms | Ducks under high attacks. Chains early. |
+| Lunge punch | `lunge_punch` | Karate: hit side, straight | `J` | Mid | 8 | 84 ms | Runs in from far away, then slides back out. |
+| Reverse punch | `reverse_punch` | Karate: hit side, below straight | `S`+`J` | Mid | 14 | 92 ms | A heavy punch to the body. Also answers a perfect block. |
+| Knife hand | `knife_hand` | Karate: hit side, above the elbow | `U` | High | 10 | 62 ms | A chop to the neck that fills the stun meter quickly. Chains early. |
+| Double punch | `double_punch` | Karate: hit side, top | `W`+`J` | High | 14 | 104 ms | Both fists at once, to the head and body. |
+| Spinning backhand | `spinning_backhand` | Karate: hit side, just above straight | `Y` | Mid | 11 | 96 ms | A full turn into the back of the fist. |
 | Low hit | `low_punch` | Hit side, bottom, or straight while crouching | `Ctrl`+`J` | Low | 7 | 56 ms | Ducks under high attacks. Chains early. |
 
 ## Pushes and pulls
@@ -125,12 +159,14 @@ These are taekwondo's hit side. They do little damage, and make room or an openi
 | High kick | `high_kick` | Kick side, top | `W`+`K` | High | 12 | 88 ms | Numbs the arm. |
 | Spinning hook kick | `hook_kick` | Taekwondo: kick side, top | `W`+`K` | High | 16 | 122 ms | Fills the stun meter quickly. |
 | Back kick | `back_kick` | Taekwondo: kick side, below straight | None | Mid | 15 | 104 ms | Pushes back further than any other kick. |
-| Roundhouse kick | `roundhouse_kick` | No style yet | None | High | 15 | 106 ms | Pushes the opponent well back and numbs the arm. |
+| Roundhouse kick | `roundhouse_kick` | Karate: kick side, top, or between high and straight | `W`+`K` or `O` | High | 15 | 106 ms | Pushes the opponent well back and numbs the arm. |
 | Axe kick | `axe_kick` | Taekwondo: kick side, between high and straight | `O` | High | 15 | 124 ms | The heel drops from above, so it reaches jumping opponents. Slow, but fills the stun meter quickly. |
 | Higher kick | `higher_kick` | Kick side, between high and straight | `O` | High | 14 | 102 ms | Reaches jumping opponents. Numbs the arm. |
 | Lower kick | `lower_kick` | Kick side, below straight | None | Mid | 9 | 70 ms | Hits the ribs. Chains early. |
-| Side kick | `side_kick` | No style yet | None | Mid | 13 | 92 ms | Long, and pushes well back. |
+| Snap kick | `snap_kick` | Karate: kick side, straight | `K` | Mid | 9 | 58 ms | Quick, and back on the ground fast. Chains early. |
+| Side kick | `side_kick` | Karate: kick side, below straight | None | Mid | 13 | 92 ms | Long, and pushes well back. |
 | Cut kick | `cut_kick` | Taekwondo: kick side, near the bottom, or hit side, bottom | `M`, `N` or `Ctrl`+`J` | Low | 6 | 50 ms | Stops someone stepping in. The front foot stays up afterwards. Chains early. |
+| Foot sweep | `foot_sweep` | Karate: kick side, near the bottom | `M` or `N` | Low | 7 | 98 ms | Knocks them down, stunned for up to `1` second. Grab next to them to punch down. |
 | Leg kick | `leg_kick` | Kick side, near the bottom | `M` | Low | 8 | 64 ms | Causes a limp. Chains early. |
 | Sweep | `low_sweep` | Straight, lower or leg kick while crouching | `S`+`K` or `Ctrl`+`K` | Low | 10 | 88 ms | Knocks down and causes a limp. Ducks under high attacks. |
 | Stomp | `stomp` | Kick side, bottom | `N` | Low | 9 | 54 ms | Short reach, but fills the stun meter quickly. Chains early. |
@@ -139,10 +175,15 @@ These are taekwondo's hit side. They do little damage, and make room or an openi
 
 | Move | Code name | Touch | Keyboard | Height | Damage | Startup | Notes |
 | :--- | :--- | :--- | :--- | :--- | ---: | ---: | :--- |
-| Air punch | `air_punch` | Any hit while in the air | `J`, `U` or `Y` while in the air | Mid | 9 | 50 ms | One air attack per jump. |
-| Flying kick | `air_kick` | Any kick while in the air | `K`, `O`, `M` or `N` while in the air | Mid | 12 | 58 ms | One air attack per jump. |
-| Flying knee | `flying_knee` | Muay Thai: any hit or kick while in the air | Any hit or kick key while in the air | Mid | 14 | 55 ms | Short reach, hard hit. |
-| Tornado kick | `tornado_kick` | Taekwondo: any kick while in the air | The same as a flying kick | Mid | 14 | 112 ms | A full turn that flies further forward than any other kick, but slow to come out. |
+| Hammer fist | `hammer_fist` | Hit side, high, in the air | `W`+`J` in the air | Mid | 13 | 150 ms | Both fists come down on the head. |
+| Flying elbow | `flying_elbow` | Muay Thai: hit side, high, in the air | `W`+`J` in the air | Mid | 15 | 140 ms | The elbow comes down on the head. Short reach. |
+| Flying punch | `air_punch` | Hit side, middle, in the air | `J` in the air | Mid | 9 | 50 ms | The quickest air attack. |
+| Diving punch | `dive_punch` | Hit side, low, in the air | `S`+`J` in the air | Low | 10 | 85 ms | Dives at the legs, under a standing block. Causes a limp. |
+| Flying spin kick | `flying_spin_kick` | Kick side, high, in the air | `W`+`K` in the air | Mid | 14 | 115 ms | A full turn with a long reach. |
+| Tornado kick | `tornado_kick` | Taekwondo: kick side, high, in the air | `W`+`K` in the air | Mid | 14 | 112 ms | A full turn that flies a long way forward. |
+| Flying kick | `air_kick` | Kick side, middle, in the air | `K` in the air | Mid | 12 | 58 ms | Straight out, with a long reach. |
+| Flying knee | `flying_knee` | Muay Thai: kick side, middle, in the air | `K` in the air | Mid | 14 | 55 ms | Short reach, hard hit. |
+| Heel drop | `heel_drop` | Kick side, low, in the air | `S`+`K` in the air | Mid | 16 | 165 ms | Goes up, then the heel comes down on them. The slowest and strongest air attack. |
 | Slide | `slide_attack` | Left stick down and forward | `S`+`A`/`D`, toward the opponent | Low | 10 | 65 ms | Knocks down and causes a limp. Ducks under high attacks. |
 
 ## Surprise strikes
@@ -153,35 +194,49 @@ Sometimes a standing strike comes out as a flashier one from the same style. The
 | :--- | :--- | :--- | :--- | ---: | :--- | ---: | ---: | :--- |
 | Spinning elbow | `spinning_elbow` | Muay Thai | Jab, cross, chopping elbow | 12% | Mid | 12 | 82 ms | Only when the opponent is within `64` pixels. |
 | Double round kick | `double_round_kick` | Taekwondo | Quick kick | 8% | Mid | 2 × 8 | 80 ms | One kick with each leg. |
-| Spinning backhand | `spinning_backhand` | None yet | None | 0% | Mid | 11 | 96 ms | Kept for mixed martial arts. |
 
 - Computer opponents get them as often as the player does.
 - Change the chances in each style's `surprises` in `src/data/styles.ts`.
 
 ## Grapples
 
-Grapples work up close and beat blocking. They miss an opponent who is jumping, dodging, knocked down, in the middle of an auto combo or already striking.
+A grab works up close and beats blocking. It misses an opponent who is jumping, dodging, knocked down, in the middle of an auto combo or already striking. [Holding an opponent](#holding-an-opponent) shows which style has which move.
 
-| Move | Code name | Touch | Keyboard | Damage | Effect |
-| :--- | :--- | :--- | :--- | ---: | :--- |
-| Headbutt | `headbutt` | Street Fighting: tap the right stick's center once | `G` | 10 | Knocks back. |
-| Shove away | `shove` | Taekwondo: tap once | `G` | 4 | Pushes them back into kicking range. |
-| Knee | `knee` | Street Fighting and Taekwondo: tap twice | `G` twice | 14 | Knocks back further. |
-| Clinch knee | `clinch_knee` | Muay Thai: any kick while holding the clinch | `K` while holding | 8 | Keeps hold. Repeat it until they break free. |
-| Clinch elbow | `clinch_elbow` | Muay Thai: any hit while holding the clinch | `J` while holding | 6 | Keeps hold. Quicker than the knee. |
-| Flip | `flip` | Street Fighting and Taekwondo: tap three times | `G` three times | 20 | Throws them over, then they lie stunned for up to `2` seconds. |
-| Clinch dump | `clinch_dump` | Muay Thai: tap again while holding the clinch | `G` twice | 14 | Turns them off their feet, then they lie stunned for up to `1.7` seconds. |
-| Roll throw | `roll_throw` | Tap, press again and hold, then roll back with either stick | Tap `G`, hold `G`, then `S`+`A`/`D` away from the opponent | 18 | Throws them behind you, then they lie stunned for up to `2` seconds. |
-| Ground and pound | `ground_pound` | Hold the center, then roll down and forward with either stick, next to an opponent lying stunned | Hold `G`, then `S`+`A`/`D` toward the opponent | 4 × 6 | Four punches from on top. |
+Tap or hold the right stick's center to grab, or press `G`. While holding, use the hit side or kick side, or `J` or `K`, with `W` for high and `S` for low.
 
-Computer opponents use the tap grapples from their style. They don't start roll throws or ground and pound yet.
+| Move | Code name | Press while holding | Damage | Effect |
+| :--- | :--- | :--- | ---: | :--- |
+| Headbutt | `headbutt` | Hit side, high | 9 | Keeps hold. |
+| Palm strike | `palm_strike` | Hit side, high | 8 | Keeps hold. |
+| Elbow | `clinch_elbow` | Hit side, high | 6 | Keeps hold. Quick. |
+| Spin around | `spin_pull` | Hit side, high | 4 | Turns them around, off balance. |
+| Gut punch | `gut_punch` | Hit side, middle | 6 | Keeps hold. Quick. |
+| Elbow spike | `elbow_spike` | Hit side, middle | 9 | Keeps hold. The elbow drops from above. |
+| Shove away | `shove` | Hit side, middle | 4 | Pushes them back into kicking range. |
+| Flip | `flip` | Hit side, low | 20 | Throws them over, then they lie stunned for up to `2` seconds. |
+| Dump | `clinch_dump` | Hit side, low | 14 | Turns them off their feet, then they lie stunned for up to `1.7` seconds. |
+| Big knee | `knee` | Kick side, high | 14 | Knocks them well back. |
+| Knee to the face | `face_knee` | Kick side, high | 11 | Keeps hold. Slower than the other knee. |
+| Chin kick | `chin_kick` | Kick side, high | 13 | Knocks them back. |
+| Knee | `clinch_knee` | Kick side, middle | 8 | Keeps hold. |
+| Trip | `trip` | Kick side, low | 10 | Puts them down, stunned for up to `1.3` seconds. |
+| Roll throw | `roll_throw` | Kick side, low | 18 | Throws them behind you, then they lie stunned for up to `2` seconds. |
+
+These come from a grab next to an opponent who is lying stunned:
+
+| Move | Code name | Style | Damage | Effect |
+| :--- | :--- | :--- | ---: | :--- |
+| Ground and pound | `ground_pound` | Street Fighting, Muay Thai and Taekwondo | 4 × 5 | Four punches from on top. |
+| Punch down | `down_punch` | Karate | 17 | One big punch. |
+
+Computer opponents use all of these, and break out of holds.
 
 ## Defense
 
 | Move | Touch | Keyboard | What it does |
 | :--- | :--- | :--- | :--- |
 | Block | Hold the right stick down | Hold `L` | Stops 90% of the damage at the right height. |
-| Perfect block | Block within `150` ms before the hit | The same, with `L` | No damage, and the attacker staggers. Computer opponents can't do this. |
+| Perfect block | Block within `150` ms before the hit | The same, with `L` | No damage, and the attacker staggers. A karate fighter hits back with a reverse punch. Computer opponents can't do this. |
 | Auto-guard | Automatic | Automatic | Each point of Intuition adds a 4.5% chance to block while standing or walking. Stops 70% of the damage. |
 | Dodge | None | Tap `L` | A quick step that attacks pass through. |
 | Roll | Left stick down and back | `S`+`A`/`D`, away from the opponent | Rolls away. Attacks pass through for most of it. |
@@ -192,10 +247,10 @@ Computer opponents use the tap grapples from their style. They don't start roll 
 
 | Move | Code name | Chance | Damage | Effect |
 | :--- | :--- | ---: | ---: | :--- |
-| Catch throw | `catch_throw` | 5% of blocked kicks, or 15% for Muay Thai | 10 | Grabs the kicker's foot and throws them back the way they came, onto the ground. |
+| Catch throw | `catch_throw` | 5% of blocked kicks, 8% for karate, or 15% for Muay Thai | 10 | Grabs the kicker's foot and throws them back the way they came, onto the ground. |
 
 - It is automatic while holding a block, and the blocker takes no damage.
-- It works on front, lower, high, higher, side, roundhouse, axe, back, hook, quick and quick high kicks, high and rib shin kicks, and teeps. Low kicks, stomps, slides, double round kicks and air attacks can't be caught, and auto-guard never catches.
+- It works on front, lower, high, higher, side, roundhouse, axe, back, hook, quick, quick high and snap kicks, high and rib shin kicks, and teeps. Low kicks, stomps, foot sweeps, slides, double round kicks and air attacks can't be caught, and auto-guard never catches.
 - Computer opponents can catch the player's kicks too.
 - Change the chance in each style's `kickCatchChance` in `src/data/styles.ts`.
 
@@ -208,6 +263,7 @@ Holding the right stick up, or pressing `I`, plays a whole combo from the fighte
 | Street Fighting | Jab, cross, hook, haymaker | 6 + 9 + 10 + 14 |
 | Muay Thai | Jab, cross, slicing elbow, low shin kick | 6 + 9 + 10 + 12 |
 | Taekwondo | Quick kick, quick high kick, cut kick, tornado kick | 6 + 7 + 5 + 15 |
+| Karate | Lunge punch, knife hand, snap kick, reverse punch | 8 + 10 + 9 + 12 |
 
 - The fighter steps in first, for `110` ms. That is the opponent's warning.
 - Each hit that lands leads straight to the next. The last one knocks the opponent down.
@@ -226,5 +282,6 @@ One strike only appears here:
 - Which style has which moves, surprise strikes, auto combos and the plans for computer opponents: `src/data/styles.ts`
 - Strikes: `src/sim/attackSpecs.ts`
 - How auto combos play: `src/sim/Fighter.ts`
-- Grapples and the catch throw: `GRAPPLE_MOVES` in `src/data/gameDesign.ts`, and `src/sim/GrappleSystem.ts`
+- What each choice does in a hold and in the air: `grapples` and `strikes` in `src/data/styles.ts`
+- Grapples and the catch throw: `HOLD` and `GRAPPLE_MOVES` in `src/data/gameDesign.ts`, and `src/sim/GrappleSystem.ts`
 - How each move is drawn: `src/entities/StickFighter.ts`

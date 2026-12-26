@@ -1,7 +1,7 @@
-import type { AttackKind, FightingStyle, GrappleMove, RightStickSector } from '../types';
+import type { AimSpot, AttackKind, FightingStyle, GrappleMove, RightStickSector } from '../types';
 
 /** Everything a strike press can ask for. Each style decides which strike comes out. */
-export type StrikeSlot = RightStickSector | 'air_punch' | 'air_kick';
+export type StrikeSlot = RightStickSector | `air_${AimSpot}`;
 
 /** A flashier strike that sometimes replaces one of a style's usual ones. */
 export interface SurpriseStrike {
@@ -26,7 +26,7 @@ export interface AutoComboSpec {
 export type AiOption = {
   weight: number;
   cooldownMs: number;
-} & ({ strike: RightStickSector; crouch?: boolean; then?: readonly RightStickSector[] } | { grappleTaps: number });
+} & ({ strike: RightStickSector; crouch?: boolean; then?: readonly RightStickSector[] } | { grab: true });
 
 export interface AiPlan {
   /** Added to the distance it likes to fight at. */
@@ -64,8 +64,14 @@ export interface StyleSpec {
    */
   raisedLeg?: readonly AttackKind[];
   surprises: readonly SurpriseStrike[];
-  /** Grapple moves for one, two and three taps, or a clinch that one tap starts. */
-  grapples: readonly [GrappleMove, GrappleMove, GrappleMove] | 'clinch';
+  /** What each choice does while holding an opponent. */
+  grapples: Readonly<Record<AimSpot, GrappleMove>>;
+  /** How long a hold lasts, if the opponent does nothing to break it. */
+  gripMs: number;
+  /** What a grab does next to an opponent lying stunned on the ground. */
+  groundMove: 'ground_pound' | 'down_punch';
+  /** Strike that answers a perfect block by itself. */
+  counter?: AttackKind;
   autoCombo: AutoComboSpec;
   ai: AiPlan;
 }
@@ -85,8 +91,12 @@ const BASIC_STRIKES: Readonly<Record<StrikeSlot, AttackKind>> = {
   leg_kick: 'leg_kick',
   low_sweep: 'low_sweep',
   stomp: 'stomp',
-  air_punch: 'air_punch',
-  air_kick: 'air_kick',
+  air_hit_high: 'hammer_fist',
+  air_hit_mid: 'air_punch',
+  air_hit_low: 'dive_punch',
+  air_kick_high: 'flying_spin_kick',
+  air_kick_mid: 'air_kick',
+  air_kick_low: 'heel_drop',
 };
 
 /** What each strike is called in the menu. */
@@ -98,7 +108,7 @@ export const STRIKE_NAMES: Readonly<Record<AttackKind, string>> = {
   uppercut: 'Uppercut',
   body_shot: 'Body shot',
   low_punch: 'Low hit',
-  air_punch: 'Air punch',
+  air_punch: 'Flying punch',
   spinning_backhand: 'Spinning backhand',
   spinning_elbow: 'Spinning elbow',
   front_kick: 'Push kick',
@@ -135,23 +145,42 @@ export const STRIKE_NAMES: Readonly<Record<AttackKind, string>> = {
   shin_high: 'High shin kick',
   shin_body: 'Rib shin kick',
   shin_low: 'Low shin kick',
+  flying_spin_kick: 'Flying spin kick',
+  heel_drop: 'Heel drop',
+  hammer_fist: 'Hammer fist',
+  dive_punch: 'Diving punch',
+  flying_elbow: 'Flying elbow',
+  lunge_punch: 'Lunge punch',
+  reverse_punch: 'Reverse punch',
+  knife_hand: 'Knife hand',
+  double_punch: 'Double punch',
+  snap_kick: 'Snap kick',
+  foot_sweep: 'Foot sweep',
 };
 
 export const GRAPPLE_NAMES: Readonly<Record<GrappleMove, string>> = {
   headbutt: 'Headbutt',
-  knee: 'Knee',
-  flip: 'Flip',
-  clinch_knee: 'Clinch knee',
-  clinch_elbow: 'Clinch elbow',
-  clinch_dump: 'Clinch dump',
+  gut_punch: 'Gut punch',
+  palm_strike: 'Palm strike',
+  clinch_elbow: 'Elbow',
+  elbow_spike: 'Elbow spike',
+  clinch_knee: 'Knee',
+  face_knee: 'Knee to the face',
+  knee: 'Big knee',
+  chin_kick: 'Chin kick',
   shove: 'Shove away',
+  spin_pull: 'Spin around',
+  trip: 'Trip',
+  flip: 'Flip',
+  clinch_dump: 'Dump',
   roll_throw: 'Roll throw',
   ground_pound: 'Ground and pound',
+  down_punch: 'Punch down',
   catch_throw: 'Catch and throw',
 };
 
 /** The order of the picker. The first one is where new players start. */
-export const STYLE_IDS: readonly FightingStyle[] = ['street', 'muay_thai', 'taekwondo'];
+export const STYLE_IDS: readonly FightingStyle[] = ['street', 'muay_thai', 'taekwondo', 'karate'];
 
 /**
  * What makes each style its own. The numbers here, and the plans for computer opponents, are
@@ -172,7 +201,16 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     strikes: { ...BASIC_STRIKES, higher_kick: 'high_kick' },
     followUps: { jab: 'cross' },
     surprises: [],
-    grapples: ['headbutt', 'knee', 'flip'],
+    grapples: {
+      hit_high: 'headbutt',
+      hit_mid: 'gut_punch',
+      hit_low: 'flip',
+      kick_high: 'knee',
+      kick_mid: 'clinch_knee',
+      kick_low: 'trip',
+    },
+    gripMs: 1300,
+    groundMove: 'ground_pound',
     autoCombo: {
       name: 'Haymaker Combo',
       moves: ['jab', 'cross', 'hook', 'haymaker'],
@@ -191,7 +229,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
         { weight: 10, cooldownMs: 560, strike: 'body_shot' },
         { weight: 9, cooldownMs: 600, strike: 'stomp' },
         { weight: 9, cooldownMs: 680, strike: 'low_sweep', crouch: true },
-        { weight: 6, cooldownMs: 900, grappleTaps: 1 },
+        { weight: 10, cooldownMs: 900, grab: true },
       ],
       mid: [
         { weight: 60, cooldownMs: 580, strike: 'straight_kick' },
@@ -224,14 +262,23 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       lower_kick: 'shin_body',
       leg_kick: 'shin_low',
       stomp: 'shin_low',
-      air_punch: 'flying_knee',
-      air_kick: 'flying_knee',
+      air_hit_high: 'flying_elbow',
+      air_kick_mid: 'flying_knee',
     },
     followUps: { jab: 'cross' },
     surprises: [
       { replaces: ['jab', 'cross', 'chopping_elbow'], strike: 'spinning_elbow', chance: 0.12, withinPx: 64 },
     ],
-    grapples: 'clinch',
+    grapples: {
+      hit_high: 'clinch_elbow',
+      hit_mid: 'elbow_spike',
+      hit_low: 'clinch_dump',
+      kick_high: 'face_knee',
+      kick_mid: 'clinch_knee',
+      kick_low: 'trip',
+    },
+    gripMs: 1700,
+    groundMove: 'ground_pound',
     autoCombo: {
       name: 'Low Kick Combo',
       moves: ['jab', 'cross', 'slicing_elbow', 'shin_low'],
@@ -250,7 +297,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
         { weight: 13, cooldownMs: 570, strike: 'body_shot' },
         { weight: 16, cooldownMs: 550, strike: 'leg_kick' },
         { weight: 10, cooldownMs: 590, strike: 'lower_kick' },
-        { weight: 24, cooldownMs: 790, grappleTaps: 1 },
+        { weight: 24, cooldownMs: 790, grab: true },
       ],
       mid: [
         { weight: 28, cooldownMs: 590, strike: 'straight_kick' },
@@ -287,13 +334,21 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       lower_kick: 'back_kick',
       leg_kick: 'cut_kick',
       stomp: 'cut_kick',
-      air_punch: 'air_kick',
-      air_kick: 'tornado_kick',
+      air_kick_high: 'tornado_kick',
     },
     followUps: {},
     raisedLeg: ['cut_kick', 'quick_kick', 'quick_high_kick'],
     surprises: [{ replaces: ['quick_kick'], strike: 'double_round_kick', chance: 0.08 }],
-    grapples: ['shove', 'knee', 'flip'],
+    grapples: {
+      hit_high: 'spin_pull',
+      hit_mid: 'shove',
+      hit_low: 'flip',
+      kick_high: 'chin_kick',
+      kick_mid: 'clinch_knee',
+      kick_low: 'roll_throw',
+    },
+    gripMs: 1200,
+    groundMove: 'ground_pound',
     autoCombo: {
       name: 'Tornado Combo',
       moves: ['quick_kick', 'quick_high_kick', 'cut_kick', 'tornado_kick'],
@@ -312,7 +367,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
         { weight: 10, cooldownMs: 700, strike: 'uppercut', then: ['high_kick'] },
         { weight: 8, cooldownMs: 600, strike: 'body_shot' },
         { weight: 14, cooldownMs: 600, strike: 'leg_kick', then: ['leg_kick', 'leg_kick'] },
-        { weight: 6, cooldownMs: 900, grappleTaps: 1 },
+        { weight: 16, cooldownMs: 860, grab: true },
       ],
       mid: [
         { weight: 40, cooldownMs: 640, strike: 'straight_kick', then: ['straight_kick', 'straight_kick'] },
@@ -322,6 +377,72 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
         { weight: 14, cooldownMs: 820, strike: 'higher_kick' },
       ],
       antiAir: 'higher_kick',
+    },
+  },
+  karate: {
+    id: 'karate',
+    label: 'Karate',
+    summary:
+      'Stand still, then lunge in from far away, land one clean punch and slide back out. A well-timed block hits back by itself.',
+    walkSpeed: 0.98,
+    punchDamage: 1,
+    kickDamage: 1,
+    punchStun: 1,
+    limpMs: 4200,
+    kickCatchChance: 0.08,
+    strikes: {
+      ...BASIC_STRIKES,
+      uppercut: 'double_punch',
+      hook: 'knife_hand',
+      elbow: 'spinning_backhand',
+      straight_punch: 'lunge_punch',
+      body_shot: 'reverse_punch',
+      high_kick: 'roundhouse_kick',
+      higher_kick: 'roundhouse_kick',
+      straight_kick: 'snap_kick',
+      lower_kick: 'side_kick',
+      leg_kick: 'foot_sweep',
+      stomp: 'foot_sweep',
+    },
+    followUps: {},
+    surprises: [],
+    grapples: {
+      hit_high: 'palm_strike',
+      hit_mid: 'gut_punch',
+      hit_low: 'flip',
+      kick_high: 'knee',
+      kick_mid: 'clinch_knee',
+      kick_low: 'trip',
+    },
+    gripMs: 1200,
+    groundMove: 'down_punch',
+    counter: 'reverse_punch',
+    autoCombo: {
+      name: 'One Point Combo',
+      moves: ['lunge_punch', 'knife_hand', 'snap_kick', 'reverse_punch'],
+      finisherDamage: 12,
+      callout: 'IPPON!',
+    },
+    ai: {
+      spacingPx: 28,
+      closeRangePx: 92,
+      midRangePx: 215,
+      midChance: 0.045,
+      close: [
+        { weight: 18, cooldownMs: 600, strike: 'hook', then: ['body_shot'] },
+        { weight: 17, cooldownMs: 740, strike: 'body_shot' },
+        { weight: 12, cooldownMs: 680, strike: 'uppercut' },
+        { weight: 10, cooldownMs: 660, strike: 'elbow' },
+        { weight: 16, cooldownMs: 640, strike: 'straight_kick', then: ['hook'] },
+        { weight: 14, cooldownMs: 700, strike: 'leg_kick' },
+        { weight: 13, cooldownMs: 780, grab: true },
+      ],
+      mid: [
+        { weight: 60, cooldownMs: 740, strike: 'straight_punch' },
+        { weight: 14, cooldownMs: 680, strike: 'lower_kick' },
+        { weight: 14, cooldownMs: 780, strike: 'high_kick' },
+      ],
+      antiAir: 'uppercut',
     },
   },
 };
@@ -336,6 +457,8 @@ export function describeMoves(style: FightingStyle): { label: string; moves: str
     });
     return [...new Set(names)].join(', ');
   };
+  const held = (spots: readonly AimSpot[]): string =>
+    spots.map((spot) => GRAPPLE_NAMES[grapples[spot]]).join(', ');
   const lines = [
     {
       label: 'Hits, top to bottom',
@@ -345,10 +468,10 @@ export function describeMoves(style: FightingStyle): { label: string; moves: str
       label: 'Kicks, top to bottom',
       moves: list(['high_kick', 'higher_kick', 'straight_kick', 'lower_kick', 'leg_kick', 'stomp']),
     },
-    { label: 'In the air', moves: list(['air_punch', 'air_kick']) },
-    grapples === 'clinch'
-      ? { label: 'Grab and hold on', moves: 'Kick for knees, hit for elbows, tap again to dump' }
-      : { label: 'Grab, 1 to 3 taps', moves: grapples.map((move) => GRAPPLE_NAMES[move]).join(', ') },
+    { label: 'Air hits: high, middle, low', moves: list(['air_hit_high', 'air_hit_mid', 'air_hit_low']) },
+    { label: 'Air kicks: high, middle, low', moves: list(['air_kick_high', 'air_kick_mid', 'air_kick_low']) },
+    { label: 'Holding, hit side', moves: held(['hit_high', 'hit_mid', 'hit_low']) },
+    { label: 'Holding, kick side', moves: held(['kick_high', 'kick_mid', 'kick_low']) },
     {
       label: 'Auto combo, hold up',
       moves: autoCombo.moves.map((kind) => STRIKE_NAMES[kind]).join(', '),

@@ -44,7 +44,18 @@ export type AttackKind =
   | 'long_knee'
   | 'shin_high'
   | 'shin_body'
-  | 'shin_low';
+  | 'shin_low'
+  | 'flying_spin_kick'
+  | 'heel_drop'
+  | 'hammer_fist'
+  | 'dive_punch'
+  | 'flying_elbow'
+  | 'lunge_punch'
+  | 'reverse_punch'
+  | 'knife_hand'
+  | 'double_punch'
+  | 'snap_kick'
+  | 'foot_sweep';
 
 /**
  * How a push or pull leaves its target off balance: dragged forward, or turned half around. They
@@ -73,26 +84,31 @@ export type FighterAction =
   | 'victory';
 
 /**
- * Close-range moves. Holding grapple and rolling starts a roll throw or a ground and pound, a block
- * sometimes turns into a catch throw, and taps choose the rest, depending on the style.
+ * Close-range moves. Most are chosen while holding an opponent, depending on the style. The last
+ * three start in other ways: next to an opponent stunned on the ground, or from a block.
  */
 export type GrappleMove =
   | 'headbutt'
-  | 'knee'
-  | 'flip'
-  | 'clinch_knee'
+  | 'gut_punch'
+  | 'palm_strike'
   | 'clinch_elbow'
-  | 'clinch_dump'
+  | 'elbow_spike'
+  | 'clinch_knee'
+  | 'face_knee'
+  | 'knee'
+  | 'chin_kick'
   | 'shove'
+  | 'spin_pull'
+  | 'trip'
+  | 'flip'
+  | 'clinch_dump'
   | 'roll_throw'
   | 'ground_pound'
+  | 'down_punch'
   | 'catch_throw';
 
-/** What a fighter can do next while holding someone in a clinch. */
-export type ClinchPress = 'knee' | 'elbow' | 'dump';
-
-/** A held grapple button, and whether the press came straight after a tap. */
-export type GrappleHold = 'held' | 'after_tap';
+/** The six choices in a hold, and in the air: high, middle or low, on the hit side or kick side. */
+export type AimSpot = 'hit_high' | 'hit_mid' | 'hit_low' | 'kick_high' | 'kick_mid' | 'kick_low';
 
 export type RightStickSector =
   | 'uppercut'
@@ -109,7 +125,7 @@ export type RightStickSector =
   | 'low_sweep'
   | 'stomp';
 
-export type FightingStyle = 'street' | 'muay_thai' | 'taekwondo';
+export type FightingStyle = 'street' | 'muay_thai' | 'taekwondo' | 'karate';
 export type GameMode = 'arena' | 'horde' | 'online';
 export type SkillStat = 'speed' | 'strength' | 'endurance' | 'intuition';
 
@@ -159,11 +175,7 @@ export interface InputState {
   rightStickAttack?: RightStickSector | null;
   downDiagonalJustPressed?: boolean;
   specialHoldProgress?: number;
-  /** Grapple taps since the last frame. */
-  grappleTaps?: number;
-  grappleHold?: GrappleHold | null;
-  /** Side of the screen the grapple thumb just rolled to, level or downward, while holding. */
-  grappleRoll?: -1 | 1 | null;
+  grabJustPressed?: boolean;
 }
 
 export interface StageConfig {
@@ -189,6 +201,8 @@ export interface AttackBox {
   stunDamage?: number;
   knocksDown?: boolean;
   stumble?: Stumble;
+  /** Leaves the opponent lying stunned on the ground for this long. */
+  floorStunMs?: number;
   /** Moves a blocking opponent back just as far. */
   pushesGuard?: boolean;
   /** Share of the damage that gets through a held block, when it isn't the usual one. */

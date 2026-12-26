@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { SparringAI } from '../ai/SparringAI';
-import { BASE_MAX_HP, GRAPPLE_MOVES, SPECIAL_COST } from '../data/gameDesign';
+import { BASE_MAX_HP, SPECIAL_COST } from '../data/gameDesign';
 import { STYLE_IDS, STYLES, type StrikeSlot } from '../data/styles';
 import type { AttackKind, FightingStyle, RightStickSector } from '../types';
 import { ATTACK_SPECS } from './attackSpecs';
-import { FightSim, type FightEvent } from './FightSim';
+import { FightSim } from './FightSim';
 import { STEP_SEC } from './FixedStepper';
 import { seededRandom } from './random';
 import { addFighter, noLuck, press, run, STAGE } from './testHelpers';
@@ -37,16 +37,6 @@ describe('styles', () => {
       expect(b.hp).toBeLessThan(BASE_MAX_HP);
     },
   );
-
-  it.each(STYLE_IDS)('%s has its own attack in the air', (style) => {
-    const { sim, a } = duel(style, 90);
-    run(sim, 1, { a: press({ jumpJustPressed: true }) });
-    run(sim, 22);
-    run(sim, 2, { a: press({ kickJustPressed: true }) });
-    expect(a.currentAttack?.kind).toBe(STYLES[style].strikes.air_kick);
-    expect(run(sim, 40)).toMatchObject([{ type: 'strike' }]);
-    expect(a.action).toBe('idle');
-  });
 
   it('keeps the leg up for low, middle and high kicks from one spot', () => {
     const { sim, a, b } = duel('taekwondo', 76);
@@ -119,69 +109,38 @@ describe('styles', () => {
     expect([b.stumble, b.facing]).toEqual([null, -1]);
   });
 
-  it('gives each style its own grapples', () => {
-    for (const style of STYLE_IDS) {
-      const { grapples } = STYLES[style];
-      (grapples === 'clinch' ? [] : grapples).forEach((move, i) => {
-        const { sim, b } = duel(style, 60);
-        const events = run(sim, 80, { a: press({ grappleTaps: i + 1 }) });
-        expect(events.at(-1)).toMatchObject({ type: 'grapple', move, isLastHit: true });
-        expect(b.hp).toBe(BASE_MAX_HP - GRAPPLE_MOVES[move].damage * events.length);
-        expect(b.y).toBeLessThanOrEqual(STAGE.groundY);
-      });
-    }
-  });
+  describe('karate', () => {
+    const LUNGE = press({ rightStickAttack: 'straight_punch' });
 
-  describe('the clinch', () => {
-    const TAP = press({ grappleTaps: 1 });
-    const KNEE = press({ kickJustPressed: true });
-    const ELBOW = press({ punchJustPressed: true });
-    const landed = (events: FightEvent[]): string[] =>
-      events.map((event) => (event.type === 'grapple' ? event.move : event.type));
+    it('lunges in from far away, then slides back out', () => {
+      const { sim, a, b } = duel('karate', 280);
+      const events = run(sim, 40, { a: LUNGE });
+      expect(events).toMatchObject([{ type: 'strike', attack: { kind: 'lunge_punch' } }]);
+      expect(a.x).toBeGreaterThan(-60);
+      expect(b.x - a.x).toBeGreaterThan(110);
+      const plain = duel('street', 280);
+      expect(run(plain.sim, 40, { a: LUNGE })).toEqual([]);
+    });
 
-    function clinch() {
-      const setup = duel('muay_thai', 60);
-      expect(landed(run(setup.sim, 10, { a: TAP }))).toEqual(['clinch']);
-      return setup;
-    }
-
-    it('holds on while knees and elbows land, then ends in a dump', () => {
-      const { sim, a, b } = clinch();
-      expect(landed(run(sim, 26, { a: KNEE }))).toEqual(['clinch_knee']);
-      expect(landed(run(sim, 20, { a: ELBOW }))).toEqual(['clinch_elbow']);
-      expect([a.action, b.action]).toEqual(['grapple', 'grabbed']);
-      const events = run(sim, 45, { a: TAP });
-      expect(events).toMatchObject([{ type: 'grapple', move: 'clinch_dump', isLastHit: true }]);
+    it('sweeps the foot, then punches down', () => {
+      const { sim, a, b } = duel('karate', 70);
+      run(sim, 45, { a: press({ rightStickAttack: 'leg_kick' }) });
       expect(b.isFloored).toBe(true);
-      expect(BASE_MAX_HP - b.hp).toBe(8 + 6 + 14);
-      expect(a.clinchGrip).toBeNull();
+      expect(a.action).toBe('idle');
+      const events = run(sim, 60, { a: press({ grabJustPressed: true }) });
+      expect(events).toMatchObject([{ type: 'grapple', move: 'down_punch' }]);
     });
 
-    it('breaks on its own, and sooner when the held fighter keeps pressing', () => {
-      const stepsToBreak = (pressEvery: number): number => {
-        const { sim, a, b } = clinch();
-        let steps = 0;
-        while (b.action === 'grabbed' && steps < 200) {
-          const isPress = steps % pressEvery === 0;
-          run(sim, 1, isPress ? { b: ELBOW } : {});
-          steps += 1;
-        }
-        expect(a.action).toBe('hitstun');
-        run(sim, 30);
-        expect([a.action, b.action]).toEqual(['idle', 'idle']);
-        expect(b.x - a.x).toBeGreaterThan(60);
-        return steps;
-      };
-      const alone = stepsToBreak(Infinity);
-      expect(alone).toBeGreaterThan(80);
-      expect(stepsToBreak(10)).toBeLessThan(alone * 0.65);
-    });
-
-    it('ends when the held fighter is knocked out', () => {
-      const { sim, a, b } = clinch();
-      b.hp = 5;
-      run(sim, 40, { a: KNEE });
-      expect([a.action, b.action]).toEqual(['idle', 'ko']);
+    it('answers a perfect block by itself', () => {
+      const sim = new FightSim(STAGE, { random: noLuck });
+      const a = addFighter(sim, 'a', 1, -35, { style: 'karate', canPerfectBlock: true });
+      const b = addFighter(sim, 'b', 2, 35);
+      const events = run(sim, 40, { a: press({}), b: press({ punchJustPressed: true }) }, { a: press({ blockHeld: true }) });
+      expect(events).toMatchObject([
+        { type: 'strike', result: { perfectBlock: true } },
+        { type: 'strike', attacker: { id: 'a' }, attack: { kind: 'reverse_punch' } },
+      ]);
+      expect([a.hp, b.hp < BASE_MAX_HP]).toEqual([BASE_MAX_HP, true]);
     });
   });
 
@@ -313,18 +272,20 @@ function spar(styles: readonly [FightingStyle, FightingStyle], seed: number, use
 describe('computer opponents', () => {
   it('use what makes their style different', () => {
     const signature: Record<FightingStyle, string[]> = {
-      street: ['jab', 'cross', 'hook', 'uppercut', 'stomp', 'headbutt', 'combo'],
+      street: ['jab', 'cross', 'hook', 'uppercut', 'stomp', 'headbutt', 'gut_punch', 'flip', 'combo'],
+      karate: ['lunge_punch', 'reverse_punch', 'knife_hand', 'double_punch', 'spinning_backhand', 'snap_kick',
+        'foot_sweep', 'side_kick', 'roundhouse_kick', 'down_punch', 'combo'],
       muay_thai: ['teep', 'slicing_elbow', 'chopping_elbow', 'rising_elbow', 'long_knee', 'shin_low',
         'shin_body', 'shin_high', 'clinch_knee', 'clinch_elbow', 'clinch_dump', 'combo'],
       taekwondo: ['two_hand_push', 'arm_pull', 'quick_push', 'shoulder_push', 'cut_kick', 'quick_kick',
-        'quick_high_kick', 'back_kick', 'hook_kick', 'axe_kick', 'tornado_kick', 'combo'],
+        'quick_high_kick', 'back_kick', 'hook_kick', 'axe_kick', 'clinch_knee', 'combo'],
     };
     for (const style of STYLE_IDS) {
       const used = new Set<string>();
       for (let seed = 1; seed <= 12; seed++) {
         spar([style, 'street'], seed, used);
       }
-      expect([...used]).toEqual(expect.arrayContaining(signature[style]));
+      expect(signature[style].filter((move) => !used.has(move)), style).toEqual([]);
     }
   });
 
@@ -332,6 +293,9 @@ describe('computer opponents', () => {
     ['street', 'muay_thai'],
     ['street', 'taekwondo'],
     ['muay_thai', 'taekwondo'],
+    ['street', 'karate'],
+    ['muay_thai', 'karate'],
+    ['taekwondo', 'karate'],
   ] as const)('%s and %s are close to an even match', (a, b) => {
     const fights = 120;
     let wins = 0;

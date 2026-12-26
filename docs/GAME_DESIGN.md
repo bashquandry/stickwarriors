@@ -23,7 +23,8 @@ Every round asks the player to balance immediate tactical power against permanen
   - **Right stick, kick side** (top to bottom): high, higher, straight, lower, leg kick (sweep while crouching), stomp.
   - **Right stick, hit side** (bottom to top): low hit, body shot, straight punch, elbow, hook, uppercut.
   - **Hold up** for an auto combo. **Down** blocks. Letting go returns the stick to the center, which is neutral.
-  - **Tap the center** up close to grapple (`G` on a keyboard). The center lights up when the opponent is in range.
+  - **In the air, and while holding an opponent**, each side has just three choices: high, middle and low.
+  - **Tap or hold the center** up close to grab (`G` on a keyboard). The thumb can slide straight from there to a choice. The center lights up when the opponent is in range.
   - The sticks show icons only: fist, foot, explosion, shield and grabbing hand. The full move list is in the menu.
 - **Special-Ready Flames**: hand-drawn flames surround any fighter with an auto combo ready.
 - **Menu**: the style picker comes first, with what each spot on the right stick does in that style. Below it are the modes, the fighter's look and the controls. It opens by itself until a player has picked a style.
@@ -64,12 +65,13 @@ A style decides which move each press gives, how strong it is, and how the fight
 | **Street Fighting** | Rough punches up close that fill the stun meter | Long-range kicks |
 | **Muay Thai** | A clinch it stays in for knees and elbows, and shin kicks that hurt through a block | Slow feet and slow kicks, so quick opponents |
 | **Taekwondo** | Pushes and pulls that set up kicks, and a front leg that stays up between them | Little damage up close, so anyone who gets past the pushes |
+| **Karate** | A lunge from far away that lands one clean punch and slides back out, and a block that hits back | Anyone who stays close, since a missed lunge leaves it open |
 
-- **Stance**: street fighters hunch forward, Muay Thai fighters stand tall with a high guard and a tapping front foot, and taekwondo fighters hop side-on with low hands.
+- **Stance**: street fighters hunch forward, Muay Thai fighters stand tall with a high guard and a tapping front foot, taekwondo fighters hop side-on with low hands, and karate fighters stand still in a long, low stance.
 - **Auto combos**: each style has one for now. The camera moves in while it lands, and the last hit gets a big drawing. Up to three more per style will come with ranks.
 - **Computer opponents** follow their style's plan: how far away they like to be, and how often they use each move. The Arena rival gets a random style each match, and so does every Horde enemy.
 - **Balance**: `src/sim/styles.test.ts` plays 120 fights between computer opponents for each pair of styles, and fails if one wins more than 65% of them. It catches big problems only. Only real play shows what is fun.
-- **Later**: karate, jujitsu and mixed martial arts, a 1v1 tournament with ranks, and more to wear.
+- **Later**: jujitsu and mixed martial arts, a 1v1 tournament with ranks, and more to wear.
 
 ### 1.6 Dynamic 2D Stage Structures & Living 5-Layer Notebook Parallax
 - **Two Distinct 2D Obstacle Archetypes (`ObstacleField`)**:
@@ -91,29 +93,16 @@ A style decides which move each press gives, how strong it is, and how the fight
   - **Arm Disable (`ARM NUMB` — `uppercut` / `high_kick`, `3.6s`)**: `-30%` punch damage with jittery hurt-arm spark ticks.
 
 ### 1.9 Grapples
-The first tap grabs at once. The hold waits `240ms` for each further tap, then plays the matching move. Values live in `GRAPPLE` and `GRAPPLE_MOVES` in `src/data/gameDesign.ts`.
+A tap or a hold on the center grabs at once, and the fighter keeps hold. While holding, the hit side and the kick side each have a high, middle and low choice. There are no tap counts or rolls to remember. Each style's choices are in `grapples` in `src/data/styles.ts`, and the tables are in [Fight moves](FIGHT_MOVES.md#holding-an-opponent).
 
-| Taps | Street Fighting | Muay Thai | Taekwondo |
-| :--- | :--- | :--- | :--- |
-| 1 | Headbutt | The clinch | Shove away |
-| 2 | Knee | Clinch dump | Knee |
-| 3 | Flip | Clinch dump | Flip |
-
-Holding grapple and rolling starts two more moves. The roll can be on the left stick (down-back or down-forward) or with the thumb that's holding the center.
-
-| Input | Move | Damage | Effect | Planned tier |
-| :--- | :--- | :--- | :--- | :--- |
-| Tap, press again within `300ms` and hold, then roll back | Roll throw | `18` | Rolls backward and throws the opponent overhead; weaker with a limp | 2 |
-| Hold, then roll down-forward near a stunned opponent on the ground | Ground and pound | `4 × 6` | Gets on top, punches four times, steps off; weaker with a numb arm | 2 |
-
-- The Muay Thai clinch doesn't wait for taps. The fighter holds on for up to `1.7s`, each press throws a knee or an elbow, and the held fighter presses anything to break free sooner. Values live in `CLINCH` in `src/data/gameDesign.ts`.
-- For the other styles, holding after a tap also keeps an opponent in the clinch, for up to `1s`.
-- The flip and the roll throw leave the opponent stunned on the ground for `2s`, and the clinch dump for `1.7s`. Ordinary strikes still miss them there; only a ground and pound reaches them.
-- With no room behind, both throws land the opponent in front instead.
-- If no one is in range, the roll, slide or strike happens as usual.
+- Light hits keep the hold, so they can be repeated. Throws, trips and big hits end it.
+- A hold lasts `1.2s` to `1.7s`, longest for Muay Thai. The held fighter presses anything to break free sooner. Values live in `HOLD` in `src/data/gameDesign.ts`.
+- Throws leave the opponent stunned on the ground for up to `2s`, and trips for `1.3s`. Ordinary strikes miss them there. A grab next to them starts a ground and pound, or karate's punch down.
+- While holding, tapping the center again does nothing.
+- With no room behind, a flip or roll throw lands the opponent in front instead.
 - Grabs beat blocking. They miss an opponent who is jumping, dodging, knocked down, in the middle of an auto combo, or already striking.
 - After a grapple lands, that fighter can't be grabbed again for `1.1s`.
-- Computer opponents use the tap grapples only.
+- Computer opponents use every grapple, and break out of holds.
 - While blocking, a fighter sometimes catches a kick and throws the kicker back. See [Fight moves](FIGHT_MOVES.md), which lists every move.
 
 ### 1.10 Fight Simulation

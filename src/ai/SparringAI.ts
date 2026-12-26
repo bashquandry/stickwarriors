@@ -1,4 +1,5 @@
-import type { InputState, RightStickSector } from '../types';
+import { GRAPPLE_MOVES } from '../data/gameDesign';
+import type { AimSpot, InputState, RightStickSector } from '../types';
 import { STYLES, type AiOption, type AiPlan } from '../data/styles';
 import type { Fighter } from '../sim/Fighter';
 import { ATTACK_SPECS } from '../sim/attackSpecs';
@@ -12,9 +13,21 @@ type FootsiePhase = 'engage' | 'skirmish' | 'retreat' | 'breather';
 const LOW_SKILL_COOLDOWN = 1.2;
 /** Below this skill, it only throws single strikes. */
 const CHAIN_SKILL = 0.5;
-/** How often it presses in a clinch, held and holding. (GUESSED) */
+/** How often it presses in a hold, held and holding. (GUESSED) */
 const STRUGGLES_PER_SEC = 4;
-const CLINCH_PRESSES_PER_SEC = 5;
+const HOLD_PRESSES_PER_SEC = 5;
+/** How often it goes for an opponent lying stunned at its feet. (GUESSED) */
+const FOLLOW_DOWN_PER_SEC = 1.2;
+
+/** Where to press for each choice in a hold or in the air. */
+const HOLD_SPOTS: readonly (readonly [AimSpot, RightStickSector])[] = [
+  ['hit_high', 'hook'],
+  ['hit_mid', 'straight_punch'],
+  ['hit_low', 'body_shot'],
+  ['kick_high', 'high_kick'],
+  ['kick_mid', 'straight_kick'],
+  ['kick_low', 'leg_kick'],
+];
 
 export class SparringAI {
   private mode: SparringMode;
@@ -249,6 +262,16 @@ export class SparringAI {
       return input;
     }
 
+    if (
+      opponent.isFloored &&
+      self.isGrounded &&
+      dist <= 110 &&
+      this.random() < dt * FOLLOW_DOWN_PER_SEC * this.skill
+    ) {
+      input.grabJustPressed = true;
+      return input;
+    }
+
     // 3. The rest of a string, such as a cross after a jab
     if (this.followUps.length > 0) {
       this.comboFollowupMs -= dtMs;
@@ -268,7 +291,7 @@ export class SparringAI {
     if (!self.isGrounded) {
       input.moveX = dirToOpponent * 0.85;
       if (dist <= 118 && self.vy > -240 && this.attackCooldownMs <= 120) {
-        input.kickJustPressed = true;
+        input.rightStickAttack = HOLD_SPOTS[Math.floor(this.random() * HOLD_SPOTS.length)][1];
         this.attackCooldownMs = 620;
       }
       return input;
@@ -289,7 +312,7 @@ export class SparringAI {
         if (dist > this.desiredSpacing + 14) {
           input.moveX = dirToOpponent;
           // Occasional leap-in from mid-far distance for dynamic vertical camera & dropkicks
-          if (dist > 185 && dist < 290 && this.attackCooldownMs <= 0 && this.random() < dt * 0.9) {
+          if (dist > 185 && dist < 290 && this.attackCooldownMs <= 0 && this.random() < dt * 1.4) {
             input.jumpJustPressed = true;
             return input;
           }
@@ -391,23 +414,22 @@ export class SparringAI {
     return input;
   }
 
-  /** Works a clinch it holds, or struggles out of a grapple it's caught in. */
+  /** Works a hold it has, or struggles out of a grapple it's caught in. */
   private pressInGrapple(input: InputState, dt: number, self: Fighter): void {
     if (self.action === 'grabbed') {
       input.punchJustPressed = this.random() < dt * STRUGGLES_PER_SEC * this.skill;
       return;
     }
-    if (self.clinchGrip === null || this.random() >= dt * CLINCH_PRESSES_PER_SEC) {
+    if (self.holdGrip === null || this.random() >= dt * HOLD_PRESSES_PER_SEC) {
       return;
     }
-    const roll = this.random();
-    if (self.clinchGrip < 0.45 && roll < 0.4) {
-      input.grappleTaps = 1;
-    } else if (roll < 0.75) {
-      input.kickJustPressed = true;
-    } else {
-      input.punchJustPressed = true;
-    }
+    // Hits while the grip is good, then ends with something before it runs out
+    const wantsFinish = self.holdGrip < 0.7 && this.random() < 0.5;
+    const { grapples } = self.styleSpec;
+    const spots = HOLD_SPOTS.filter(
+      ([spot]) => wantsFinish !== (GRAPPLE_MOVES[grapples[spot]].keepsHold === true),
+    );
+    input.rightStickAttack = spots[Math.floor(this.random() * spots.length)][1];
   }
 
   private pick(options: readonly AiOption[]): AiOption {
@@ -418,8 +440,8 @@ export class SparringAI {
 
   private useOption(input: InputState, option: AiOption, self: Fighter): void {
     this.attackCooldownMs = option.cooldownMs + this.random() * 320;
-    if ('grappleTaps' in option) {
-      input.grappleTaps = option.grappleTaps;
+    if ('grab' in option) {
+      input.grabJustPressed = true;
       return;
     }
     input.rightStickAttack = option.strike;

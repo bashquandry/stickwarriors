@@ -1,81 +1,124 @@
 import { describe, expect, it } from 'vitest';
 import { BASE_MAX_HP, GRAPPLE_MOVES } from '../data/gameDesign';
-import { FightSim } from './FightSim';
+import { STYLE_IDS, STYLES } from '../data/styles';
+import type { AimSpot, FightingStyle, RightStickSector } from '../types';
+import { FightSim, type FightEvent } from './FightSim';
 import { addFighter, noLuck, press, run, STAGE } from './testHelpers';
 
+const GRAB = press({ grabJustPressed: true });
+const at = (rightStickAttack: RightStickSector) => press({ rightStickAttack });
+const SECTORS: readonly [AimSpot, RightStickSector][] = [
+  ['hit_high', 'uppercut'],
+  ['hit_mid', 'straight_punch'],
+  ['hit_low', 'low_punch'],
+  ['kick_high', 'high_kick'],
+  ['kick_mid', 'straight_kick'],
+  ['kick_low', 'stomp'],
+];
+const landed = (events: FightEvent[]): string[] =>
+  events.map((event) => (event.type === 'grapple' ? event.move : event.type));
+
 /** Two opponents close enough to grab each other. */
-function duel() {
+function duel(style: FightingStyle = 'street') {
   const sim = new FightSim(STAGE, { random: noLuck });
-  return { sim, a: addFighter(sim, 'a', 1, -30), b: addFighter(sim, 'b', 2, 30) };
+  const a = addFighter(sim, 'a', 1, -30, { style });
+  return { sim, a, b: addFighter(sim, 'b', 2, 30) };
 }
 
-describe('grapple combos', () => {
-  const HOLD = press({ grappleHold: 'after_tap' });
-  const PLAIN_HOLD = press({ grappleHold: 'held' });
-  /** The left stick pulled down and to one side, while holding grapple. */
-  const roll = (dir: 1 | -1, grappleHold: 'after_tap' | 'held' = 'after_tap') =>
-    press({ grappleHold, downDiagonalJustPressed: true, moveX: dir, crouchHeld: true });
+function holding(style: FightingStyle = 'street') {
+  const fight = duel(style);
+  expect(landed(run(fight.sim, 18, { a: GRAB }))).toEqual(['hold']);
+  expect([fight.a.action, fight.b.action]).toEqual(['grapple', 'grabbed']);
+  return fight;
+}
 
-  function floored() {
-    const fight = duel();
-    run(fight.sim, 60, { a: roll(-1) });
+describe('a hold', () => {
+  const choices = STYLE_IDS.flatMap((style) =>
+    SECTORS.map(([spot, sector]) => ({ style, spot, sector, move: STYLES[style].grapples[spot] })),
+  );
+
+  it.each(choices)('$style does a $move from $spot', ({ style, sector, move }) => {
+    const { sim, a, b } = holding(style);
+    const events = run(sim, move === 'flip' ? 34 : 36, { a: at(sector) });
+    expect(landed(events)).toEqual([move]);
+    const { damage, keepsHold, isThrow } = GRAPPLE_MOVES[move];
+    expect(b.hp).toBe(BASE_MAX_HP - damage);
+    expect(b.y).toBeLessThanOrEqual(STAGE.groundY);
+    if (keepsHold) {
+      expect([a.action, b.action]).toEqual(['grapple', 'grabbed']);
+    } else {
+      expect(a.holdGrip).toBeNull();
+      expect(b.action).not.toBe('grabbed');
+    }
+    run(sim, 30);
+    expect(b.isFloored).toBe(isThrow === true);
+  });
+
+  it('gives each style a different set', () => {
+    const sets = STYLE_IDS.map((style) => JSON.stringify(STYLES[style].grapples));
+    expect(new Set(sets).size).toBe(STYLE_IDS.length);
+  });
+
+  it('lets one move follow another, and remembers a press made during one', () => {
+    const { sim, b } = holding();
+    run(sim, 4, { a: at('straight_punch') });
+    const events = run(sim, 60, { a: at('body_shot') });
+    expect(landed(events)).toEqual(['gut_punch', 'flip']);
+    expect(b.isFloored).toBe(true);
+  });
+
+  it('breaks on its own, and sooner when the held fighter keeps pressing', () => {
+    const stepsToBreak = (style: FightingStyle, pressEvery: number): number => {
+      const { sim, a, b } = holding(style);
+      let steps = 0;
+      while (b.action === 'grabbed' && steps < 200) {
+        run(sim, 1, steps % pressEvery === 0 ? { b: at('straight_punch') } : {});
+        steps += 1;
+      }
+      expect(a.action).toBe('hitstun');
+      run(sim, 30);
+      expect([a.action, b.action]).toEqual(['idle', 'idle']);
+      expect(b.x - a.x).toBeGreaterThan(60);
+      return steps;
+    };
+    const alone = stepsToBreak('muay_thai', Infinity);
+    expect(alone).toBeGreaterThan(75);
+    expect(stepsToBreak('muay_thai', 10)).toBeLessThan(alone * 0.65);
+    expect(stepsToBreak('street', Infinity)).toBeLessThan(alone - 15);
+  });
+
+  it('ends when the held fighter is knocked out', () => {
+    const { sim, a, b } = holding();
+    b.hp = 5;
+    run(sim, 40, { a: at('straight_punch') });
+    expect([a.action, b.action]).toEqual(['idle', 'ko']);
+  });
+
+  it('spins a held opponent off balance', () => {
+    const { sim, b } = holding('taekwondo');
+    run(sim, 20, { a: at('uppercut') });
+    expect(b.stumble).toBe('turned');
+  });
+
+  it('throws in front when there is a wall behind', () => {
+    const { sim, a, b } = duel('taekwondo');
+    a.x = STAGE.worldLeft + 55;
+    b.x = a.x + 60;
+    run(sim, 18, { a: GRAB });
+    run(sim, 60, { a: at('stomp') });
+    expect(b.x).toBeGreaterThan(a.x + 60);
+  });
+});
+
+describe('an opponent stunned on the ground', () => {
+  function floored(style: FightingStyle = 'street') {
+    const fight = holding(style);
+    run(fight.sim, 55, { a: at('low_punch') });
     expect(fight.b.isFloored).toBe(true);
     return fight;
   }
 
-  it.each([
-    ['the left stick', roll(-1)],
-    ['the grapple thumb', press({ grappleHold: 'after_tap', grappleRoll: -1, rightStickAttack: 'low_punch', punchJustPressed: true })],
-  ])('throws the opponent behind when rolling back with %s', (_, input) => {
-    const { sim, a, b } = duel();
-    run(sim, 10, {}, { a: HOLD });
-    expect(a.action).toBe('idle');
-    const events = run(sim, 60, { a: input });
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ type: 'grapple', move: 'roll_throw' });
-    expect(b.x).toBeLessThan(a.x - 60);
-    expect(b.hp).toBe(BASE_MAX_HP - GRAPPLE_MOVES.roll_throw.damage);
-    expect(b.isFloored).toBe(true);
-  });
-
-  it('keeps the clinch while held after a tap, then throws', () => {
-    const { sim, b } = duel();
-    run(sim, 6, { a: press({ grappleTaps: 1 }) });
-    expect(run(sim, 40, {}, { a: HOLD })).toEqual([]);
-    expect(b.action).toBe('grabbed');
-    expect(run(sim, 60, { a: roll(-1) })[0]).toMatchObject({ move: 'roll_throw' });
-  });
-
-  it('falls back to the tapped move when the hold is let go or lasts too long', () => {
-    for (const steps of [30, 200]) {
-      const { sim } = duel();
-      const events = [
-        ...run(sim, steps, { a: press({ grappleTaps: 1, grappleHold: 'after_tap' }) }, { a: HOLD }),
-        ...run(sim, 30),
-      ];
-      expect(events).toMatchObject([{ move: 'headbutt' }]);
-    }
-  });
-
-  it('rolls away as usual without the tap first, or out of range', () => {
-    const near = duel();
-    run(near.sim, 3, { a: roll(-1, 'held') });
-    expect(near.a.action).toBe('roll');
-    const far = duel();
-    far.b.x = 200;
-    run(far.sim, 3, { a: roll(-1) });
-    expect(far.a.action).toBe('roll');
-  });
-
-  it('throws in front when there is a wall behind', () => {
-    const { sim, a, b } = duel();
-    a.x = STAGE.worldLeft + 55;
-    b.x = a.x + 60;
-    run(sim, 60, { a: roll(-1) });
-    expect(b.x).toBeGreaterThan(a.x + 60);
-  });
-
-  it('stuns a thrown opponent on the ground for about two seconds', () => {
+  it('gets up after about two seconds', () => {
     const { sim, b } = floored();
     expect(b.getHurtBox()).toBeNull();
     run(sim, 80);
@@ -84,13 +127,12 @@ describe('grapple combos', () => {
     expect(b.action).toBe('idle');
   });
 
-  it('pounds a floored opponent four times, then gets off', () => {
+  it('is pounded four times after a grab', () => {
     const { sim, a, b } = floored();
     const before = b.hp;
     const { facing } = b;
     expect(sim.canGrab(a)).toBe(true);
-    run(sim, 5, {}, { a: PLAIN_HOLD });
-    const events = run(sim, 60, { a: roll(-1, 'held') });
+    const events = run(sim, 60, { a: GRAB });
     while (events.length < 4) {
       events.push(...run(sim, 1));
     }
@@ -108,15 +150,18 @@ describe('grapple combos', () => {
     expect(b.isFloored).toBe(false);
   });
 
-  it('needs a stunned opponent on the ground, and stops at a knockout', () => {
-    const standing = duel();
-    run(standing.sim, 3, { a: roll(1, 'held') });
-    expect(standing.a.currentAttack?.kind).toBe('slide_attack');
+  it('is finished with one punch in karate, also when grab is pressed during the throw', () => {
+    const { sim, b } = holding('karate');
+    run(sim, 32, { a: at('low_punch') });
+    const events = run(sim, 70, { a: GRAB });
+    expect(landed(events)).toEqual(['down_punch']);
+    expect(b.hp).toBe(BASE_MAX_HP - GRAPPLE_MOVES.flip.damage - GRAPPLE_MOVES.down_punch.damage);
+  });
 
+  it('is let go at a knockout', () => {
     const { sim, a, b } = floored();
     b.hp = 8;
-    const events = run(sim, 100, { a: roll(-1, 'held') });
-    expect(events).toHaveLength(2);
+    expect(run(sim, 100, { a: GRAB })).toHaveLength(2);
     expect(b.action).toBe('ko');
     expect(a.action).toBe('idle');
   });

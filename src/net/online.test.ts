@@ -194,9 +194,7 @@ describe('packed controls', () => {
       blockHeld: true,
       downDiagonalJustPressed: true,
       rightStickAttack: 'stomp',
-      grappleTaps: 3,
-      grappleHold: 'after_tap',
-      grappleRoll: -1,
+      grabJustPressed: true,
     };
     const packed = JSON.parse(JSON.stringify(packInput(input))) as unknown;
     expect(isPackedInput(packed)).toBe(true);
@@ -206,7 +204,7 @@ describe('packed controls', () => {
   it('are refused when impossible', () => {
     const fine = packInput(neutralInput());
     expect(isPackedInput(fine)).toBe(true);
-    for (const bad of [null, [], [...fine, 0], fine.with(1, 500), fine.with(4, 0.5), fine.with(0, -1)]) {
+    for (const bad of [null, [], [...fine, 0], fine.with(1, 500), fine.with(3, 0.5), fine.with(0, -1)]) {
       expect(isPackedInput(bad)).toBe(false);
     }
   });

@@ -1,5 +1,5 @@
-import { CLINCH, GRAPPLE, GRAPPLE_MOVES, KICK_CATCH } from '../data/gameDesign';
-import type { ClinchPress, GrappleMove } from '../types';
+import { GRAPPLE, GRAPPLE_MOVES, HOLD, KICK_CATCH } from '../data/gameDesign';
+import type { AimSpot, GrappleMove } from '../types';
 import type { Fighter } from './Fighter';
 import { expDecay, sin } from './math';
 
@@ -8,15 +8,13 @@ export interface GrappleHooks {
   clampX: (fromX: number, toX: number, feetY: number) => number;
   /** Called at the instant each hit lands. A move's last hit is the one that lets go. */
   onStrike: (attacker: Fighter, victim: Fighter, move: GrappleMove, isLastHit: boolean) => void;
-  onClinch: (attacker: Fighter, victim: Fighter, change: 'start' | 'broken') => void;
+  onHold: (attacker: Fighter, victim: Fighter, change: 'start' | 'broken') => void;
 }
 
 interface ActiveGrapple {
   attacker: Fighter;
   victim: Fighter;
   dir: 1 | -1;
-  taps: number;
-  sinceTapMs: number;
   move: GrappleMove | null;
   moveMs: number;
   struck: boolean;
@@ -27,35 +25,34 @@ interface ActiveGrapple {
   attackerFromX: number;
   attackerToX: number;
   floorY: number;
-  /** Set when the attacker's style holds on instead of counting taps. */
-  clinch: ClinchState | null;
+  /** Set while the attacker is holding on and choosing moves. */
+  hold: HoldState | null;
 }
 
-interface ClinchState {
+interface HoldState {
   heldMs: number;
   gripMs: number;
-  /** What to do as soon as the current knee or elbow is over. */
-  next: ClinchPress | null;
+  /** What to do as soon as the current move is over. */
+  next: AimSpot | null;
+  /** A move that ends the hold has taken over. */
+  isOver: boolean;
 }
 
-/** Taps that start a grapple at once, since no move needs more. */
-const MOST_TAPS = 3;
-
-/** Where the attacker kneels over a pinned opponent, measured toward the opponent's head. */
-const POUND_SEAT_PX = 8;
+/** Where the attacker stands for each ground move, measured toward the fallen opponent's head. */
+const GROUND_SEAT_PX = { ground_pound: 8, down_punch: -16 } as const;
 const POUND_STEP_OFF_PX = 50;
 
 /**
- * Runs close-range grapples. The first tap grabs at once, and the clinch lasts while taps are
- * counted, so one, two and three taps can each lead to a different move from the attacker's style.
- * A Muay Thai fighter holds on instead, and each press is a knee, an elbow or the dump that ends it.
- * Holding grapple and rolling starts a roll throw or a ground and pound, and a block can catch a
- * kick. Separate pairs can grapple at the same time.
+ * Runs close-range grapples. A grab holds the opponent, and then each of six choices is a different
+ * move from the attacker's style. Some go back to the hold afterwards and others end it. The grip
+ * runs out by itself, and sooner if the held fighter keeps pressing.
+ * Next to an opponent stunned on the ground, a grab hits them there instead. A block can also catch
+ * a kick. Separate pairs can grapple at the same time.
  */
 export class GrappleSystem {
   private readonly hooks: GrappleHooks;
   private active: ActiveGrapple[] = [];
-  private readonly waiting = new Map<Fighter, { taps: number; ms: number }>();
+  private readonly waiting = new Map<Fighter, number>();
 
   public constructor(hooks: GrappleHooks) {
     this.hooks = hooks;
@@ -92,7 +89,7 @@ export class GrappleSystem {
     }
     const distance = (other: Fighter): number => Math.abs(attacker.x - other.x);
     const inReach = fighters.filter((other) => {
-      const seatX = this.poundSeatX(other);
+      const seatX = this.groundSeatX(attacker, other);
       return (
         other.team !== attacker.team &&
         other.hp > 0 &&
@@ -109,34 +106,6 @@ export class GrappleSystem {
     );
   }
 
-  /**
-   * Starts moves made by holding grapple and rolling. This must run before fighters move, or the
-   * same roll would also dodge or slide.
-   */
-  public startFromRolls(fighters: readonly Fighter[]): void {
-    for (const attacker of fighters) {
-      const roll = attacker.grappleRoll;
-      if (roll === null) {
-        continue;
-      }
-
-      const downed = this.findPoundTarget(attacker, fighters);
-      // Standing right over the opponent, either direction counts as forward
-      if (
-        downed &&
-        (Math.abs(downed.x - attacker.x) < 24 || Math.sign(downed.x - attacker.x) === roll.dir)
-      ) {
-        this.startPound(attacker, downed);
-        continue;
-      }
-
-      const victim = roll.hold === 'after_tap' ? this.findVictim(attacker, fighters) : null;
-      if (victim && (victim.x >= attacker.x ? 1 : -1) !== roll.dir) {
-        this.startMove(this.grab(attacker, victim, 0), 'roll_throw');
-      }
-    }
-  }
-
   /** Grabs the foot of a kick that `catcher` is blocking, and throws the kicker back. */
   public tryCatchKick(catcher: Fighter, kicker: Fighter): boolean {
     const isReachable =
@@ -145,7 +114,7 @@ export class GrappleSystem {
       !this.isInvolved(catcher) &&
       !this.isInvolved(kicker);
     if (isReachable) {
-      this.startMove(this.grab(catcher, kicker, 0), 'catch_throw');
+      this.startMove(this.grab(catcher, kicker), 'catch_throw');
       // The pause that follows the catch should already show the foot being held
       catcher.setGrapplePose('catch_throw', 0, 0);
       kicker.setGrapplePose('catch_throw', 0, 0);
@@ -155,7 +124,7 @@ export class GrappleSystem {
 
   public update(dtMs: number, fighters: readonly Fighter[]): void {
     for (const fighter of fighters) {
-      this.collectTaps(dtMs, fighter, fighters);
+      this.collectGrabs(dtMs, fighter, fighters);
     }
     for (const grapple of [...this.active]) {
       this.advance(grapple, dtMs);
@@ -189,47 +158,48 @@ export class GrappleSystem {
   }
 
   private end(grapple: ActiveGrapple): void {
-    grapple.attacker.clinchGrip = null;
+    grapple.attacker.holdGrip = null;
     this.active = this.active.filter((other) => other !== grapple);
   }
 
-  private collectTaps(dtMs: number, attacker: Fighter, fighters: readonly Fighter[]): void {
-    const taps = attacker.takeGrappleTaps();
+  private collectGrabs(dtMs: number, attacker: Fighter, fighters: readonly Fighter[]): void {
+    const pressed = attacker.takeGrabPress();
     if (this.isInvolved(attacker)) {
       const own = this.active.find((grapple) => grapple.attacker === attacker);
-      if (taps > 0 && own?.move === null) {
-        own.taps += taps;
-        own.sinceTapMs = 0;
+      if (pressed && own?.hold?.isOver) {
+        this.waiting.set(attacker, GRAPPLE.followDownMs);
       }
       return;
     }
 
-    // A tap made just before stepping into range still counts for a moment
-    const early = this.waiting.get(attacker);
-    const total = taps + (early?.taps ?? 0);
-    const ms = taps > 0 ? GRAPPLE.earlyTapMs : (early?.ms ?? 0) - dtMs;
-    if (total === 0 || ms <= 0) {
-      this.waiting.delete(attacker);
+    // A press made just before stepping into range still counts for a moment
+    const ms = pressed ? GRAPPLE.earlyTapMs : (this.waiting.get(attacker) ?? 0) - dtMs;
+    this.waiting.delete(attacker);
+    if (ms <= 0) {
       return;
     }
-    const victim = this.findVictim(attacker, fighters);
-    if (!victim) {
-      this.waiting.set(attacker, { taps: total, ms });
-      return;
-    }
-
-    const grapple = this.grab(attacker, victim, total);
-    if (attacker.styleSpec.grapples === 'clinch') {
-      grapple.clinch = { heldMs: 0, gripMs: CLINCH.gripMs, next: null };
-      attacker.clinchGrip = 1;
-      victim.isInClinch = true;
-      this.hooks.onClinch(attacker, victim, 'start');
+    const downed = this.findPoundTarget(attacker, fighters);
+    const victim = downed ? null : this.findVictim(attacker, fighters);
+    if (downed) {
+      this.startGroundMove(attacker, downed);
+    } else if (victim) {
+      this.grab(attacker, victim).hold = {
+        heldMs: 0,
+        gripMs: attacker.styleSpec.gripMs,
+        next: null,
+        isOver: false,
+      };
+      attacker.holdGrip = 1;
+      victim.heldBy = attacker.style;
+      this.hooks.onHold(attacker, victim, 'start');
+    } else {
+      this.waiting.set(attacker, ms);
     }
   }
 
-  private grab(attacker: Fighter, victim: Fighter, taps: number): ActiveGrapple {
+  private grab(attacker: Fighter, victim: Fighter): ActiveGrapple {
     const dir = victim.x >= attacker.x ? 1 : -1;
-    return this.begin(attacker, victim, dir, dir === 1 ? -1 : 1, taps);
+    return this.begin(attacker, victim, dir, dir === 1 ? -1 : 1);
   }
 
   private begin(
@@ -237,7 +207,6 @@ export class GrappleSystem {
     victim: Fighter,
     dir: 1 | -1,
     victimFacing: 1 | -1,
-    taps: number,
   ): ActiveGrapple {
     this.waiting.delete(attacker);
     this.waiting.delete(victim);
@@ -247,8 +216,6 @@ export class GrappleSystem {
       attacker,
       victim,
       dir,
-      taps,
-      sinceTapMs: 0,
       move: null,
       moveMs: 0,
       struck: false,
@@ -258,7 +225,7 @@ export class GrappleSystem {
       attackerFromX: attacker.x,
       attackerToX: attacker.x,
       floorY: victim.y,
-      clinch: null,
+      hold: null,
     };
     this.active.push(grapple);
     return grapple;
@@ -266,10 +233,11 @@ export class GrappleSystem {
 
   private startMove(grapple: ActiveGrapple, move: GrappleMove): void {
     grapple.move = move;
-    if (GRAPPLE_MOVES[move].isThrow) {
-      grapple.attacker.clinchGrip = null;
+    if (grapple.hold && !GRAPPLE_MOVES[move].keepsHold) {
+      grapple.hold.isOver = true;
+      grapple.attacker.holdGrip = null;
     }
-    // The clinch may have moved them since the grab
+    // The hold may have moved them since the grab
     grapple.throwFromX = grapple.victim.x;
     if (move === 'flip') {
       this.aimThrow(grapple, GRAPPLE.throwDistancePx);
@@ -299,21 +267,15 @@ export class GrappleSystem {
     }
   }
 
-  private poundSeatX(victim: Fighter): number {
-    return victim.x - victim.facing * POUND_SEAT_PX;
+  private groundSeatX(attacker: Fighter, victim: Fighter): number {
+    return victim.x - victim.facing * GROUND_SEAT_PX[attacker.styleSpec.groundMove];
   }
 
-  private startPound(attacker: Fighter, victim: Fighter): void {
+  private startGroundMove(attacker: Fighter, victim: Fighter): void {
     // A fallen fighter's head points away from where they face, and the attacker faces the head
-    const grapple = this.begin(attacker, victim, victim.facing === 1 ? -1 : 1, victim.facing, 0);
-    grapple.attackerToX = this.poundSeatX(victim);
-    this.startMove(grapple, 'ground_pound');
-  }
-
-  /** True when the attacker, holding on after a tap, rolls away from the opponent. */
-  private isRollingBack({ attacker, dir }: ActiveGrapple): boolean {
-    const roll = attacker.grappleRoll;
-    return roll !== null && roll.hold === 'after_tap' && roll.dir !== dir;
+    const grapple = this.begin(attacker, victim, victim.facing === 1 ? -1 : 1, victim.facing);
+    grapple.attackerToX = this.groundSeatX(attacker, victim);
+    this.startMove(grapple, attacker.styleSpec.groundMove);
   }
 
   private advance(grapple: ActiveGrapple, dtMs: number): void {
@@ -323,26 +285,9 @@ export class GrappleSystem {
       return;
     }
 
-    if (grapple.clinch && !this.advanceClinch(grapple, grapple.clinch, dtMs)) {
+    if (grapple.hold && !grapple.hold.isOver) {
+      this.advanceHold(grapple, grapple.hold, dtMs);
       return;
-    }
-    if (grapple.move === null) {
-      this.pullIntoHold(grapple, dtMs);
-      grapple.sinceTapMs += dtMs;
-      if (this.isRollingBack(grapple)) {
-        this.startMove(grapple, 'roll_throw');
-      } else {
-        const waitMs =
-          attacker.grappleHold === 'after_tap' ? GRAPPLE.maxClinchMs : GRAPPLE.tapWindowMs;
-        if (grapple.taps < MOST_TAPS && grapple.sinceTapMs < waitMs) {
-          return;
-        }
-        const { grapples } = attacker.styleSpec;
-        if (grapples === 'clinch') {
-          return;
-        }
-        this.startMove(grapple, grapples[Math.min(grapple.taps, MOST_TAPS) - 1]);
-      }
     }
     if (grapple.move === null) {
       return;
@@ -366,6 +311,11 @@ export class GrappleSystem {
         const height = move === 'flip' ? GRAPPLE.throwHeightPx : GRAPPLE.rollThrowHeightPx;
         victim.x = grapple.throwFromX + (grapple.throwToX - grapple.throwFromX) * windup;
         victim.y = grapple.floorY - sin(Math.PI * windup) * height + 40 * windup * windup * windup;
+      }
+      if (move === 'trip') {
+        // The legs go out from under them, and they drop almost on the spot
+        const fall = Math.max(0, windup - 0.45) / 0.55;
+        victim.y = grapple.floorY - sin(Math.PI * fall) * 12 + 40 * fall * fall * fall;
       }
       if (move === 'clinch_dump') {
         // Yanked off their feet and turned over, low to the ground
@@ -398,53 +348,40 @@ export class GrappleSystem {
   }
 
   /**
-   * Runs the clinch until a throw ends it. Knees and elbows return to the hold, and the grip runs
-   * out faster the more the held fighter presses.
-   *
-   * @returns True once a throw has taken over.
+   * Runs the hold until a move ends it. The grip runs out faster the more the held fighter presses.
    */
-  private advanceClinch(grapple: ActiveGrapple, clinch: ClinchState, dtMs: number): boolean {
+  private advanceHold(grapple: ActiveGrapple, hold: HoldState, dtMs: number): void {
     const { attacker, victim, dir } = grapple;
-    if (grapple.move === 'clinch_dump' || grapple.move === 'roll_throw') {
-      return true;
-    }
     this.pullIntoHold(grapple, dtMs);
-    clinch.heldMs += dtMs;
-    clinch.gripMs -= dtMs + victim.takeStruggles() * CLINCH.strugglePressMs;
-    clinch.next = attacker.takeClinchPress() ?? clinch.next;
-    attacker.clinchGrip = Math.max(0, clinch.gripMs / CLINCH.gripMs);
+    hold.heldMs += dtMs;
+    hold.gripMs -= dtMs + victim.takeStruggles() * HOLD.strugglePressMs;
+    hold.next = attacker.takeHoldPress() ?? hold.next;
+    attacker.holdGrip = Math.max(0, hold.gripMs / attacker.styleSpec.gripMs);
 
     if (grapple.move !== null) {
-      this.advanceClinchStrike(grapple, grapple.move, dtMs);
-      return false;
+      this.advanceHeldStrike(grapple, grapple.move, dtMs);
+      return;
     }
-    if (clinch.gripMs <= 0) {
+    if (hold.gripMs <= 0) {
       this.cancel(grapple);
-      attacker.breakAway(dir === 1 ? -1 : 1, CLINCH.breakPushSpeed, CLINCH.breakStaggerMs);
-      victim.breakAway(dir, CLINCH.breakPushSpeed, 0);
+      attacker.breakAway(dir === 1 ? -1 : 1, HOLD.breakPushSpeed, HOLD.breakStaggerMs);
+      victim.breakAway(dir, HOLD.breakPushSpeed, 0);
       victim.preventGrabs(GRAPPLE.regrabDelayMs);
-      this.hooks.onClinch(attacker, victim, 'broken');
-      return false;
+      this.hooks.onHold(attacker, victim, 'broken');
+      return;
     }
-    if (this.isRollingBack(grapple)) {
-      this.startMove(grapple, 'roll_throw');
-      return true;
+    if (hold.next === null) {
+      return;
     }
-    if (clinch.next === 'dump') {
-      if (clinch.heldMs < CLINCH.dumpAfterMs) {
-        return false;
-      }
-      this.startMove(grapple, 'clinch_dump');
-      return true;
+    const move = attacker.styleSpec.grapples[hold.next];
+    if (GRAPPLE_MOVES[move].isThrow && hold.heldMs < HOLD.throwAfterMs) {
+      return;
     }
-    if (clinch.next !== null) {
-      this.startMove(grapple, clinch.next === 'knee' ? 'clinch_knee' : 'clinch_elbow');
-      clinch.next = null;
-    }
-    return false;
+    hold.next = null;
+    this.startMove(grapple, move);
   }
 
-  private advanceClinchStrike(grapple: ActiveGrapple, move: GrappleMove, dtMs: number): void {
+  private advanceHeldStrike(grapple: ActiveGrapple, move: GrappleMove, dtMs: number): void {
     const { attacker, victim } = grapple;
     const { strikeAtMs, durationMs } = GRAPPLE_MOVES[move];
     const wasBeforeHit = grapple.moveMs < strikeAtMs;
@@ -482,7 +419,7 @@ export class GrappleSystem {
   private pullIntoHold(grapple: ActiveGrapple, dtMs: number): void {
     const { attacker, victim, dir } = grapple;
     const ease = 1 - expDecay(dtMs / 35);
-    const wantedX = victim.x + (attacker.x + dir * (grapple.clinch ? CLINCH.gapPx : GRAPPLE.holdGapPx) - victim.x) * ease;
+    const wantedX = victim.x + (attacker.x + dir * HOLD.gapPx - victim.x) * ease;
     victim.x = this.hooks.clampX(victim.x, wantedX, victim.y);
     const shortfall = wantedX - victim.x;
     if (Math.abs(shortfall) > 0.5) {
@@ -495,7 +432,7 @@ export class GrappleSystem {
     const { attacker, victim, attackerFromX, attackerToX } = grapple;
     if (grapple.move === 'roll_throw') {
       attacker.x = attackerFromX + (attackerToX - attackerFromX) * windup;
-    } else if (grapple.move === 'ground_pound') {
+    } else if (grapple.move === 'ground_pound' || grapple.move === 'down_punch') {
       const mount = Math.min(1, grapple.moveMs / GRAPPLE.poundMountMs);
       const side = attackerFromX >= victim.x ? 1 : -1;
       const wantedX =

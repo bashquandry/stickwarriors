@@ -1,4 +1,4 @@
-import type { GrappleHold, InputState, RightStickSector } from '../types';
+import type { InputState, RightStickSector } from '../types';
 
 const SECTORS: readonly RightStickSector[] = [
   'uppercut',
@@ -15,7 +15,6 @@ const SECTORS: readonly RightStickSector[] = [
   'low_sweep',
   'stomp',
 ];
-const HOLDS: readonly GrappleHold[] = ['held', 'after_tap'];
 /** The order is part of the message format, so add new ones at the end. */
 const FLAGS = [
   'jumpJustPressed',
@@ -26,9 +25,9 @@ const FLAGS = [
   'specialJustPressed',
   'blockHeld',
   'downDiagonalJustPressed',
+  'grabJustPressed',
 ] as const satisfies readonly (keyof InputState)[];
 const AXIS_STEPS = 100;
-const MAX_TAPS = 9;
 
 /** One step's controls as small whole numbers, which every device reads back exactly alike. */
 export type PackedInput = readonly number[];
@@ -40,14 +39,11 @@ export function packInput(input: InputState): PackedInput {
     Math.round(input.moveX * AXIS_STEPS) | 0,
     Math.round(input.aimY * AXIS_STEPS) | 0,
     input.rightStickAttack ? SECTORS.indexOf(input.rightStickAttack) + 1 : 0,
-    Math.min(MAX_TAPS, input.grappleTaps ?? 0),
-    input.grappleHold ? HOLDS.indexOf(input.grappleHold) + 1 : 0,
-    input.grappleRoll ?? 0,
   ];
 }
 
 export function unpackInput(packed: PackedInput): InputState {
-  const [flags, moveX, aimY, sector, grappleTaps, hold, roll] = packed;
+  const [flags, moveX, aimY, sector] = packed;
   const has = (key: (typeof FLAGS)[number]): boolean => (flags & (1 << FLAGS.indexOf(key))) !== 0;
   return {
     moveX: moveX / AXIS_STEPS,
@@ -61,9 +57,7 @@ export function unpackInput(packed: PackedInput): InputState {
     blockHeld: has('blockHeld'),
     downDiagonalJustPressed: has('downDiagonalJustPressed'),
     rightStickAttack: SECTORS[sector - 1] ?? null,
-    grappleTaps,
-    grappleHold: HOLDS[hold - 1] ?? null,
-    grappleRoll: roll === 0 ? null : roll > 0 ? 1 : -1,
+    grabJustPressed: has('grabJustPressed'),
   };
 }
 
@@ -74,9 +68,6 @@ export function isPackedInput(value: unknown): value is PackedInput {
     [-AXIS_STEPS, AXIS_STEPS],
     [-AXIS_STEPS, AXIS_STEPS],
     [0, SECTORS.length],
-    [0, MAX_TAPS],
-    [0, HOLDS.length],
-    [-1, 1],
   ];
   return (
     Array.isArray(value) &&

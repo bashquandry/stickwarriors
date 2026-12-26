@@ -47,8 +47,8 @@ export type FightEvent =
     }
   /** A blocked kick was caught. The throw that follows is a 'grapple' event. */
   | { type: 'kick_caught'; catcher: Fighter; kicker: Fighter; x: number; y: number }
-  /** Someone was locked in a clinch, or got out of one. */
-  | { type: 'clinch'; attacker: Fighter; victim: Fighter; change: 'start' | 'broken' }
+  /** Someone was locked in a hold, or got out of one. */
+  | { type: 'hold'; attacker: Fighter; victim: Fighter; change: 'start' | 'broken' }
   | { type: 'crate'; attacker: Fighter; hit: CrateHit }
   | { type: 'pickup'; fighter: Fighter; pickup: Pickup };
 
@@ -99,8 +99,8 @@ export class FightSim {
         ),
       onStrike: (attacker, victim, move, isLastHit) =>
         this.landGrapple(attacker, victim, move, isLastHit),
-      onClinch: (attacker, victim, change) =>
-        this.events.push({ type: 'clinch', attacker, victim, change }),
+      onHold: (attacker, victim, change) =>
+        this.events.push({ type: 'hold', attacker, victim, change }),
     });
   }
 
@@ -219,7 +219,6 @@ export class FightSim {
           const input = inputs.get(fighter.id);
           if (input) {
             fighter.rememberAttackInput(input);
-            fighter.readGrappleHold(input, 0);
           }
         }
       }
@@ -229,15 +228,9 @@ export class FightSim {
 
     const inputOf = (fighter: Fighter): InputState =>
       (isLive ? inputs.get(fighter.id) : undefined) ?? neutralInput();
-    for (const fighter of this.fighters) {
-      fighter.readGrappleHold(inputOf(fighter), STEP_SEC * 1000);
-    }
     // When two fighters grab each other, or reach for one item, on the same step, only one can
     // have it. Taking turns at going first keeps that fair, whoever joined the fight first.
     const turnOrder = this.stepCount % 2 === 0 ? this.fighters : this.fighters.toReversed();
-    if (isLive) {
-      this.grapples.startFromRolls(turnOrder);
-    }
     // Everyone reacts to where opponents were before the step, so moving first is no advantage
     const opponentXs = this.fighters.map((fighter) => this.targetOf(fighter)?.x);
     this.fighters.forEach((fighter, i) => {
@@ -407,18 +400,19 @@ export class FightSim {
         width: 1,
         height: 1,
         kind: move,
-        aimZone: move === 'headbutt' ? 'high' : 'mid',
+        aimZone: 'mid',
         damage: attacker.landGrappleMove(move),
         knockbackX: spec.knockbackX,
         knockbackY: spec.knockbackY,
         hitstunMs: spec.hitstunMs,
         stunDamage: spec.stunDamage,
         floorStunMs: spec.floorStunMs,
+        stumble: spec.stumble,
         knocksDown: spec.knocksDown,
         pinned: !isLastHit,
       },
       // From the feet, so the body stays lying the same way when the attacker is right on top
-      move === 'ground_pound' ? victim.x + victim.facing * 10 : attacker.x,
+      move === 'ground_pound' || move === 'down_punch' ? victim.x + victim.facing * 10 : attacker.x,
     );
     attacker.addCombatPoints(spec.combatPoints);
     victim.addCombatPoints(-penaltyForDamage(result.damageDealt));
@@ -467,6 +461,7 @@ export class FightSim {
       attacker.noteStrikeResult(!result.blocked);
       if (result.perfectBlock) {
         attacker.stagger(PERFECT_BLOCK.staggerMs, attacker.x < defender.x ? -1 : 1);
+        defender.counterAttack();
         this.freeze(0.08);
       } else if (!result.blocked) {
         defender.addCombatPoints(-penaltyForDamage(result.damageDealt));
@@ -525,17 +520,25 @@ function grappleHitPoint(
     case 'flip':
     case 'clinch_dump':
     case 'roll_throw':
+    case 'trip':
     case 'catch_throw':
       return { x: victim.x, y: victim.y - 12 };
     case 'ground_pound':
+    case 'down_punch':
       // The head of someone lying down
       return { x: victim.x - victim.facing * 47, y: victim.y - 28 };
     case 'headbutt':
+    case 'palm_strike':
+    case 'face_knee':
+    case 'elbow_spike':
+    case 'chin_kick':
       return { x: (attacker.x + victim.x) * 0.5, y: victim.y - 114 };
     case 'shove':
+    case 'spin_pull':
       return { x: (attacker.x + victim.x) * 0.5, y: victim.y - 92 };
     case 'clinch_elbow':
       return { x: (attacker.x + victim.x) * 0.5 + attacker.facing * 6, y: victim.y - 112 };
+    case 'gut_punch':
     case 'knee':
     case 'clinch_knee':
       return { x: (attacker.x + victim.x) * 0.5, y: victim.y - 74 };
