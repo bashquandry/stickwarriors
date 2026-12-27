@@ -154,6 +154,7 @@ Two players join the same best of three with a four-letter code. The code lives 
 
 ## 2. Later
 
+- **Story mode (coming soon)**: the planned main mode, with levels, a rival, a Skill stat for each style, styles to unlock, and MMA. The plan is in [Story mode](STORY_MODE.md).
 - **Widening arenas**: later Horde waves open up more of the notebook.
 - **Fuller Horde breaks**: several items to choose from, and changing style before the next waves.
 - **Ordinary weapons**, such as a staff, as an upgrade.
