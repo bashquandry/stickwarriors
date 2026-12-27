@@ -1,12 +1,15 @@
-import type { AvatarAppearance, InputState } from '../types';
+import { STYLE_IDS, STYLES } from '../data/styles';
+import type { AvatarAppearance, FightingStyle, InputState } from '../types';
 import { SparringAI, type SparringMode } from '../ai/SparringAI';
 import { ArenaMatch } from '../sim/ArenaMatch';
 import { STEP_SEC } from '../sim/FixedStepper';
 import { DuelScene } from './DuelScene';
 
-const AI_MODE_SEQUENCE: ReadonlyArray<SparringMode> = ['ai_brawler', 'active_guard', 'dummy'];
-
 const RIVAL_TEAM = 2;
+
+function pickRivalStyle(): FightingStyle {
+  return STYLE_IDS[Math.floor(Math.random() * STYLE_IDS.length)];
+}
 
 function rivalAppearance(roundNumber: number): AvatarAppearance {
   // Rival visual progression on Round 2+ (armored torso + hand shapes + helmet)
@@ -22,6 +25,8 @@ function rivalAppearance(roundNumber: number): AvatarAppearance {
 /** Arena: one rival, best of three rounds, with Skill allocation between rounds. */
 export class ArenaScene extends DuelScene {
   public sparringAi!: SparringAI;
+  /** Whether the rival has held back at any point in this match. */
+  private isPractice = false;
 
   public constructor() {
     super('arena');
@@ -34,15 +39,25 @@ export class ArenaScene extends DuelScene {
       team: RIVAL_TEAM,
       startX: 180,
       facing: -1,
-      combatPath: 'fighter',
+      style: pickRivalStyle(),
     });
     this.addView(this.p2, rivalAppearance(1));
     this.sparringAi = new SparringAI('ai_brawler');
+    this.inputController.setSparringMode('ai_brawler');
     this.match = new ArenaMatch(this.sim, [
       { fighter: this.p1, x: -180, facing: 1 },
       { fighter: this.p2, x: 180, facing: -1 },
     ]);
     this.onRoundStart();
+    if (this.profile.hasChosenStyle) {
+      this.introduceRival();
+    } else {
+      this.inputController.showWelcomeMenu();
+    }
+  }
+
+  private introduceRival(): void {
+    this.inputController.showToast(`Your rival fights ${STYLES[this.p2.style].label}`);
   }
 
   protected stepFight(playerInput: InputState): void {
@@ -59,32 +74,38 @@ export class ArenaScene extends DuelScene {
   }
 
   protected restart(): void {
-    // Reset session-only Combat Points while preserving persistent profile stats, path, appearance & stored specials
+    // Reset session-only Combat Points while preserving persistent profile stats, style, appearance & stored specials
     this.p1.addCombatPoints(-this.p1.combatPoints);
     this.p2.addCombatPoints(-this.p2.combatPoints);
     this.p2.storedSpecials = 0;
     this.p1.storedSpecials = this.profile.storedSpecials;
 
+    this.p2.style = pickRivalStyle();
+
     this.match.restart();
     this.onRoundStart();
+    this.introduceRival();
     this.snapCamera();
     this.pushHudSnapshot();
   }
 
-  protected cycleAiMode(): void {
-    const currentIdx = AI_MODE_SEQUENCE.indexOf(this.sparringAi.getMode());
-    const nextMode = AI_MODE_SEQUENCE[(currentIdx + 1) % AI_MODE_SEQUENCE.length];
-    this.sparringAi.setMode(nextMode);
-    this.pushHudSnapshot();
+  protected changeSparringMode(mode: SparringMode): void {
+    this.sparringAi.setMode(mode);
+    this.inputController.setSparringMode(mode);
+    this.isPractice ||= mode !== 'ai_brawler';
   }
 
-  protected get aiModeLabel(): string {
-    return this.sparringAi.getModeLabel();
+  /** Beating an opponent that was told not to fight back isn't a win. */
+  protected get isFightCounted(): boolean {
+    return !this.isPractice;
   }
 
   /** Applies the player's saved build and the rival's look once a round has been set up. */
   protected onRoundStart(): void {
     super.onRoundStart();
+    if (this.match.roundNumber === 1) {
+      this.isPractice = this.sparringAi.getMode() !== 'ai_brawler';
+    }
     this.applyProfile();
     this.views.get(this.p2)?.setAppearance(rivalAppearance(this.match.roundNumber));
   }

@@ -4,9 +4,9 @@ import {
   BLOCK_DAMAGE_TAKEN,
   GRAPPLE_MOVES,
   KICK_CATCH,
-  MOVE_VARIETY,
 } from '../data/gameDesign';
-import type { AttackKind, InputState, RightStickSector } from '../types';
+import { STYLE_IDS, STYLES } from '../data/styles';
+import type { InputState, RightStickSector } from '../types';
 import { ATTACK_SPECS } from './attackSpecs';
 import { FightSim } from './FightSim';
 import { varyAttack } from './moveVariety';
@@ -23,54 +23,37 @@ function duel(random: () => number, gap = 76) {
   return { sim, a: addFighter(sim, 'a', 1, -gap / 2), b: addFighter(sim, 'b', 2, gap / 2) };
 }
 
-describe('move variety', () => {
-  it.each([
-    ['straight_punch', 'jab', 'spinning_backhand'],
-    ['hook', 'hook', 'spinning_backhand'],
-    ['elbow', 'elbow', 'spinning_backhand'],
-    ['straight_kick', 'front_kick', 'side_kick'],
-    ['lower_kick', 'lower_kick', 'side_kick'],
-    ['high_kick', 'high_kick', 'roundhouse_kick'],
-    ['higher_kick', 'higher_kick', 'roundhouse_kick'],
-  ] as const)('%s is usually a %s and sometimes a %s', (input, usual, rare) => {
-    for (const [random, kind] of [[noLuck, usual], [allLuck, rare]] as const) {
-      const { sim, b } = duel(random);
-      const events = run(sim, 30, { a: strike(input) });
-      expect(events).toMatchObject([{ type: 'strike', attack: { kind } }]);
-      expect(b.hp).toBe(BASE_MAX_HP - ATTACK_SPECS[kind].damage);
+describe('surprise strikes', () => {
+  const surprises = STYLE_IDS.flatMap((style) =>
+    STYLES[style].surprises.map((surprise) => ({ style, ...surprise })),
+  );
+
+  it.each(surprises)('$style sometimes throws a $strike', ({ style, strike, replaces, chance }) => {
+    const options = STYLES[style].surprises;
+    for (const kind of replaces) {
+      expect(varyAttack(kind, options, 60, noLuck)).toBe(kind);
+      expect(varyAttack(kind, options, 60, allLuck)).toBe(strike);
     }
-  });
-
-  it('spins into an elbow when the opponent is right there', () => {
-    const { sim } = duel(allLuck, 50);
-    expect(run(sim, 30, { a: strike('straight_punch') })).toMatchObject([
-      { attack: { kind: 'spinning_elbow' } },
-    ]);
-  });
-
-  it('leaves low, rising and air attacks alone', () => {
-    const fixed: AttackKind[] = [
-      'uppercut', 'body_shot', 'low_punch', 'leg_kick', 'low_sweep', 'stomp', 'air_punch',
-      'air_kick', 'slide_attack', 'special_rush', 'cyber_shot',
-    ];
-    for (const kind of fixed) {
-      expect(varyAttack(kind, 60, allLuck)).toBe(kind);
-    }
-  });
-
-  it('happens about as often as the settings say', () => {
     const random = seededRandom(3);
-    const share = (kind: AttackKind): number => {
-      const tries = 20000;
-      let changed = 0;
-      for (let i = 0; i < tries; i++) {
-        changed += varyAttack(kind, 80, random) === kind ? 0 : 1;
-      }
-      return changed / tries;
-    };
-    expect(share('jab')).toBeCloseTo(MOVE_VARIETY.spinningPunchChance, 1.5);
-    expect(share('front_kick')).toBeCloseTo(MOVE_VARIETY.sideKickChance, 1.5);
-    expect(share('high_kick')).toBeCloseTo(MOVE_VARIETY.roundhouseChance, 1.5);
+    const tries = 20000;
+    let changed = 0;
+    for (let i = 0; i < tries; i++) {
+      changed += varyAttack(replaces[0], options, 60, random) === strike ? 1 : 0;
+    }
+    expect(changed / tries).toBeCloseTo(chance, 1.5);
+  });
+
+  it('spins into an elbow only when the opponent is right there', () => {
+    const { surprises: options } = STYLES.muay_thai;
+    expect(varyAttack('jab', options, 64, allLuck)).toBe('spinning_elbow');
+    expect(varyAttack('jab', options, 65, allLuck)).toBe('jab');
+  });
+
+  it('leaves street fighting plain', () => {
+    const { sim } = duel(allLuck);
+    expect(run(sim, 30, { a: strike('straight_punch') })).toMatchObject([
+      { attack: { kind: 'jab' } },
+    ]);
   });
 });
 

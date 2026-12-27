@@ -22,8 +22,65 @@ export type AttackKind =
   | 'roundhouse_kick'
   | 'air_kick'
   | 'slide_attack'
-  | 'special_rush'
-  | 'cyber_shot';
+  | 'haymaker'
+  | 'rising_elbow'
+  | 'teep'
+  | 'flying_knee'
+  | 'double_round_kick'
+  | 'axe_kick'
+  | 'cut_kick'
+  | 'tornado_kick'
+  | 'back_kick'
+  | 'hook_kick'
+  | 'two_hand_push'
+  | 'quick_push'
+  | 'shoulder_push'
+  | 'arm_pull'
+  | 'body_punch'
+  | 'quick_kick'
+  | 'quick_high_kick'
+  | 'slicing_elbow'
+  | 'chopping_elbow'
+  | 'long_knee'
+  | 'shin_high'
+  | 'shin_body'
+  | 'shin_low'
+  | 'flying_spin_kick'
+  | 'heel_drop'
+  | 'hammer_fist'
+  | 'dive_punch'
+  | 'flying_elbow'
+  | 'lunge_punch'
+  | 'reverse_punch'
+  | 'knife_hand'
+  | 'double_punch'
+  | 'snap_kick'
+  | 'foot_sweep'
+  | 'open_slap'
+  | 'ear_clap'
+  | 'diving_headbutt'
+  | 'cartwheel'
+  | 'crescent_kick'
+  | 'compass_kick'
+  | 'handstand_kick'
+  | 'low_spin'
+  | 'scissor_takedown'
+  | 'flip_kick'
+  | 'bow_punch'
+  | 'cannon_fist'
+  | 'tiger_claw'
+  | 'crane_beak'
+  | 'tiger_palms'
+  | 'low_hammer'
+  | 'long_hammer'
+  | 'shadow_kick'
+  | 'tiger_tail';
+
+/**
+ * How a push or pull leaves its target off balance: dragged forward, or turned half around. They
+ * can't act until they recover, and the next hit hurts more.
+ */
+export type Stumble = 'pulled' | 'turned';
 
 export type FighterAction =
   | 'idle'
@@ -35,7 +92,6 @@ export type FighterAction =
   | 'crouch'
   | 'attack'
   | 'special'
-  | 'frustrated'
   | 'block'
   | 'dodge'
   | 'hitstun'
@@ -47,19 +103,31 @@ export type FighterAction =
   | 'victory';
 
 /**
- * Close-range moves. Taps choose the first three, holding grapple and rolling starts the next two,
- * and a block sometimes turns into a catch throw.
+ * Close-range moves. Most are chosen while holding an opponent, depending on the style. The last
+ * three start in other ways: next to an opponent stunned on the ground, or from a block.
  */
 export type GrappleMove =
   | 'headbutt'
+  | 'gut_punch'
+  | 'palm_strike'
+  | 'clinch_elbow'
+  | 'elbow_spike'
+  | 'clinch_knee'
+  | 'face_knee'
   | 'knee'
+  | 'chin_kick'
+  | 'shove'
+  | 'spin_pull'
+  | 'trip'
   | 'flip'
+  | 'clinch_dump'
   | 'roll_throw'
   | 'ground_pound'
+  | 'down_punch'
   | 'catch_throw';
 
-/** A held grapple button, and whether the press came straight after a tap. */
-export type GrappleHold = 'held' | 'after_tap';
+/** The six choices in a hold, and in the air: high, middle or low, on the hit side or kick side. */
+export type AimSpot = 'hit_high' | 'hit_mid' | 'hit_low' | 'kick_high' | 'kick_mid' | 'kick_low';
 
 export type RightStickSector =
   | 'uppercut'
@@ -76,8 +144,8 @@ export type RightStickSector =
   | 'low_sweep'
   | 'stomp';
 
-export type CombatPath = 'unchosen' | 'fighter' | 'soldier' | 'cyber' | 'mystic';
-export type GameMode = 'arena' | 'journey' | 'horde' | 'online';
+export type FightingStyle = 'street' | 'muay_thai' | 'taekwondo' | 'karate' | 'capoeira' | 'kung_fu';
+export type GameMode = 'arena' | 'horde' | 'online';
 export type SkillStat = 'speed' | 'strength' | 'endurance' | 'intuition';
 
 export interface SkillStats {
@@ -105,7 +173,7 @@ export interface ActiveHobbles {
   slowReactMs: number;
 }
 
-export type ItemKind = 'special_charge' | 'speed_boost' | 'cyber_gun';
+export type ItemKind = 'special_charge' | 'speed_boost';
 
 export interface ItemSpawn {
   x: number;
@@ -123,18 +191,10 @@ export interface InputState {
   dodgeJustPressed: boolean;
   specialJustPressed: boolean;
   blockHeld: boolean;
-  /** Shoots the gun in hand. */
-  fireJustPressed?: boolean;
-  /** Switches between a loaded gun and bare hands. */
-  swapWeaponJustPressed?: boolean;
   rightStickAttack?: RightStickSector | null;
   downDiagonalJustPressed?: boolean;
   specialHoldProgress?: number;
-  /** Grapple taps since the last frame. */
-  grappleTaps?: number;
-  grappleHold?: GrappleHold | null;
-  /** Side of the screen the grapple thumb just rolled to, level or downward, while holding. */
-  grappleRoll?: -1 | 1 | null;
+  grabJustPressed?: boolean;
 }
 
 export interface StageConfig {
@@ -155,7 +215,19 @@ export interface AttackBox {
   aimZone: AimZone;
   kind: AttackKind;
   hobble?: HobbleKind;
+  /** How long the hobble lasts, when it isn't the usual time. */
+  hobbleMs?: number;
   stunDamage?: number;
+  knocksDown?: boolean;
+  stumble?: Stumble;
+  /** Leaves the opponent lying stunned on the ground for this long. */
+  floorStunMs?: number;
+  /** Moves a blocking opponent back just as far. */
+  pushesGuard?: boolean;
+  /** Share of the damage that gets through a held block, when it isn't the usual one. */
+  guardDamage?: number;
+  /** Which part of an auto combo this is. Left out for ordinary strikes. */
+  combo?: 'hit' | 'finisher';
 }
 
 export interface HurtBox {

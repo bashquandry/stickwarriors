@@ -1,38 +1,19 @@
 import type {
   AvatarAppearance,
-  CombatPath,
+  FightingStyle,
   HeadAccessory,
   SkillStat,
   SkillStats,
 } from '../types';
 import {
-  COMBAT_PATHS,
-  MAX_SPECIAL_SLOTS,
   MAX_STAT,
   defaultAppearance,
   emptyStats,
 } from '../data/gameDesign';
+import { readStyle, STYLE_IDS } from '../data/styles';
 
-const STORAGE_KEY = 'stickwarriors.profile.v2';
-
-const BASE_UNLOCKED_MOVES: ReadonlyArray<string> = [
-  'jab',
-  'cross',
-  'uppercut',
-  'low_sweep',
-  'front_kick',
-  'high_kick',
-  'air_kick',
-  'special_rush',
-];
-
-const VALID_PATHS: ReadonlyArray<CombatPath> = [
-  'unchosen',
-  'fighter',
-  'soldier',
-  'cyber',
-  'mystic',
-];
+/** The version with Journey mode saves under another name, so neither overwrites the other. */
+const STORAGE_KEY = 'stickwarriors.fighting.v1';
 
 const VALID_HEAD_ACCESSORIES: ReadonlyArray<HeadAccessory> = [
   'none',
@@ -48,14 +29,29 @@ const SKILL_KEYS: ReadonlyArray<SkillStat> = [
   'intuition',
 ];
 
+/** One-on-one fights in a style. A fight is a whole match, not a round. */
+export interface StyleRecord {
+  fought: number;
+  won: number;
+}
+
+/** What the stats page counts. */
+export interface FightRecord {
+  styles: Record<FightingStyle, StyleRecord>;
+  /** The highest Horde wave reached. */
+  bestWave: number;
+  /** Enemies knocked out in Horde. */
+  knockouts: number;
+}
+
 interface StoredProfilePayload {
   stats?: Partial<SkillStats>;
-  combatPath?: CombatPath;
+  style?: FightingStyle | null;
   appearance?: Partial<AvatarAppearance>;
-  unlockedMoves?: string[];
-  specialSlots?: number;
   storedSpecials?: number;
   totalXp?: number;
+  record?: unknown;
+  showSticks?: boolean;
 }
 
 function clampStat(value: unknown): number {
@@ -72,20 +68,11 @@ function clampNonNegativeInt(value: unknown, fallback = 0): number {
   return Math.max(0, Math.floor(value));
 }
 
-function isCombatPath(value: unknown): value is CombatPath {
-  return typeof value === 'string' && (VALID_PATHS as ReadonlyArray<string>).includes(value);
-}
-
 function isHeadAccessory(value: unknown): value is HeadAccessory {
   return (
     typeof value === 'string' &&
     (VALID_HEAD_ACCESSORIES as ReadonlyArray<string>).includes(value)
   );
-}
-
-/** Returns a saved or received Combat Path, or the starting one if it isn't valid. */
-export function readCombatPath(value: unknown): CombatPath {
-  return isCombatPath(value) ? value : 'unchosen';
 }
 
 /** Returns a saved or received look, with defaults for any part that isn't valid. */
@@ -107,27 +94,49 @@ export function readAppearance(value: unknown): AvatarAppearance {
   };
 }
 
+/** Returns a saved record, counting anything missing or invalid as zero. */
+function readRecord(value: unknown): FightRecord {
+  const saved = (value ?? {}) as { styles?: Record<string, Partial<StyleRecord> | null> } & Partial<
+    Record<'bestWave' | 'knockouts', unknown>
+  >;
+  const styles = {} as Record<FightingStyle, StyleRecord>;
+  for (const id of STYLE_IDS) {
+    const style = saved.styles?.[id];
+    const won = clampNonNegativeInt(style?.won);
+    styles[id] = { won, fought: Math.max(won, clampNonNegativeInt(style?.fought)) };
+  }
+  return {
+    styles,
+    bestWave: clampNonNegativeInt(saved.bestWave),
+    knockouts: clampNonNegativeInt(saved.knockouts),
+  };
+}
+
 /**
- * Persistent player progression profile backed by localStorage (`stickwarriors.profile.v2`).
- * Core stats, avatar customization, unlocked base moves, XP, and unused special items persist across rounds.
+ * Persistent player progression profile backed by localStorage (`stickwarriors.fighting.v1`).
+ * Core stats, fighting style, avatar customization, XP, and unused special items persist across rounds.
  */
 export class PlayerProfile {
   public stats: SkillStats;
-  public combatPath: CombatPath;
+  public style: FightingStyle;
+  /** False until the player has picked a style themselves. */
+  public hasChosenStyle: boolean;
   public appearance: AvatarAppearance;
-  public unlockedMoves: string[];
-  public specialSlots: number;
   public storedSpecials: number;
   public totalXp: number;
+  public record: FightRecord;
+  /** Whether the on-screen sticks are shown. */
+  public showSticks: boolean;
 
   public constructor() {
     this.stats = emptyStats();
-    this.combatPath = 'unchosen';
+    this.style = readStyle(null);
+    this.hasChosenStyle = false;
     this.appearance = defaultAppearance();
-    this.unlockedMoves = [...BASE_UNLOCKED_MOVES];
-    this.specialSlots = 1;
     this.storedSpecials = 0;
     this.totalXp = 0;
+    this.record = readRecord(null);
+    this.showSticks = true;
   }
 
   public static load(): PlayerProfile {
@@ -153,31 +162,14 @@ export class PlayerProfile {
         }
       }
 
-      profile.combatPath = readCombatPath(parsed.combatPath);
+      profile.style = readStyle(parsed.style);
+      profile.hasChosenStyle = parsed.style === profile.style;
       profile.appearance = readAppearance(parsed.appearance);
-
-      if (Array.isArray(parsed.unlockedMoves)) {
-        const moves = parsed.unlockedMoves.filter(
-          (item): item is string => typeof item === 'string' && item.length > 0,
-        );
-        if (moves.length > 0) {
-          profile.unlockedMoves = Array.from(new Set([...BASE_UNLOCKED_MOVES, ...moves]));
-        }
-      }
-
-      const pathMaxSpecials = COMBAT_PATHS[profile.combatPath].maxSpecials;
-      const defaultSlots = Math.min(MAX_SPECIAL_SLOTS, Math.max(1, pathMaxSpecials));
-      if (typeof parsed.specialSlots === 'number' && Number.isFinite(parsed.specialSlots)) {
-        profile.specialSlots = Math.min(
-          MAX_SPECIAL_SLOTS,
-          Math.max(1, Math.floor(parsed.specialSlots)),
-        );
-      } else {
-        profile.specialSlots = defaultSlots;
-      }
 
       profile.storedSpecials = clampNonNegativeInt(parsed.storedSpecials, 0);
       profile.totalXp = clampNonNegativeInt(parsed.totalXp, 0);
+      profile.record = readRecord(parsed.record);
+      profile.showSticks = parsed.showSticks !== false;
     } catch {
       // Ignore storage access or JSON parsing errors and fall back to safe defaults.
     }
@@ -192,17 +184,54 @@ export class PlayerProfile {
       }
       const payload: StoredProfilePayload = {
         stats: { ...this.stats },
-        combatPath: this.combatPath,
+        style: this.hasChosenStyle ? this.style : null,
         appearance: { ...this.appearance },
-        unlockedMoves: [...this.unlockedMoves],
-        specialSlots: this.specialSlots,
         storedSpecials: this.storedSpecials,
         totalXp: this.totalXp,
+        record: this.record,
+        showSticks: this.showSticks,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Safely ignore quota or sandboxed storage errors.
     }
+  }
+
+  public get level(): number {
+    return 1 + Math.floor(this.totalXp / 100);
+  }
+
+  /** One-on-one fights in all styles together. */
+  public get totalFights(): StyleRecord {
+    const styles = Object.values(this.record.styles);
+    return {
+      fought: styles.reduce((sum, { fought }) => sum + fought, 0),
+      won: styles.reduce((sum, { won }) => sum + won, 0),
+    };
+  }
+
+  public recordFight(style: FightingStyle, hasWon: boolean): void {
+    const record = this.record.styles[style];
+    record.fought += 1;
+    record.won += hasWon ? 1 : 0;
+    this.save();
+  }
+
+  public recordWave(wave: number): void {
+    if (wave > this.record.bestWave) {
+      this.record.bestWave = wave;
+      this.save();
+    }
+  }
+
+  public recordKnockout(): void {
+    this.record.knockouts += 1;
+    this.save();
+  }
+
+  public setShowSticks(isShown: boolean): void {
+    this.showSticks = isShown;
+    this.save();
   }
 
   public applyStatPoints(added: Partial<SkillStats>): void {
@@ -223,44 +252,21 @@ export class PlayerProfile {
     this.save();
   }
 
-  /**
-   * Updates the active Combat Path.
-   * When switching between two different chosen paths (matching the Boss Path-Switch rule),
-   * preserves core fighting stats, appearance, unlocked base moves, and total XP,
-   * while resetting path-specific stored gear.
-   */
-  public setCombatPath(nextPath: CombatPath): void {
-    const prevPath = this.combatPath;
-    const switchingChosenPaths =
-      prevPath !== 'unchosen' && nextPath !== 'unchosen' && prevPath !== nextPath;
-
-    this.combatPath = nextPath;
-    this.specialSlots = Math.min(
-      MAX_SPECIAL_SLOTS,
-      Math.max(1, COMBAT_PATHS[nextPath].maxSpecials),
-    );
-
-    if (switchingChosenPaths || (prevPath !== 'unchosen' && nextPath === 'unchosen')) {
-      this.storedSpecials = 0;
-      this.unlockedMoves = this.unlockedMoves.filter((move) =>
-        BASE_UNLOCKED_MOVES.includes(move),
-      );
-      if (this.unlockedMoves.length === 0) {
-        this.unlockedMoves = [...BASE_UNLOCKED_MOVES];
-      }
-    }
-
+  public setStyle(style: FightingStyle): void {
+    this.style = style;
+    this.hasChosenStyle = true;
     this.save();
   }
 
   public reset(): void {
     this.stats = emptyStats();
-    this.combatPath = 'unchosen';
+    this.style = readStyle(null);
+    this.hasChosenStyle = false;
     this.appearance = defaultAppearance();
-    this.unlockedMoves = [...BASE_UNLOCKED_MOVES];
-    this.specialSlots = 1;
     this.storedSpecials = 0;
     this.totalXp = 0;
+    this.record = readRecord(null);
+    this.showSticks = true;
     this.save();
   }
 }

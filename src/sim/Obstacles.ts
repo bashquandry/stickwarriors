@@ -10,7 +10,7 @@ export const CRATE_HEIGHT = 74;
 export const CRATE_MAX_HP = 30;
 const CRATE_HIT_COOLDOWN_MS = 180;
 
-const CRATE_DROP_CYCLE: ReadonlyArray<ItemKind> = ['special_charge', 'cyber_gun', 'speed_boost'];
+const CRATE_DROP_CYCLE: ReadonlyArray<ItemKind> = ['special_charge', 'speed_boost'];
 
 export interface CrateHit {
   x: number;

@@ -17,8 +17,6 @@ const COLOR_CHARGE_GOLD = 0xd97706;
 const COLOR_CHARGE_ACCENT = 0xc63636;
 const COLOR_SPEED_TEAL = 0x0284c7;
 const COLOR_SPEED_ACCENT = 0x0d9488;
-const COLOR_CYBER_VIOLET = 0x7c3aed;
-const COLOR_CYBER_CYAN = 0x0284c7;
 const COLOR_PAPER_GLOW = 0xfdf9ee;
 const COLOR_SHADOW = 0xd4cbb8;
 
@@ -26,7 +24,6 @@ const COLOR_SHADOW = 0xd4cbb8;
  * Hand-drawn bobbing notebook doodle power-up pickups:
  * - 'special_charge': starred lightning emblem
  * - 'speed_boost': winged motion chevron
- * - 'cyber_gun': sketched futuristic ray-pistol with tiny ink halo
  */
 export class ItemPickups {
   private readonly graphics: Phaser.GameObjects.Graphics;
@@ -135,8 +132,6 @@ export class ItemPickups {
         return COLOR_CHARGE_GOLD;
       case 'speed_boost':
         return COLOR_SPEED_TEAL;
-      case 'cyber_gun':
-        return COLOR_CYBER_VIOLET;
     }
   }
 
@@ -196,9 +191,6 @@ export class ItemPickups {
         break;
       case 'speed_boost':
         this.drawSpeedBoostEmblem(g, cx, cy, scale, seed + 15);
-        break;
-      case 'cyber_gun':
-        this.drawCyberGunEmblem(g, cx, cy, scale, seed + 15);
         break;
     }
   }
@@ -328,114 +320,5 @@ export class ItemPickups {
       false,
       true,
     );
-  }
-
-  /**
-   * 'cyber_gun': sketched futuristic ray-pistol with tiny floating ink halo & emitter sparks.
-   */
-  private drawCyberGunEmblem(
-    g: Phaser.GameObjects.Graphics,
-    cx: number,
-    cy: number,
-    s: number,
-    seed: number,
-  ): void {
-    // Tiny floating ink halo above the ray-pistol barrel
-    SketchGraphics.sketchArc(
-      g,
-      cx + 1 * s,
-      cy - 12 * s,
-      8.5 * s,
-      -Math.PI * 0.95,
-      Math.PI * 0.95,
-      COLOR_CYBER_VIOLET,
-      1.4,
-      seed + 1.9,
-      0.82,
-    );
-
-    // Sleek ray-pistol body & barrel outline
-    const body = [
-      { x: cx - 12 * s, y: cy - 4 * s },
-      { x: cx + 7 * s, y: cy - 5 * s },
-      { x: cx + 9 * s, y: cy - 1 * s },
-      { x: cx - 2 * s, y: cy + 1 * s },
-      { x: cx - 6 * s, y: cy + 11 * s },
-      { x: cx - 12 * s, y: cy + 10 * s },
-      { x: cx - 9 * s, y: cy + 1 * s },
-      { x: cx - 13 * s, y: cy - 1 * s },
-    ];
-
-    g.fillStyle(COLOR_CYBER_VIOLET, 0.22);
-    g.beginPath();
-    g.moveTo(body[0].x, body[0].y);
-    for (let i = 1; i < body.length; i++) {
-      g.lineTo(body[i].x, body[i].y);
-    }
-    g.closePath();
-    g.fillPath();
-
-    SketchGraphics.sketchPolyline(
-      g,
-      body,
-      COLOR_MAIN_INK,
-      1.95,
-      seed + 5.3,
-      0.94,
-      true,
-      true,
-    );
-
-    // Ray-emitter muzzle dish & glowing energy core rings
-    SketchGraphics.sketchLine(
-      g,
-      cx + 8 * s,
-      cy - 3 * s,
-      cx + 14 * s,
-      cy - 3 * s,
-      COLOR_MAIN_INK,
-      2.1,
-      seed + 11.7,
-      0.92,
-      false,
-    );
-    SketchGraphics.sketchLine(
-      g,
-      cx + 11 * s,
-      cy - 7 * s,
-      cx + 11 * s,
-      cy + 1 * s,
-      COLOR_CYBER_CYAN,
-      1.6,
-      seed + 14.1,
-      0.88,
-      false,
-    );
-    SketchGraphics.sketchCircle(
-      g,
-      cx + 14.5 * s,
-      cy - 3 * s,
-      2.4 * s,
-      COLOR_CYBER_CYAN,
-      1.4,
-      seed + 17.3,
-      0.9,
-    );
-
-    // Energy coil ribs along top slide
-    for (let r = -6; r <= 2; r += 4) {
-      SketchGraphics.sketchLine(
-        g,
-        cx + r * s,
-        cy - 5 * s,
-        cx + r * s,
-        cy - 1 * s,
-        COLOR_CYBER_VIOLET,
-        1.2,
-        seed + 22 + r,
-        0.78,
-        false,
-      );
-    }
   }
 }

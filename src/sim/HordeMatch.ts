@@ -1,7 +1,8 @@
 import { SparringAI } from '../ai/SparringAI';
 import { BASE_MAX_HP, ENEMY_RANKS, type EnemyRankId } from '../data/gameDesign';
 import { crowdLimits, enemyStats, HORDE, hordeWave, rankSkill } from '../data/hordeWaves';
-import type { InputState } from '../types';
+import { STYLE_IDS } from '../data/styles';
+import type { FightingStyle, InputState } from '../types';
 import type { FightSim } from './FightSim';
 import type { Fighter } from './Fighter';
 import { STEP_SEC } from './FixedStepper';
@@ -200,7 +201,7 @@ export class HordeMatch {
       startX: this.player.x + side * HORDE.spawnDistancePx,
       facing: side > 0 ? -1 : 1,
       maxHp: Math.round(BASE_MAX_HP * spec.hpMultiplier * HORDE.enemyHpScale),
-      combatPath: 'fighter',
+      style: this.pickStyle(),
       stats: enemyStats(rank, this.wave, this.player.stats),
     });
     const ai = new SparringAI('ai_brawler', this.random, rankSkill(rank));
@@ -209,6 +210,10 @@ export class HordeMatch {
     this.enemies.push(enemy);
     this.events.push({ type: 'arrived', enemy });
     this.turnTimerSec = 0;
+  }
+
+  private pickStyle(): FightingStyle {
+    return STYLE_IDS[Math.floor(this.random() * STYLE_IDS.length)];
   }
 
   private remove(enemy: HordeEnemy): void {

@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
-import type { AttackBox, AvatarAppearance, CombatPath, GameMode, InputState, StageConfig } from '../types';
-import { COMBAT_PATHS, GRAPPLE_MOVES, MAX_STAT, POINTS_PER_SKILL_POINT } from '../data/gameDesign';
+import type { AttackBox, AvatarAppearance, FightingStyle, GameMode, InputState, StageConfig } from '../types';
+import { STYLES } from '../data/styles';
+import type { SparringMode } from '../ai/SparringAI';
+import { GRAPPLE_MOVES, MAX_STAT, POINTS_PER_SKILL_POINT } from '../data/gameDesign';
 import { skillPointsFromUnused } from '../progression/CombatPoints';
 import { PlayerProfile } from '../progression/PlayerProfile';
 import { SketchGraphics } from '../rendering/SketchGraphics';
@@ -41,8 +43,11 @@ interface FloatingCallout {
 
 export const PLAYER_TEAM = 1;
 
+/** Sent on the game's events when the player picks online play. */
+export const OPEN_ONLINE_EVENT = 'open-online';
+
 /** Scene keys by play mode. */
-export const MODE_SCENES: Partial<Record<GameMode, string>> = {
+export const MODE_SCENES: Readonly<Record<GameMode, string>> = {
   arena: 'ArenaScene',
   horde: 'HordeScene',
   online: 'OnlineScene',
@@ -96,13 +101,13 @@ export abstract class FightScene extends Phaser.Scene {
   protected abstract stepFight(playerInput: InputState): void;
   /** Starts this mode over from the beginning. */
   protected abstract restart(): void;
-  protected abstract cycleAiMode(): void;
+  /** Changes how the computer opponent acts, in modes with a choice. */
+  protected changeSparringMode(_mode: SparringMode): void {}
   /** Whether the player can hurt and grab opponents now. */
   protected abstract get isFightOn(): boolean;
   /** The opponent shown on the right-hand gauge. */
   protected abstract get shownOpponent(): Fighter | null;
   protected abstract get roundText(): string;
-  protected abstract get aiModeLabel(): string;
 
   public create(): void {
     this.profile = PlayerProfile.load();
@@ -117,44 +122,26 @@ export abstract class FightScene extends Phaser.Scene {
     this.p1 = this.createPlayer();
     this.addView(this.p1, this.profile.appearance);
 
-    this.inputController = new InputController(this, {
-      onCycleAiMode: () => this.cycleAiMode(),
-      onResetMatch: () => this.restart(),
-      onSelectMode: (mode: GameMode) => this.selectMode(mode),
+    this.inputController = new InputController(this, this.profile, {
+      onStartOver: () => this.restart(),
+      onStartMode: (mode: GameMode) => this.startOtherMode(mode),
+      onChangeSparringMode: (mode: SparringMode) => this.changeSparringMode(mode),
       onChangeAppearance: (patch: Partial<AvatarAppearance>) => {
         this.profile.setAppearance(patch);
         if (this.canChangeFighter) {
           this.views.get(this.p1)?.setAppearance(this.profile.appearance);
         }
-        this.inputController.syncProfileState(
-          this.profile.appearance,
-          this.profile.combatPath,
-          this.profile.stats,
-        );
-        this.pushHudSnapshot();
       },
-      onChangeCombatPath: (path: CombatPath) => {
-        this.profile.setCombatPath(path);
+      onChangeStyle: (style: FightingStyle) => {
+        this.profile.setStyle(style);
         if (this.canChangeFighter) {
-          this.p1.setCombatPath(path);
-          this.p1.storedSpecials = this.profile.storedSpecials;
+          this.p1.style = style;
         }
-        this.inputController.syncProfileState(
-          this.profile.appearance,
-          this.profile.combatPath,
-          this.profile.stats,
-        );
-        this.inputController.showToast(`Path set: ${COMBAT_PATHS[path].label}`);
-        this.pushHudSnapshot();
       },
+      drawFighter: (canvas) =>
+        StickFighter.drawPortrait(this, canvas, this.profile.appearance, this.profile.style),
     });
-
     this.inputController.setMode(this.mode);
-    this.inputController.syncProfileState(
-      this.profile.appearance,
-      this.profile.combatPath,
-      this.profile.stats,
-    );
 
     this.cameraController = new DuelCameraController(this.cameras.main, this.stageConfig);
 
@@ -213,13 +200,13 @@ export abstract class FightScene extends Phaser.Scene {
       team: PLAYER_TEAM,
       startX: -180,
       facing: 1,
-      combatPath: this.profile.combatPath,
+      style: this.profile.style,
       stats: this.profile.stats,
       canPerfectBlock: true,
     });
     player.storedSpecials = this.profile.storedSpecials;
     if (this.profile.totalXp > 0) {
-      player.skillLevel = 1 + Math.floor(this.profile.totalXp / 100);
+      player.skillLevel = this.profile.level;
       player.xp = this.profile.totalXp % 100;
     }
     return player;
@@ -234,7 +221,7 @@ export abstract class FightScene extends Phaser.Scene {
     return true;
   }
 
-  /** Whether menu changes to the player's look and Combat Path apply to the current fight. */
+  /** Whether menu changes to the player's look and style apply to the current fight. */
   protected get canChangeFighter(): boolean {
     return true;
   }
@@ -273,10 +260,12 @@ export abstract class FightScene extends Phaser.Scene {
     this.cameraController.snapToFighters(this.sim.fighters);
   }
 
-  private selectMode(mode: GameMode): void {
-    const sceneKey = MODE_SCENES[mode];
-    if (sceneKey && mode !== this.mode) {
-      this.scene.start(sceneKey);
+  private startOtherMode(mode: GameMode): void {
+    if (mode === 'online') {
+      // The players have to find each other before there is a match to show
+      this.game.events.emit(OPEN_ONLINE_EVENT);
+    } else {
+      this.scene.start(MODE_SCENES[mode]);
     }
   }
 
@@ -292,7 +281,9 @@ export abstract class FightScene extends Phaser.Scene {
       view.draw(blend);
     }
     this.cameraController.update(dtSec, this.cameraSubjects);
-    this.inputController.setWeapon(this.p1.armedCyberShots, this.p1.hasGunOut);
+    this.cameraController.setCloseUp(
+      sim.fighters.some((fighter) => fighter.autoCombo?.isRolling === true),
+    );
     this.inputController.setGrappleReady(this.isFightOn && sim.canGrab(this.p1));
   }
 
@@ -303,6 +294,9 @@ export abstract class FightScene extends Phaser.Scene {
         break;
       case 'grapple':
         this.showGrapple(event);
+        break;
+      case 'hold':
+        this.showHold(event);
         break;
       case 'kick_caught':
         this.showKickCaught(event);
@@ -331,37 +325,23 @@ export abstract class FightScene extends Phaser.Scene {
     }
   }
 
-  private showPickup({ fighter, pickup, usable }: EventOf<'pickup'>): void {
+  private showPickup({ fighter, pickup }: EventOf<'pickup'>): void {
     this.pickups.showCollected(pickup);
     const { x, y } = fighter;
-    const isPlayer = fighter === this.p1;
     const calloutY = y - 125;
     if (pickup.kind === 'special_charge') {
       this.spawnImpactBurst(x, y - 68, 30, 8, 0xd97706, 0x172554, false);
-      this.spawnCallout(x, calloutY, '★ SPECIAL ITEM!', '#d97706', true);
-    } else if (pickup.kind === 'speed_boost') {
+      this.spawnCallout(x, calloutY, '★ FREE COMBO!', '#d97706', true);
+    } else {
       this.spawnImpactBurst(x, y - 68, 28, 7, 0x059669, 0x064e3b, false);
       this.spawnCallout(x, calloutY, 'SPEED BOOST!', '#059669', true);
-    } else if (usable) {
-      this.spawnImpactBurst(x, y - 68, 32, 8, 0x0284c7, 0x172554, false);
-      this.spawnCallout(x, calloutY, 'CYBER GUN ARMED!', '#0284c7', true);
-      if (isPlayer) {
-        this.inputController.showToast('Cyber Gun loaded! Tap the gun button (F) to fire, or swap (Q) to put it away.');
-      }
-    } else {
-      this.cameraController.addShake(3.5);
-      this.spawnImpactBurst(x, y - 78, 34, 9, 0xb91c1c, 0x1f2937, false);
-      this.spawnCallout(x, calloutY, 'WRONG PATH! *THROWS GUN*', '#b91c1c', true);
-      if (isPlayer) {
-        this.inputController.showToast('Only Cyber Path can fire Cyber weapons!');
-      }
     }
   }
 
-  /** Gives the player's fighter its saved look, path, Skills and stored specials. */
+  /** Gives the player's fighter its saved look, style, Skills and stored specials. */
   protected applyProfile(): void {
     this.views.get(this.p1)?.setAppearance(this.profile.appearance);
-    this.p1.setCombatPath(this.profile.combatPath);
+    this.p1.style = this.profile.style;
     this.p1.applySkillStats(this.profile.stats);
     this.p1.storedSpecials = this.profile.storedSpecials;
   }
@@ -371,7 +351,10 @@ export abstract class FightScene extends Phaser.Scene {
     this.profile.save();
   }
 
-  /** Turns unspent Combat Points into Skill Points for the player to spend, then calls `onDone`. */
+  /**
+   * Offers Skill Points for unspent Combat Points, then calls `onDone`. The player keeps the Combat
+   * Points for any they don't spend.
+   */
   protected spendCombatPoints(onDone: () => void): void {
     const { stats } = this.profile;
     const remainingStatCap =
@@ -387,17 +370,13 @@ export abstract class FightScene extends Phaser.Scene {
 
     this.p1.addCombatPoints(-earnedSkillPts * POINTS_PER_SKILL_POINT);
     this.pushHudSnapshot();
-    this.inputController.showSkillAllocation({
+    this.inputController.showSkillPoints({
       points: earnedSkillPts,
       currentStats: { ...stats },
-      unusedCombatPoints: this.p1.combatPoints,
-      onConfirm: (added) => {
+      onDone: (added) => {
+        const spent = added.speed + added.strength + added.endurance + added.intuition;
+        this.p1.addCombatPoints((earnedSkillPts - spent) * POINTS_PER_SKILL_POINT);
         this.profile.applyStatPoints(added);
-        this.inputController.syncProfileState(
-          this.profile.appearance,
-          this.profile.combatPath,
-          this.profile.stats,
-        );
         onDone();
       },
     });
@@ -405,10 +384,13 @@ export abstract class FightScene extends Phaser.Scene {
 
   private showGrapple(event: EventOf<'grapple'>): void {
     const { attacker, move, isLastHit, result, x, y } = event;
-    const isSlam = move === 'flip' || move === 'roll_throw' || move === 'catch_throw';
+    const isSlam = GRAPPLE_MOVES[move].isThrow === true;
     const { accentColor, inkColor } = this.appearanceOf(attacker);
     this.spawnImpactBurst(x, y, isSlam ? 50 : 36, isSlam ? 12 : 9, accentColor, inkColor, false);
     if (!isLastHit) {
+      if (attacker.holdGrip !== null) {
+        this.spawnCallout(x, y - 16, GRAPPLE_MOVES[move].callout, this.hexToCss(accentColor), false);
+      }
       this.cameraController.addShake(3.5);
       return;
     }
@@ -417,6 +399,19 @@ export abstract class FightScene extends Phaser.Scene {
       this.spawnCallout(x, y - 48, 'STUNNED! ★', '#d97706', true);
     }
     this.cameraController.addShake(isSlam ? 10 : 6);
+  }
+
+  private showHold({ attacker, victim, change }: EventOf<'hold'>): void {
+    const x = (attacker.x + victim.x) / 2;
+    if (change === 'broken') {
+      const { accentColor, inkColor } = this.appearanceOf(victim);
+      this.spawnImpactBurst(x, victim.y - 92, 34, 8, accentColor, inkColor, false);
+      this.spawnCallout(x, victim.y - 148, 'BROKE FREE!', this.hexToCss(accentColor), true);
+      return;
+    }
+    const text = victim === this.p1 ? 'TAP FAST TO ESCAPE!' : 'GOT YOU!';
+    const { accentColor } = this.appearanceOf(attacker);
+    this.spawnCallout(x, victim.y - 158, text, this.hexToCss(accentColor), true, victim === this.p1 ? 1.3 : 0.6);
   }
 
   private showKickCaught({ catcher, x, y }: EventOf<'kick_caught'>): void {
@@ -439,23 +434,35 @@ export abstract class FightScene extends Phaser.Scene {
       const burstColor = result.autoBlocked ? 0x0f766e : 0x334155;
       this.spawnImpactBurst(x, y, 26, 7, burstColor, defenderInk, true);
       this.cameraController.addShake(result.autoBlocked ? 2.8 : 2.2);
+      if (result.numbedAttacker) {
+        this.spawnCallout(x, y - 30, 'IRON ARMS!', '#b45309', false);
+      }
       return;
     }
 
     const { accentColor, inkColor } = this.appearanceOf(attacker);
+    if (attack.combo === 'finisher') {
+      this.showFinisher(event);
+      return;
+    }
     const label = this.pickCalloutText(attack);
-    const isRush = attack.kind === 'special_rush';
     this.spawnImpactBurst(
       x,
       y,
-      isRush ? 46 : heavy ? 38 : 26,
-      isRush ? 11 : heavy ? 9 : 7,
+      heavy ? 38 : 26,
+      heavy ? 9 : 7,
       accentColor,
       inkColor,
       false,
     );
     this.spawnCallout(x, y - 20, label, this.hexToCss(accentColor), heavy);
 
+    if (result.wasOffBalance && !result.stunned) {
+      this.spawnCallout(x, y - 46, 'OFF BALANCE!', '#d97706', false);
+    }
+    if (result.stoodFirm) {
+      this.spawnCallout(x, y - 46, 'STOOD FIRM!', '#b45309', false);
+    }
     let shake = heavy ? (attack.damage >= 13 ? 8.2 : 5.8) : 3.0;
     if (result.stunned) {
       this.spawnCallout(x, y - 46, 'STUNNED! ★', '#d97706', true);
@@ -465,18 +472,126 @@ export abstract class FightScene extends Phaser.Scene {
     } else if (result.hobbleApplied === 'arm_hurt') {
       this.spawnCallout(x, y - 44, 'ARM DISABLED!', '#b45309', false);
     } else if (result.hobbleApplied === 'slow_react') {
-      this.spawnCallout(x, y - 44, 'BLAST DAZED!', '#b45309', false);
+      this.spawnCallout(x, y - 44, 'DAZED!', '#b45309', false);
     }
     this.cameraController.addShake(shake);
+  }
+
+  /** The big drawing over the last hit of an auto combo. */
+  private showFinisher({ attacker, x, y }: EventOf<'strike'>): void {
+    const { accentColor, inkColor } = this.appearanceOf(attacker);
+    this.spawnImpactBurst(x, y, 92, 16, 0xd97706, inkColor, false, 0.5);
+    this.spawnImpactBurst(x, y, 58, 11, accentColor, 0xfacc15, false, 0.42);
+    this.spawnCallout(x, y - 40, STYLES[attacker.style].autoCombo.callout, '#b45309', true, 1.7);
+    this.cameraController.addShake(13);
   }
 
   private pickCalloutText(attack: AttackBox): string {
     this.calloutSalt += 1;
     switch (attack.kind) {
-      case 'special_rush':
-        return 'HAYMAKER RUSH!';
-      case 'cyber_shot':
-        return 'ZAP! ★';
+      case 'haymaker':
+        return 'HAYMAKER!';
+      case 'rising_elbow':
+        return 'RISING ELBOW!';
+      case 'teep':
+        return 'TEEP!';
+      case 'slicing_elbow':
+        return 'SLICE!';
+      case 'chopping_elbow':
+        return 'CHOP!';
+      case 'long_knee':
+        return 'LONG KNEE!';
+      case 'shin_high':
+      case 'shin_body':
+      case 'shin_low':
+        return this.calloutSalt % 2 === 0 ? 'THWACK!' : 'WHUMP!';
+      case 'flying_spin_kick':
+        return 'SPIN KICK!';
+      case 'heel_drop':
+        return 'HEEL DROP!';
+      case 'hammer_fist':
+        return 'HAMMER!';
+      case 'flying_elbow':
+        return 'FLYING ELBOW!';
+      case 'dive_punch':
+        return 'DIVE!';
+      case 'lunge_punch':
+        return 'LUNGE!';
+      case 'reverse_punch':
+        return 'KIAI!';
+      case 'knife_hand':
+        return 'KNIFE HAND!';
+      case 'double_punch':
+        return 'DOUBLE!';
+      case 'snap_kick':
+        return 'SNAP!';
+      case 'foot_sweep':
+        return 'SWEPT!';
+      case 'open_slap':
+        return 'SLAP!';
+      case 'ear_clap':
+        return 'EAR CLAP!';
+      case 'diving_headbutt':
+        return 'HEADBUTT!';
+      case 'cartwheel':
+        return 'CARTWHEEL!';
+      case 'crescent_kick':
+        return 'CRESCENT!';
+      case 'compass_kick':
+        return 'COMPASS KICK!';
+      case 'handstand_kick':
+        return 'UPSIDE DOWN!';
+      case 'low_spin':
+        return 'LOW SPIN!';
+      case 'scissor_takedown':
+        return 'SCISSORS!';
+      case 'flip_kick':
+        return 'FLIP KICK!';
+      case 'bow_punch':
+        return 'BOOM!';
+      case 'cannon_fist':
+        return 'CANNON FIST!';
+      case 'tiger_claw':
+        return 'TIGER CLAW!';
+      case 'crane_beak':
+        return 'CRANE BEAK!';
+      case 'tiger_palms':
+        return 'TIGER PALMS!';
+      case 'low_hammer':
+        return 'STAMPED!';
+      case 'long_hammer':
+        return 'HAMMER!';
+      case 'shadow_kick':
+        return 'NO SHADOW!';
+      case 'tiger_tail':
+        return 'TIGER TAIL!';
+      case 'flying_knee':
+        return 'FLYING KNEE!';
+      case 'double_round_kick':
+        return this.calloutSalt % 2 === 0 ? 'ONE!' : 'TWO!';
+      case 'axe_kick':
+        return 'AXE KICK!';
+      case 'cut_kick':
+        return 'CUT KICK!';
+      case 'tornado_kick':
+        return 'TORNADO KICK!';
+      case 'back_kick':
+        return 'BACK KICK!';
+      case 'hook_kick':
+        return 'HOOK KICK!';
+      case 'two_hand_push':
+        return 'PUSH!';
+      case 'quick_push':
+        return 'BACK OFF!';
+      case 'shoulder_push':
+        return 'TURNED!';
+      case 'arm_pull':
+        return 'PULLED IN!';
+      case 'body_punch':
+        return 'BODY PUNCH!';
+      case 'quick_kick':
+      case 'quick_high_kick':
+        return this.calloutSalt % 2 === 0 ? 'SNAP!' : 'WHAP!';
       case 'uppercut':
         return 'UPPERCUT!';
       case 'hook':
@@ -532,12 +647,13 @@ export abstract class FightScene extends Phaser.Scene {
     primaryColor: number,
     secondaryColor: number,
     blocked: boolean,
+    durationSec = blocked ? 0.22 : 0.28,
   ): void {
     this.bursts.push({
       x,
       y,
       elapsedSec: 0,
-      durationSec: blocked ? 0.22 : 0.28,
+      durationSec,
       maxRadius,
       rays,
       primaryColor,
@@ -553,6 +669,7 @@ export abstract class FightScene extends Phaser.Scene {
     label: string,
     cssColor: string,
     isHeavy: boolean,
+    size = 1,
   ): void {
     // Keep floating impact callouts understated and clutter-free during rapid combos
     while (this.callouts.length >= 3) {
@@ -566,7 +683,7 @@ export abstract class FightScene extends Phaser.Scene {
 
     const textObj = this.add.text(x + jitterX, y, label, {
       fontFamily: '"Patrick Hand", "Architects Daughter", "Caveat", cursive, sans-serif',
-      fontSize: isHeavy ? '22px' : '17px',
+      fontSize: `${(isHeavy ? 22 : 17) * size}px`,
       fontStyle: 'bold',
       color: cssColor,
       stroke: '#f6f2e7',
@@ -584,7 +701,7 @@ export abstract class FightScene extends Phaser.Scene {
       vx: jitterX * 1.2,
       vy: isHeavy ? -60 : -46,
       elapsedSec: 0,
-      durationSec: isHeavy ? 0.56 : 0.44,
+      durationSec: (isHeavy ? 0.56 : 0.44) * size,
       baseScale,
     });
   }
@@ -681,21 +798,16 @@ export abstract class FightScene extends Phaser.Scene {
   protected pushHudSnapshot(): void {
     const rival = this.shownOpponent;
     this.inputController.updateHud({
-      p1Name: this.p1.name,
       p1Hp: Math.max(0, Math.ceil(this.p1.hp)),
       p1MaxHp: this.p1.maxHp,
       p1Stamina: Math.max(0, Math.round(this.p1.stamina)),
       p1Combo: this.p1.comboCount,
-      p1Xp: this.p1.xp,
-      p1SkillLevel: this.p1.skillLevel,
       p1CombatPoints: Math.round(this.p1.combatPoints),
       p1StoredSpecials: this.p1.storedSpecials,
       p1SpecialReady: this.p1.canUseSpecial(),
       p1SpeedBoostMs: Math.max(0, Math.round(this.p1.getSpeedBoostMs())),
       p1Hobbles: this.p1.getActiveHobbleLabels(),
-      p1PathLabel: COMBAT_PATHS[this.p1.combatPath].label,
       p2Visible: rival !== null,
-      p2Name: rival?.name ?? '',
       p2Hp: Math.max(0, Math.ceil(rival?.hp ?? 0)),
       p2MaxHp: rival?.maxHp ?? 1,
       p2Stamina: Math.max(0, Math.round(rival?.stamina ?? 0)),
@@ -705,9 +817,6 @@ export abstract class FightScene extends Phaser.Scene {
       p2Hobbles: rival?.getActiveHobbleLabels() ?? [],
       roundText: this.roundText,
       bannerText: this.shownBanner,
-      zoom: this.cameraController.getCurrentZoom(),
-      distance: Math.round(Math.abs(this.p1.x - (rival?.x ?? this.p1.x))),
-      aiModeLabel: this.aiModeLabel,
     });
   }
 

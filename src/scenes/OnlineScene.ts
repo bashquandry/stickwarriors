@@ -48,8 +48,7 @@ export class OnlineScene extends DuelScene {
     const { side, seed, own, rival } = this.setup;
     this.online = new OnlineMatch(this.stageConfig, {
       seed,
-      paths:
-        side === 0 ? [own.combatPath, rival.combatPath] : [rival.combatPath, own.combatPath],
+      styles: side === 0 ? [own.style, rival.style] : [rival.style, own.style],
     });
     this.match = this.online.match;
     return this.online.sim;
@@ -141,12 +140,6 @@ export class OnlineScene extends DuelScene {
 
   /** Rematches are agreed with the other player on the result page instead. */
   protected restart(): void {}
-
-  protected cycleAiMode(): void {}
-
-  protected get aiModeLabel(): string {
-    return '';
-  }
 
   protected cleanup(): void {
     super.cleanup();

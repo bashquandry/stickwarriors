@@ -1,5 +1,5 @@
 /** The on-screen controls. They listen to pointer events only, so their touch events are free to cancel. */
-const CONTROL_SELECTOR = '.touch-zone, .weapon-btn';
+const CONTROL_SELECTOR = '.touch-zone';
 const ZOOMED_CLASS = 'is-page-zoomed';
 const ZOOMED_SCALE = 1.01;
 

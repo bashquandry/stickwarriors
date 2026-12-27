@@ -24,14 +24,8 @@ export const RIGHT_STICK = {
   sweepCadenceMs: 140,
   /** How far past a zone's edge the thumb must go before switching zones. */
   edgeStickinessDeg: 3,
-  /** A touch shorter than this that never leaves the center is a grapple tap. */
-  tapMaxMs: 220,
-  /** Pressing again this soon after a tap, and holding, arms the roll throw. */
-  tapThenHoldMs: 300,
-  /** How long the center must be held before rolling out of it is a grapple move. */
-  grappleHoldMinMs: 120,
-  /** How long the thumb has to finish a roll after leaving the center, such as down then back. */
-  grappleRollMs: 300,
+  /** Resting on the center this long grabs, the same as a quick tap there. */
+  grabHoldMs: 200,
   specialHoldMs: 320,
 } as const;
 

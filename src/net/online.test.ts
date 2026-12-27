@@ -42,7 +42,7 @@ class Player {
   public readonly connection: MatchConnection;
 
   public constructor(request: RelayRequest, card: Partial<PlayerCard> = {}) {
-    const own: PlayerCard = { appearance: defaultAppearance(), combatPath: 'fighter', ...card };
+    const own: PlayerCard = { appearance: defaultAppearance(), style: 'street', ...card };
     this.connection = new MatchConnection(url, request, own, {
       onCode: (code) => (this.code = code),
       onStart: (setup) => this.starts.push(setup),
@@ -71,8 +71,7 @@ class Device {
     this.setup = setup;
     this.online = new OnlineMatch(STAGE, {
       seed,
-      paths:
-        side === 0 ? [own.combatPath, rival.combatPath] : [rival.combatPath, own.combatPath],
+      styles: side === 0 ? [own.style, rival.style] : [rival.style, own.style],
     });
     this.mind = new SparringAI('ai_brawler', seededRandom(side + 5));
   }
@@ -94,10 +93,10 @@ class Device {
 
 describe('an online match', () => {
   it('pairs by code and plays a best of three in step, then a rematch', async () => {
-    const [host, guest] = await pair({ combatPath: 'cyber' });
-    expect(host.starts[0].rival.combatPath).toBe('cyber');
+    const [host, guest] = await pair({ style: 'taekwondo' });
+    expect(host.starts[0].rival.style).toBe('taekwondo');
 
-    const play = async (round: number): Promise<number> => {
+    const play = async (round: number): Promise<void> => {
       const a = new Device(host.starts[round]);
       const b = new Device(guest.starts[round]);
       while (!a.online.isOver || !b.online.isOver) {
@@ -111,14 +110,16 @@ describe('an online match', () => {
       expect(a.online.checksum()).toBe(b.online.checksum());
       const wins = [1, 2].map((team) => a.online.match.roundsWon(team));
       expect(Math.max(...wins)).toBe(2);
-      return a.online.checksum();
     };
-    const first = await play(0);
+    await play(0);
 
     host.connection.requestRematch();
     guest.connection.requestRematch();
     await vi.waitFor(() => expect([host.starts.length, guest.starts.length]).toEqual([2, 2]));
-    expect(await play(1)).not.toBe(first);
+    // Compares seeds, not results: these players are scripted, so two seeds can end the same way
+    expect(host.starts[1].seed).not.toBe(host.starts[0].seed);
+    expect(guest.starts[1].seed).toBe(host.starts[1].seed);
+    await play(1);
 
     host.connection.close();
     await vi.waitFor(() => expect(guest.ended).toBe('left'));
@@ -191,13 +192,9 @@ describe('packed controls', () => {
       dodgeJustPressed: false,
       specialJustPressed: true,
       blockHeld: true,
-      fireJustPressed: true,
-      swapWeaponJustPressed: false,
       downDiagonalJustPressed: true,
       rightStickAttack: 'stomp',
-      grappleTaps: 3,
-      grappleHold: 'after_tap',
-      grappleRoll: -1,
+      grabJustPressed: true,
     };
     const packed = JSON.parse(JSON.stringify(packInput(input))) as unknown;
     expect(isPackedInput(packed)).toBe(true);
@@ -207,7 +204,7 @@ describe('packed controls', () => {
   it('are refused when impossible', () => {
     const fine = packInput(neutralInput());
     expect(isPackedInput(fine)).toBe(true);
-    for (const bad of [null, [], [...fine, 0], fine.with(1, 500), fine.with(4, 0.5), fine.with(0, -1)]) {
+    for (const bad of [null, [], [...fine, 0], fine.with(1, 500), fine.with(3, 0.5), fine.with(0, -1)]) {
       expect(isPackedInput(bad)).toBe(false);
     }
   });
