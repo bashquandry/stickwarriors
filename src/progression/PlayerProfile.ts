@@ -10,7 +10,7 @@ import {
   defaultAppearance,
   emptyStats,
 } from '../data/gameDesign';
-import { readStyle } from '../data/styles';
+import { readStyle, STYLE_IDS } from '../data/styles';
 
 /** The version with Journey mode saves under another name, so neither overwrites the other. */
 const STORAGE_KEY = 'stickwarriors.fighting.v1';
@@ -29,12 +29,29 @@ const SKILL_KEYS: ReadonlyArray<SkillStat> = [
   'intuition',
 ];
 
+/** One-on-one fights in a style. A fight is a whole match, not a round. */
+export interface StyleRecord {
+  fought: number;
+  won: number;
+}
+
+/** What the stats page counts. */
+export interface FightRecord {
+  styles: Record<FightingStyle, StyleRecord>;
+  /** The highest Horde wave reached. */
+  bestWave: number;
+  /** Enemies knocked out in Horde. */
+  knockouts: number;
+}
+
 interface StoredProfilePayload {
   stats?: Partial<SkillStats>;
   style?: FightingStyle | null;
   appearance?: Partial<AvatarAppearance>;
   storedSpecials?: number;
   totalXp?: number;
+  record?: unknown;
+  showSticks?: boolean;
 }
 
 function clampStat(value: unknown): number {
@@ -77,6 +94,24 @@ export function readAppearance(value: unknown): AvatarAppearance {
   };
 }
 
+/** Returns a saved record, counting anything missing or invalid as zero. */
+function readRecord(value: unknown): FightRecord {
+  const saved = (value ?? {}) as { styles?: Record<string, Partial<StyleRecord> | null> } & Partial<
+    Record<'bestWave' | 'knockouts', unknown>
+  >;
+  const styles = {} as Record<FightingStyle, StyleRecord>;
+  for (const id of STYLE_IDS) {
+    const style = saved.styles?.[id];
+    const won = clampNonNegativeInt(style?.won);
+    styles[id] = { won, fought: Math.max(won, clampNonNegativeInt(style?.fought)) };
+  }
+  return {
+    styles,
+    bestWave: clampNonNegativeInt(saved.bestWave),
+    knockouts: clampNonNegativeInt(saved.knockouts),
+  };
+}
+
 /**
  * Persistent player progression profile backed by localStorage (`stickwarriors.fighting.v1`).
  * Core stats, fighting style, avatar customization, XP, and unused special items persist across rounds.
@@ -89,6 +124,9 @@ export class PlayerProfile {
   public appearance: AvatarAppearance;
   public storedSpecials: number;
   public totalXp: number;
+  public record: FightRecord;
+  /** Whether the on-screen sticks are shown. */
+  public showSticks: boolean;
 
   public constructor() {
     this.stats = emptyStats();
@@ -97,6 +135,8 @@ export class PlayerProfile {
     this.appearance = defaultAppearance();
     this.storedSpecials = 0;
     this.totalXp = 0;
+    this.record = readRecord(null);
+    this.showSticks = true;
   }
 
   public static load(): PlayerProfile {
@@ -128,6 +168,8 @@ export class PlayerProfile {
 
       profile.storedSpecials = clampNonNegativeInt(parsed.storedSpecials, 0);
       profile.totalXp = clampNonNegativeInt(parsed.totalXp, 0);
+      profile.record = readRecord(parsed.record);
+      profile.showSticks = parsed.showSticks !== false;
     } catch {
       // Ignore storage access or JSON parsing errors and fall back to safe defaults.
     }
@@ -146,11 +188,50 @@ export class PlayerProfile {
         appearance: { ...this.appearance },
         storedSpecials: this.storedSpecials,
         totalXp: this.totalXp,
+        record: this.record,
+        showSticks: this.showSticks,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
       // Safely ignore quota or sandboxed storage errors.
     }
+  }
+
+  public get level(): number {
+    return 1 + Math.floor(this.totalXp / 100);
+  }
+
+  /** One-on-one fights in all styles together. */
+  public get totalFights(): StyleRecord {
+    const styles = Object.values(this.record.styles);
+    return {
+      fought: styles.reduce((sum, { fought }) => sum + fought, 0),
+      won: styles.reduce((sum, { won }) => sum + won, 0),
+    };
+  }
+
+  public recordFight(style: FightingStyle, hasWon: boolean): void {
+    const record = this.record.styles[style];
+    record.fought += 1;
+    record.won += hasWon ? 1 : 0;
+    this.save();
+  }
+
+  public recordWave(wave: number): void {
+    if (wave > this.record.bestWave) {
+      this.record.bestWave = wave;
+      this.save();
+    }
+  }
+
+  public recordKnockout(): void {
+    this.record.knockouts += 1;
+    this.save();
+  }
+
+  public setShowSticks(isShown: boolean): void {
+    this.showSticks = isShown;
+    this.save();
   }
 
   public applyStatPoints(added: Partial<SkillStats>): void {
@@ -184,6 +265,8 @@ export class PlayerProfile {
     this.appearance = defaultAppearance();
     this.storedSpecials = 0;
     this.totalXp = 0;
+    this.record = readRecord(null);
+    this.showSticks = true;
     this.save();
   }
 }

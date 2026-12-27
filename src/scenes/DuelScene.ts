@@ -12,6 +12,11 @@ export abstract class DuelScene extends FightScene {
   /** Called when the K.O. has played out and the match waits for someone to go on. */
   protected abstract onRoundOver(): void;
 
+  /** Whether a finished match goes on the player's record. */
+  protected get isFightCounted(): boolean {
+    return true;
+  }
+
   /** Runs one step of the match with `step`, then shows what it changed. */
   protected showStep(step: () => void): void {
     const { match } = this;
@@ -115,7 +120,11 @@ export abstract class DuelScene extends FightScene {
       playerWon ? this.hexToCss(accentColor) : '#b91c1c',
       true,
     );
+    const isMatchOver = this.match.hasWonMatch(winningTeam);
+    if (isMatchOver && this.isFightCounted) {
+      this.profile.recordFight(this.p1.style, playerWon);
+    }
     const matchText = playerWon ? 'K.O.! — YOU WIN THE MATCH!' : 'K.O.! — RIVAL WINS MATCH!';
-    this.bannerText = this.match.hasWonMatch(winningTeam) ? matchText : 'K.O.!';
+    this.bannerText = isMatchOver ? matchText : 'K.O.!';
   }
 }

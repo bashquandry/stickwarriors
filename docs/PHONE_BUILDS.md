@@ -62,11 +62,11 @@ Use the installed app on a real phone, and include the oldest phone you want to 
 
 **Offline and online**
 - [ ] In airplane mode the game starts with its handwritten lettering.
-- [ ] The menu shows no Online 1v1 card until a relay is hosted (see below).
+- [ ] The menu shows no Online mode until a relay is hosted (see below).
 
 ## Turning on Online 1v1 in the app
 
-An installed app has no server beside it, so it doesn't look for a relay and the menu card stays hidden. Once a relay is hosted, build with its address, which must start with `wss://` and include the `/match` path:
+An installed app has no server beside it, so it doesn't look for a relay and the menu doesn't offer Online. Once a relay is hosted, build with its address, which must start with `wss://` and include the `/match` path:
 
 ```bash
 VITE_RELAY_URL=wss://relay.example.com/match npm run app:sync

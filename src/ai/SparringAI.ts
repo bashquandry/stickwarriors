@@ -94,17 +94,6 @@ export class SparringAI {
     return this.mode;
   }
 
-  public getModeLabel(): string {
-    switch (this.mode) {
-      case 'ai_brawler':
-        return 'AI: Fights Back';
-      case 'active_guard':
-        return 'AI: Active Guard';
-      case 'dummy':
-        return 'AI: Practice Dummy';
-    }
-  }
-
   public computeInput(dtSec: number, self: Fighter, opponent: Fighter): InputState {
     const input = neutralInput();
 

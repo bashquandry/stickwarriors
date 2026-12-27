@@ -177,366 +177,132 @@
         id="btn-bottom-menu"
         type="button"
         class="bottom-menu-pill"
-        aria-label="Open Menu and Settings"
-        title="Open Menu, Settings, Modes &amp; Fighter Lab"
+        aria-label="Open menu"
+        title="Menu"
       >
         &#9776; Menu
       </button>
 
-      <!-- =====================================================================
-           MODAL 1: CONSOLIDATED NOTEBOOK MENU, SETTINGS, MODES & FIGHTER LAB
-           ===================================================================== -->
-      <div
-        id="notebook-menu-modal"
-        class="notebook-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="menu-modal-title"
-        hidden
-      >
-        <div class="notebook-sheet notebook-sheet--wide">
-          <div class="notebook-sheet__header">
-            <div>
-              <span class="sheet-kicker">COMBAT NOTEBOOK</span>
-              <h2 id="menu-modal-title" class="sheet-title">MENU, SETTINGS &amp; FIGHTER LAB</h2>
+      <!-- Menu. Run by src/ui/MainMenu.ts, which also fills in the styles, inks and stats. -->
+      <div id="menu-modal" class="notebook-modal" role="dialog" aria-modal="true" aria-label="Menu" hidden>
+        <div class="notebook-sheet menu-sheet">
+          <div class="menu-top">
+            <div class="menu-tabs" role="tablist">
+              <button type="button" class="menu-tab" role="tab" data-page="fighter">Fighter</button>
+              <button type="button" class="menu-tab" role="tab" data-page="fight">Fight</button>
+              <button type="button" class="menu-tab" role="tab" data-page="stats">Stats</button>
+              <button type="button" class="menu-tab" role="tab" data-page="settings">Settings</button>
             </div>
-            <button id="btn-close-menu" type="button" class="sketch-btn sketch-btn--close">
-              Resume &#10005;
+            <button id="btn-close-menu" type="button" class="sketch-btn menu-close" aria-label="Close menu">
+              &#10005;
             </button>
           </div>
 
-          <!-- Consolidated Match Status & Quick Settings -->
-          <section class="sheet-section" aria-label="Match Status and Quick Settings">
-            <div class="menu-status-bar">
-              <div class="menu-status-chips">
-                <span id="hud-round" class="round-pill">Round 1</span>
-                <span id="hud-camera-chip" class="camera-chip" title="1v1 Auto-Zoom and Fighter Separation">
-                  <span id="hud-zoom">1.00x</span>
-                  <span class="chip-sep">&bull;</span>
-                  <span id="hud-distance">360px</span>
-                </span>
-                <span id="p1-style-chip" class="style-chip">Street Fighting</span>
-                <span class="xp-chip">
-                  <span id="p1-name">YOU</span> &bull; LV <span id="p1-skill-level">1</span> &bull; XP
-                  <span id="p1-xp-value">0</span> &bull; vs <span id="p2-name">RIVAL</span>
-                </span>
+          <section class="menu-page menu-page--fighter" data-menu-page="fighter" aria-label="Fighter" hidden>
+            <canvas id="fighter-portrait" class="fighter-portrait" width="520" height="680" aria-hidden="true"></canvas>
+            <div class="menu-fields">
+              <h3 class="menu-label">Ink</h3>
+              <div id="ink-choices" class="ink-choices"></div>
+              <h3 class="menu-label">Headgear</h3>
+              <div class="choices">
+                <button type="button" class="sketch-btn choice" data-headgear="none">None</button>
+                <button type="button" class="sketch-btn choice" data-headgear="headband">Band</button>
+                <button type="button" class="sketch-btn choice" data-headgear="cap">Cap</button>
+                <button type="button" class="sketch-btn choice" data-headgear="helmet">Helmet</button>
               </div>
-
-              <div class="menu-quick-actions">
-                <button id="btn-ai-mode" type="button" class="sketch-btn sketch-btn--ai">
-                  AI: Fights Back
-                </button>
-                <button id="btn-rematch" type="button" class="sketch-btn sketch-btn--rematch" title="Reset Match">
-                  Rematch &#x21bb;
-                </button>
-                <button
-                  id="btn-toggle-touch"
-                  type="button"
-                  class="sketch-btn sketch-btn--touch is-on"
-                  aria-pressed="true"
-                  title="Toggle On-Screen Control Sticks"
-                >
-                  Touch: ON
-                </button>
+              <div class="menu-fields__pair">
+                <div>
+                  <h3 class="menu-label">Head</h3>
+                  <div class="choices">
+                    <button type="button" class="sketch-btn choice" data-head="hollow">Hollow</button>
+                    <button type="button" class="sketch-btn choice" data-head="solid">Solid</button>
+                  </div>
+                </div>
+                <div>
+                  <h3 class="menu-label">Armor</h3>
+                  <div class="choices">
+                    <button type="button" class="sketch-btn choice" data-armor="off">Off</button>
+                    <button type="button" class="sketch-btn choice" data-armor="on">On</button>
+                  </div>
+                </div>
               </div>
             </div>
           </section>
 
-          <!-- Fighting Style Section -->
-          <section class="sheet-section" aria-label="Fighting Style">
-            <h3 class="section-heading">1. PICK YOUR FIGHTING STYLE</h3>
-            <div class="style-grid">
-              <button type="button" class="sketch-btn style-card" data-style-id="street">
-                <span class="style-card__name">Street Fighting</span>
-                <span class="style-card__tag">Close and rough</span>
-              </button>
-              <button type="button" class="sketch-btn style-card" data-style-id="muay_thai">
-                <span class="style-card__name">Muay Thai</span>
-                <span class="style-card__tag">Elbows and knees</span>
-              </button>
-              <button type="button" class="sketch-btn style-card" data-style-id="taekwondo">
-                <span class="style-card__name">Taekwondo</span>
-                <span class="style-card__tag">Pushes and kicks</span>
-              </button>
-              <button type="button" class="sketch-btn style-card" data-style-id="karate">
-                <span class="style-card__name">Karate</span>
-                <span class="style-card__tag">Lunge in, slide out</span>
-              </button>
-              <button type="button" class="sketch-btn style-card" data-style-id="capoeira">
-                <span class="style-card__name">Capoeira</span>
-                <span class="style-card__tag">Spins and cartwheels</span>
-              </button>
-              <button type="button" class="sketch-btn style-card" data-style-id="kung_fu">
-                <span class="style-card__name">Kung Fu</span>
-                <span class="style-card__tag">Rooted and heavy</span>
+          <section class="menu-page menu-page--fight" data-menu-page="fight" aria-label="Fight">
+            <h3 class="menu-label">Mode</h3>
+            <div class="choices">
+              <button type="button" class="sketch-btn choice" data-mode="arena">1v1</button>
+              <button type="button" class="sketch-btn choice" data-mode="horde">Horde</button>
+              <!-- OnlineLobby shows this once the relay server answers -->
+              <button id="btn-mode-online" type="button" class="sketch-btn choice" data-mode="online" hidden>
+                Online
               </button>
             </div>
-            <div class="style-notes">
-              <p id="style-summary" class="style-notes__summary"></p>
-              <dl id="style-moves" class="style-notes__moves"></dl>
+            <h3 class="menu-label">Style</h3>
+            <div id="style-choices" class="style-choices"></div>
+            <div class="menu-start">
+              <span id="menu-status" class="menu-status"></span>
+              <button id="btn-start-fight" type="button" class="sketch-btn sketch-btn--cta">Fight!</button>
             </div>
           </section>
 
-          <!-- Play Modes Section -->
-          <section class="sheet-section" aria-label="Play Modes">
-            <h3 class="section-heading">2. SELECT PLAY MODE</h3>
-            <div class="modes-grid">
-              <!-- Arena Mode (1v1 — Active Test Level) -->
-              <div class="mode-card mode-card--active">
-                <div class="mode-card__top">
-                  <span class="mode-card__title">Arena Mode (1v1)</span>
-                  <span class="roadmap-badge roadmap-badge--live">PLAYABLE</span>
-                </div>
-                <p class="mode-card__desc">
-                  Best of three against a rival with a different style each match. Skills &amp; free auto combos
-                  (&#9733;) carry across modes, while speed boosts last for the session.
-                </p>
-                <button id="btn-mode-arena" type="button" class="sketch-btn sketch-btn--cta">
-                  PLAY 1v1 ARENA
-                </button>
-              </div>
-
-              <!-- Horde Mode -->
-              <div class="mode-card">
-                <div class="mode-card__top">
-                  <span class="mode-card__title">Horde Mode</span>
-                  <span class="roadmap-badge roadmap-badge--live">PLAYABLE</span>
-                </div>
-                <p class="mode-card__desc">
-                  Hold the page against waves of Grunts, Minions, Warriors and Elites. Every third wave
-                  brings a new crate and a chance to spend your points on Skills.
-                </p>
-                <button id="btn-mode-horde" type="button" class="sketch-btn sketch-btn--cta">
-                  PLAY HORDE
-                </button>
-              </div>
-
-              <!-- Online 1v1. OnlineLobby shows it once the relay server answers. -->
-              <div id="mode-card-online" class="mode-card" hidden>
-                <div class="mode-card__top">
-                  <span class="mode-card__title">Online 1v1</span>
-                  <span class="roadmap-badge roadmap-badge--live">PLAYABLE</span>
-                </div>
-                <p class="mode-card__desc">
-                  Best of three against a friend. One of you creates a match, the other joins with its code. No
-                  Skills or saved &#9733; combos, so it&rsquo;s an even fight.
-                </p>
-                <button id="btn-mode-online" type="button" class="sketch-btn sketch-btn--cta">
-                  PLAY A FRIEND
-                </button>
-              </div>
-            </div>
-          </section>
-
-          <!-- Embedded Avatar Test Bench -->
-          <section class="sheet-section" aria-label="Your Look">
-            <div class="section-heading-row">
-              <h3 class="section-heading">3. YOUR LOOK</h3>
-              <span class="stats-inline-pill js-profile-stats-summary">
-                SPD 0/10 &bull; STR 0/10 &bull; END 0/10 &bull; INT 0/10
-              </span>
-            </div>
-
-            <div class="bench-grid">
-              <div class="bench-field">
-                <span class="bench-label">Ink Swatch</span>
-                <div class="swatch-row js-swatch-container">
-                  <button type="button" class="swatch-btn is-selected" data-swatch-id="blue_pen" title="Blue Pen">
-                    <span class="swatch-dot" style="background: #2563eb"></span>
-                    <span>Blue Pen</span>
-                  </button>
-                  <button type="button" class="swatch-btn" data-swatch-id="red_pen" title="Red Pen">
-                    <span class="swatch-dot" style="background: #dc2626"></span>
-                    <span>Red Pen</span>
-                  </button>
-                  <button type="button" class="swatch-btn" data-swatch-id="graphite" title="Graphite">
-                    <span class="swatch-dot" style="background: #52525b"></span>
-                    <span>Graphite</span>
-                  </button>
-                  <button type="button" class="swatch-btn" data-swatch-id="emerald_marker" title="Emerald Marker">
-                    <span class="swatch-dot" style="background: #059669"></span>
-                    <span>Emerald</span>
-                  </button>
-                  <button type="button" class="swatch-btn" data-swatch-id="black_ink" title="Black Ink">
-                    <span class="swatch-dot" style="background: #111827"></span>
-                    <span>Black Ink</span>
-                  </button>
-                </div>
-              </div>
-
-              <div class="bench-field">
-                <span class="bench-label">Head Style</span>
-                <div class="option-pills">
-                  <button type="button" class="sketch-btn option-pill is-selected" data-head-solid="false">
-                    Hollow
-                  </button>
-                  <button type="button" class="sketch-btn option-pill" data-head-solid="true">
-                    Solid
-                  </button>
-                </div>
-              </div>
-
-              <div class="bench-field">
-                <span class="bench-label">Headgear</span>
-                <div class="option-pills">
-                  <button type="button" class="sketch-btn option-pill" data-headgear="none">None</button>
-                  <button type="button" class="sketch-btn option-pill is-selected" data-headgear="headband">
-                    Headband
-                  </button>
-                  <button type="button" class="sketch-btn option-pill" data-headgear="cap">Cap</button>
-                  <button type="button" class="sketch-btn option-pill" data-headgear="helmet">Helmet</button>
-                </div>
-              </div>
-
-              <div class="bench-field">
-                <span class="bench-label">Body &amp; Hands Armor</span>
-                <div class="option-pills">
-                  <button type="button" class="sketch-btn option-pill is-selected" data-armor="false">
-                    Stage 1 (No Hands)
-                  </button>
-                  <button type="button" class="sketch-btn option-pill" data-armor="true">
-                    Armor (&#9661; Torso + Hand Shapes)
-                  </button>
-                </div>
-              </div>
-
-            </div>
-          </section>
-
-          <!-- Compact Controls Cheat-Sheet -->
-          <section class="sheet-section" aria-label="Controls Cheat Sheet">
-            <h3 class="section-heading">4. CONTROLS CHEAT-SHEET</h3>
-            <div class="controls-cheatsheet">
-              <div class="cheat-card">
-                <strong class="cheat-card__title">Left Stick (Movement &amp; Evasion)</strong>
-                <p class="cheat-card__body">
-                  Drag left/right to walk &bull; Pull <strong>&#8593;</strong> to Jump, <strong>&#8599;</strong> Leap
-                  Forward, <strong>&#8598;</strong> Backflip &bull; Pull <strong>&#8595;</strong> to Crouch,
-                  <strong>&#8601;</strong> Down+Back to Roll, <strong>&#8600;</strong> Down+Forward for Low Slide Attack!
-                </p>
-              </div>
-              <div class="cheat-card">
-                <strong class="cheat-card__title">Right Stick (Radial Hit / Kick / Block)</strong>
-                <p class="cheat-card__body">
-                  Up close, tap or hold the <strong>Center</strong> to grab. Then push high, middle or low on either
-                  side for six different moves &bull; In the air it works the same way: high, middle or low &bull;
-                  Tap the <strong>Center</strong> over a stunned opponent on the ground to hit them there &bull;
-                  Hold <strong>6:00</strong> to Block &bull; Hold <strong>12:00</strong> for your
-                  auto combo &bull; Left <strong>Hit</strong> arc: Uppercut, Hook, Elbow, Punch, Body, Low Hit &bull; Right
-                  <strong>Kick</strong> arc: High Kick, Higher, Kick, Lower, Leg Kick (Sweep while crouching), Stomp (roll thumb to chain!).
-                  Your style decides which move each spot gives. A block sometimes catches a kick and throws the
-                  kicker back.
-                </p>
-              </div>
-              <div class="cheat-card cheat-card--full">
-                <strong class="cheat-card__title">Desktop Keyboard Parity</strong>
-                <p class="cheat-card__body">
-                  <strong>WASD / Arrows</strong> Move &amp; Aim &bull; <strong>Space</strong> Jump &bull;
-                  <strong>Ctrl / S</strong> Crouch (+ <strong>A/D</strong> Roll / Low Slide) &bull;
-                  <strong>J</strong> Punch (<strong>W+J</strong> Uppercut, <strong>S+J</strong> Body,
-                  <strong>Ctrl+J</strong> Low, <strong>U</strong> Hook, <strong>Y</strong> Elbow) &bull;
-                  <strong>K</strong> Kick (<strong>W+K</strong> High, <strong>O</strong> Higher,
-                  <strong>S/Ctrl+K</strong> Sweep, <strong>M</strong> Leg Kick, <strong>N</strong> Stomp) &bull;
-                  <strong>L</strong> Block / Tap Dodge &bull; <strong>G</strong> Grab, then <strong>J</strong> or <strong>K</strong> with <strong>W</strong>, <strong>S</strong> or neither &bull; <strong>I</strong> Auto Combo
-                </p>
-              </div>
-            </div>
-          </section>
-        </div>
-      </div>
-
-      <!-- =====================================================================
-           MODAL 2: STANDALONE AVATAR DRAWER (#avatar-modal)
-           ===================================================================== -->
-      <div
-        id="avatar-modal"
-        class="notebook-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="avatar-modal-title"
-        hidden
-      >
-        <div class="notebook-sheet">
-          <div class="notebook-sheet__header">
+          <section class="menu-page menu-page--stats" data-menu-page="stats" aria-label="Stats" hidden>
+            <div id="stat-tiles" class="stat-tiles"></div>
             <div>
-              <span class="sheet-kicker">STICK WARRIOR CUSTOMIZER</span>
-              <h2 id="avatar-modal-title" class="sheet-title">YOUR LOOK</h2>
+              <h3 class="menu-label">Wins by style</h3>
+              <div id="stat-styles"></div>
             </div>
-            <button id="btn-close-avatar" type="button" class="sketch-btn sketch-btn--close">
-              Back to Fight &#10005;
-            </button>
-          </div>
+            <div>
+              <h3 class="menu-label">Skills</h3>
+              <div id="stat-skills"></div>
+            </div>
+          </section>
 
-          <div class="section-heading-row">
-            <span class="stats-inline-pill js-profile-stats-summary">
-              SPD 0/10 &bull; STR 0/10 &bull; END 0/10 &bull; INT 0/10
-            </span>
-          </div>
-
-          <div class="bench-grid">
-            <div class="bench-field bench-field--full">
-              <span class="bench-label">Ink Swatch</span>
-              <div class="swatch-row js-swatch-container">
-                <button type="button" class="swatch-btn is-selected" data-swatch-id="blue_pen" title="Blue Pen">
-                  <span class="swatch-dot" style="background: #2563eb"></span>
-                  <span>Blue Pen</span>
-                </button>
-                <button type="button" class="swatch-btn" data-swatch-id="red_pen" title="Red Pen">
-                  <span class="swatch-dot" style="background: #dc2626"></span>
-                  <span>Red Pen</span>
-                </button>
-                <button type="button" class="swatch-btn" data-swatch-id="graphite" title="Graphite">
-                  <span class="swatch-dot" style="background: #52525b"></span>
-                  <span>Graphite</span>
-                </button>
-                <button type="button" class="swatch-btn" data-swatch-id="emerald_marker" title="Emerald Marker">
-                  <span class="swatch-dot" style="background: #059669"></span>
-                  <span>Emerald</span>
-                </button>
-                <button type="button" class="swatch-btn" data-swatch-id="black_ink" title="Black Ink">
-                  <span class="swatch-dot" style="background: #111827"></span>
-                  <span>Black Ink</span>
-                </button>
+          <section class="menu-page menu-page--settings" data-menu-page="settings" aria-label="Settings" hidden>
+            <div class="menu-fields">
+              <h3 class="menu-label">Touch sticks</h3>
+              <div class="choices">
+                <button type="button" class="sketch-btn choice" data-sticks="on">On</button>
+                <button type="button" class="sketch-btn choice" data-sticks="off">Off</button>
+              </div>
+              <div id="sparring-setting">
+                <h3 class="menu-label">1v1 opponent</h3>
+                <div class="choices">
+                <button type="button" class="sketch-btn choice" data-sparring="ai_brawler">Fights</button>
+                <button type="button" class="sketch-btn choice" data-sparring="active_guard">Blocks</button>
+                <button type="button" class="sketch-btn choice" data-sparring="dummy">Dummy</button>
+                </div>
               </div>
             </div>
-
-            <div class="bench-field">
-              <span class="bench-label">Head Style</span>
-              <div class="option-pills">
-                <button type="button" class="sketch-btn option-pill is-selected" data-head-solid="false">
-                  Hollow
-                </button>
-                <button type="button" class="sketch-btn option-pill" data-head-solid="true">
-                  Solid
-                </button>
-              </div>
+            <div class="controls-list">
+              <h3 class="menu-label">Left stick</h3>
+              <h3 class="menu-label">Right stick</h3>
+              <dl>
+                <dt>&#8592; &#8594;</dt><dd>Move</dd>
+                <dt>&#8593;</dt><dd>Jump</dd>
+                <dt>&#8595;</dt><dd>Duck</dd>
+                <dt>&#8600;</dt><dd>Slide</dd>
+                <dt>&#8601;</dt><dd>Roll</dd>
+              </dl>
+              <dl>
+                <dt>&#8592;</dt><dd>Hit</dd>
+                <dt>&#8594;</dt><dd>Kick</dd>
+                <dt>&#8593;</dt><dd>Hold: combo</dd>
+                <dt>&#8595;</dt><dd>Block</dd>
+                <dt>&#9675;</dt><dd>Tap: grab</dd>
+              </dl>
+              <p class="controls-keys">
+                <span><b>WASD</b> move</span>
+                <span><b>Space</b> jump</span>
+                <span><b>J</b> hit</span>
+                <span><b>K</b> kick</span>
+                <span><b>L</b> block</span>
+                <span><b>G</b> grab</span>
+                <span><b>I</b> combo</span>
+              </p>
             </div>
-
-            <div class="bench-field">
-              <span class="bench-label">Headgear</span>
-              <div class="option-pills">
-                <button type="button" class="sketch-btn option-pill" data-headgear="none">None</button>
-                <button type="button" class="sketch-btn option-pill is-selected" data-headgear="headband">
-                  Headband
-                </button>
-                <button type="button" class="sketch-btn option-pill" data-headgear="cap">Cap</button>
-                <button type="button" class="sketch-btn option-pill" data-headgear="helmet">Helmet</button>
-              </div>
-            </div>
-
-            <div class="bench-field bench-field--full">
-              <span class="bench-label">Body &amp; Hands Armor</span>
-              <div class="option-pills">
-                <button type="button" class="sketch-btn option-pill is-selected" data-armor="false">
-                  Stage 1 (No Hands)
-                </button>
-                <button type="button" class="sketch-btn option-pill" data-armor="true">
-                  Armor (&#9661; Torso + Hand Shapes)
-                </button>
-              </div>
-            </div>
-
-          </div>
+          </section>
         </div>
       </div>
 
@@ -626,175 +392,24 @@
         </div>
       </div>
 
-      <!-- =====================================================================
-           MODAL 3: END-OF-ROUND SKILL POINT ALLOCATION (#skill-alloc-modal)
-           ===================================================================== -->
+      <!-- Points to spend between rounds. Run by src/ui/SkillPointsPage.ts. -->
       <div
-        id="skill-alloc-modal"
+        id="skill-points-modal"
         class="notebook-modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="skill-modal-title"
+        aria-labelledby="skill-points-title"
         hidden
       >
-        <div class="notebook-sheet notebook-sheet--skills">
-          <div class="notebook-sheet__header">
-            <div>
-              <span class="sheet-kicker">UNUSED COMBAT POINTS &rarr; PERSISTENT SKILLS</span>
-              <h2 id="skill-modal-title" class="sheet-title">ROUND SKILL POINT ALLOCATION</h2>
-            </div>
-            <div class="points-bank-badge">
-              <span>Unspent Points:</span>
-              <strong id="skill-points-remaining">0</strong>
-            </div>
+        <div class="notebook-sheet skill-sheet">
+          <div class="skill-sheet__top">
+            <h2 id="skill-points-title" class="sheet-title">SPEND YOUR POINTS</h2>
+            <span class="points-left" role="status"><strong id="skill-points-left">0</strong> left</span>
           </div>
-
-          <p id="skill-unused-cp-note" class="skill-cp-note">
-            Unused Combat Points converted into persistent Skill Points! Skills carry across all rounds &amp; modes.
-          </p>
-
-          <div class="skill-rows">
-            <!-- Speed -->
-            <div class="skill-row" data-stat-row="speed">
-              <div class="skill-row__info">
-                <div class="skill-row__title-line">
-                  <span class="skill-row__name">Speed</span>
-                  <span id="skill-val-speed" class="skill-row__value">0 / 10</span>
-                  <span id="skill-add-speed" class="skill-row__added"></span>
-                </div>
-                <span class="skill-row__desc">+4% move speed &amp; -3% attack recovery frames per point</span>
-              </div>
-              <div class="skill-row__controls">
-                <button
-                  id="btn-skill-minus-speed"
-                  type="button"
-                  class="sketch-btn skill-step-btn"
-                  data-skill-stat="speed"
-                  data-skill-delta="-1"
-                  aria-label="Decrease Speed"
-                >
-                  &minus;
-                </button>
-                <button
-                  id="btn-skill-plus-speed"
-                  type="button"
-                  class="sketch-btn skill-step-btn"
-                  data-skill-stat="speed"
-                  data-skill-delta="1"
-                  aria-label="Increase Speed"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <!-- Strength -->
-            <div class="skill-row" data-stat-row="strength">
-              <div class="skill-row__info">
-                <div class="skill-row__title-line">
-                  <span class="skill-row__name">Strength</span>
-                  <span id="skill-val-strength" class="skill-row__value">0 / 10</span>
-                  <span id="skill-add-strength" class="skill-row__added"></span>
-                </div>
-                <span class="skill-row__desc">+6% strike, kick &amp; auto combo damage per point</span>
-              </div>
-              <div class="skill-row__controls">
-                <button
-                  id="btn-skill-minus-strength"
-                  type="button"
-                  class="sketch-btn skill-step-btn"
-                  data-skill-stat="strength"
-                  data-skill-delta="-1"
-                  aria-label="Decrease Strength"
-                >
-                  &minus;
-                </button>
-                <button
-                  id="btn-skill-plus-strength"
-                  type="button"
-                  class="sketch-btn skill-step-btn"
-                  data-skill-stat="strength"
-                  data-skill-delta="1"
-                  aria-label="Increase Strength"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <!-- Endurance -->
-            <div class="skill-row" data-stat-row="endurance">
-              <div class="skill-row__info">
-                <div class="skill-row__title-line">
-                  <span class="skill-row__name">Endurance</span>
-                  <span id="skill-val-endurance" class="skill-row__value">0 / 10</span>
-                  <span id="skill-add-endurance" class="skill-row__added"></span>
-                </div>
-                <span class="skill-row__desc">+12 Max HP, +3% damage resist &amp; +5% stamina regen per point</span>
-              </div>
-              <div class="skill-row__controls">
-                <button
-                  id="btn-skill-minus-endurance"
-                  type="button"
-                  class="sketch-btn skill-step-btn"
-                  data-skill-stat="endurance"
-                  data-skill-delta="-1"
-                  aria-label="Decrease Endurance"
-                >
-                  &minus;
-                </button>
-                <button
-                  id="btn-skill-plus-endurance"
-                  type="button"
-                  class="sketch-btn skill-step-btn"
-                  data-skill-stat="endurance"
-                  data-skill-delta="1"
-                  aria-label="Increase Endurance"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <!-- Intuition -->
-            <div class="skill-row" data-stat-row="intuition">
-              <div class="skill-row__info">
-                <div class="skill-row__title-line">
-                  <span class="skill-row__name">Intuition</span>
-                  <span id="skill-val-intuition" class="skill-row__value">0 / 10</span>
-                  <span id="skill-add-intuition" class="skill-row__added"></span>
-                </div>
-                <span class="skill-row__desc">Intuition &rarr; +4.5% Auto-Defend chance against incoming strikes</span>
-              </div>
-              <div class="skill-row__controls">
-                <button
-                  id="btn-skill-minus-intuition"
-                  type="button"
-                  class="sketch-btn skill-step-btn"
-                  data-skill-stat="intuition"
-                  data-skill-delta="-1"
-                  aria-label="Decrease Intuition"
-                >
-                  &minus;
-                </button>
-                <button
-                  id="btn-skill-plus-intuition"
-                  type="button"
-                  class="sketch-btn skill-step-btn"
-                  data-skill-stat="intuition"
-                  data-skill-delta="1"
-                  aria-label="Increase Intuition"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="notebook-sheet__footer">
-            <button id="btn-confirm-skills" type="button" class="sketch-btn sketch-btn--cta">
-              APPLY SKILLS &amp; NEXT ROUND
-            </button>
+          <div id="skill-points-rows" class="skill-rows"></div>
+          <div class="skill-sheet__actions">
+            <button id="btn-skills-skip" type="button" class="sketch-btn">Skip</button>
+            <button id="btn-skills-save" type="button" class="sketch-btn sketch-btn--cta">Save</button>
           </div>
         </div>
       </div>

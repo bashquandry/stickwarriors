@@ -6,7 +6,7 @@ import Phaser from 'phaser';
 import { onAndroidBack } from './installedApp';
 import { installPageZoomGuard } from './input/pageZoomGuard';
 import { ArenaScene } from './scenes/ArenaScene';
-import type { FightScene } from './scenes/FightScene';
+import { OPEN_ONLINE_EVENT, type FightScene } from './scenes/FightScene';
 import { HordeScene } from './scenes/HordeScene';
 import { OnlineScene } from './scenes/OnlineScene';
 import { OnlineLobby } from './ui/OnlineLobby';
@@ -38,10 +38,11 @@ function switchScene(key: string, data?: object): void {
   game.scene.getScenes(true)[0]?.scene.start(key, data);
 }
 
-new OnlineLobby({
+const lobby = new OnlineLobby({
   onStart: (data) => switchScene('OnlineScene', data),
   onLeave: () => switchScene('ArenaScene'),
 });
+game.events.on(OPEN_ONLINE_EVENT, () => lobby.open());
 
 // Back closes an open menu, or else pauses the fight by opening the main one
 onAndroidBack(() => {

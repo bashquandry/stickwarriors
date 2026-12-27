@@ -141,12 +141,6 @@ export class OnlineScene extends DuelScene {
   /** Rematches are agreed with the other player on the result page instead. */
   protected restart(): void {}
 
-  protected cycleAiMode(): void {}
-
-  protected get aiModeLabel(): string {
-    return '';
-  }
-
   protected cleanup(): void {
     super.cleanup();
     // After a rematch starts, the connection belongs to the next match

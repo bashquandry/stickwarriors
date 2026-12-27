@@ -1,40 +1,24 @@
 import { LEFT_STICK, RIGHT_STICK, findStickZone, type StickZone } from './stickConfig';
 import type Phaser from 'phaser';
-import type {
-  AvatarAppearance,
-  FightingStyle,
-  GameMode,
-  HeadAccessory,
-  InputState,
-  RightStickSector,
-  SkillStat,
-  SkillStats,
-} from '../types';
-import {
-  AVATAR_SWATCHES,
-  GAME_MODES,
-  MAX_STAT,
-  SPECIAL_COST,
-} from '../data/gameDesign';
-import { describeMoves, readStyle, STYLES } from '../data/styles';
+import type { SparringMode } from '../ai/SparringAI';
+import { SPECIAL_COST } from '../data/gameDesign';
+import type { PlayerProfile } from '../progression/PlayerProfile';
+import type { GameMode, InputState, RightStickSector } from '../types';
+import { MainMenu, type MainMenuCallbacks } from '../ui/MainMenu';
+import { SkillPointsPage, type SkillPointsPrompt } from '../ui/SkillPointsPage';
 
 export interface HudSnapshot {
-  p1Name: string;
   p1Hp: number;
   p1MaxHp: number;
   p1Stamina: number;
   p1Combo: number;
-  p1Xp: number;
-  p1SkillLevel: number;
   p1CombatPoints: number;
   p1StoredSpecials: number;
   p1SpecialReady: boolean;
   p1SpeedBoostMs: number;
   p1Hobbles: string[];
-  p1StyleLabel: string;
   /** False when there is no opponent to show, such as between waves. */
   p2Visible: boolean;
-  p2Name: string;
   p2Hp: number;
   p2MaxHp: number;
   p2Stamina: number;
@@ -44,31 +28,15 @@ export interface HudSnapshot {
   p2Hobbles: string[];
   roundText: string;
   bannerText: string;
-  zoom: number;
-  distance: number;
-  aiModeLabel: string;
 }
 
-export interface HudCallbacks {
-  onCycleAiMode: () => void;
-  onResetMatch: () => void;
-  onSelectMode?: (mode: GameMode) => void;
-  onChangeAppearance?: (patch: Partial<AvatarAppearance>) => void;
-  onChangeStyle?: (style: FightingStyle) => void;
-}
+export type HudCallbacks = Omit<MainMenuCallbacks, 'onShowSticks' | 'onToggle'>;
 
 export interface HordeResult {
   /** The wave the player fell on. */
   wave: number;
   wavesCleared: number;
   knockouts: number;
-}
-
-export interface SkillAllocationPrompt {
-  points: number;
-  currentStats: SkillStats;
-  unusedCombatPoints: number;
-  onConfirm: (added: SkillStats) => void;
 }
 
 interface HudDomRefs {
@@ -80,10 +48,6 @@ interface HudDomRefs {
   p1StatusRow: HTMLElement | null;
   p1Combo: HTMLElement | null;
 
-  p1Name: HTMLElement | null;
-  p1SkillLevel: HTMLElement | null;
-  p1XpValue: HTMLElement | null;
-  p1StyleChip: HTMLElement | null;
 
   p2CircleHud: HTMLElement | null;
   p2HpRing: SVGCircleElement | null;
@@ -92,11 +56,7 @@ interface HudDomRefs {
   p2SpecialsStars: HTMLElement | null;
   p2StatusRow: HTMLElement | null;
   p2Combo: HTMLElement | null;
-  p2Name: HTMLElement | null;
 
-  hudRound: HTMLElement | null;
-  hudZoom: HTMLElement | null;
-  hudDistance: HTMLElement | null;
   roundBanner: HTMLElement | null;
   roundBannerText: HTMLElement | null;
 
@@ -108,9 +68,6 @@ interface HudDomRefs {
   notebookToastText: HTMLElement | null;
 
   btnBottomMenu: HTMLButtonElement | null;
-  btnAiMode: HTMLButtonElement | null;
-  btnRematch: HTMLButtonElement | null;
-  btnToggleTouch: HTMLButtonElement | null;
 
   touchControls: HTMLElement | null;
   leftTouchZone: HTMLElement | null;
@@ -123,21 +80,10 @@ interface HudDomRefs {
   rightStickActiveWedge: SVGPathElement | null;
   rightSpecialHoldArc: SVGPathElement | null;
 
-  menuModal: HTMLElement | null;
-  btnCloseMenu: HTMLButtonElement | null;
-  btnModeArena: HTMLButtonElement | null;
-  btnModeHorde: HTMLButtonElement | null;
-  btnModeOnline: HTMLButtonElement | null;
   /** Run by OnlineLobby. */
   onlineModal: HTMLElement | null;
 
-  avatarModal: HTMLElement | null;
-  btnCloseAvatar: HTMLButtonElement | null;
 
-  skillAllocModal: HTMLElement | null;
-  skillPointsRemaining: HTMLElement | null;
-  skillUnusedCpNote: HTMLElement | null;
-  btnConfirmSkills: HTMLButtonElement | null;
 
   hordeModal: HTMLElement | null;
   hordeResultTitle: HTMLElement | null;
@@ -149,23 +95,18 @@ interface HudDomRefs {
 }
 
 interface HudRenderCache {
-  p1Name: string;
-  p1SkillLevel: string;
   p1HpText: string;
   p1HpOffset: string;
   p1LowHp: boolean;
-  p1XpValue: string;
   p1CpOffset: string;
   p1SpecialReady: boolean;
   p1SpecialsText: string;
   p1HasSpecials: boolean;
-  p1StyleText: string;
   p1StatusKey: string;
   p1ComboText: string;
   p1ComboVisible: boolean;
 
   p2Visible: boolean;
-  p2Name: string;
   p2HpText: string;
   p2HpOffset: string;
   p2LowHp: boolean;
@@ -180,11 +121,8 @@ interface HudRenderCache {
   waveText: string;
   waveLeftText: string;
   roundText: string;
-  zoomText: string;
-  distanceText: string;
   bannerText: string;
   bannerVisible: boolean;
-  aiModeLabel: string;
 }
 
 const HP_RING_CIRCUMFERENCE = 2 * Math.PI * 22;
@@ -199,20 +137,6 @@ interface StickOrigin {
   y: number;
   radius: number;
 }
-
-const SKILL_STAT_KEYS: ReadonlyArray<SkillStat> = [
-  'speed',
-  'strength',
-  'endurance',
-  'intuition',
-];
-
-const VALID_HEAD_ACCESSORIES = new Set<HeadAccessory>([
-  'none',
-  'headband',
-  'cap',
-  'helmet',
-]);
 
 const PREVENT_DEFAULT_CODES = new Set<string>([
   'Space',
@@ -396,46 +320,22 @@ function tallyMarks(count: number): { path: string; width: number; height: numbe
 
 /**
  * Dual-stick radial input controller, compact top circular gauges bridge,
- * consolidated bottom-center menu/settings modal, and end-of-round skill drawer.
+ * and the way into the menu and Skill points pages.
  */
 export class InputController {
   private readonly scene: Phaser.Scene;
-  private readonly callbacks: HudCallbacks | undefined;
+  private readonly profile: PlayerProfile;
+  private readonly callbacks: HudCallbacks;
+  private readonly menu: MainMenu;
+  private readonly skillPoints = new SkillPointsPage();
   private readonly dom: HudDomRefs;
   private readonly cache: HudRenderCache;
 
   private destroyed = false;
-  private touchControlsVisible: boolean;
 
   // Modal & toast state
-  private menuModalOpen = false;
-  private avatarModalOpen = false;
-  private skillModalOpen = false;
   private hordeModalOpen = false;
-  private activeSkillPrompt: SkillAllocationPrompt | null = null;
-  private pendingSkillAdds: SkillStats = {
-    speed: 0,
-    strength: 0,
-    endurance: 0,
-    intuition: 0,
-  };
   private toastTimerId: number | null = null;
-
-  // Cached profile snapshot for synced UI controls
-  private profileAppearance: AvatarAppearance = {
-    inkColor: AVATAR_SWATCHES[0]?.inkColor ?? 0x172554,
-    accentColor: AVATAR_SWATCHES[0]?.accentColor ?? 0x2563eb,
-    headSolid: false,
-    headAccessory: 'headband',
-    hasArmor: false,
-  };
-  private profileStyle: FightingStyle = readStyle(null);
-  private profileStats: SkillStats = {
-    speed: 0,
-    strength: 0,
-    endurance: 0,
-    intuition: 0,
-  };
 
   // Keyboard continuous state
   private readonly leftKeysHeld = new Set<string>();
@@ -507,27 +407,21 @@ export class InputController {
   private readonly onRightStickPointerDownBound: (e: PointerEvent) => void;
 
   private readonly onMenuBtnClickBound: (e: MouseEvent) => void;
-  private readonly onAiModeClickBound: (e: MouseEvent) => void;
-  private readonly onRematchClickBound: (e: MouseEvent) => void;
-  private readonly onToggleTouchClickBound: (e: MouseEvent) => void;
 
-  private readonly onCloseMenuClickBound: (e: MouseEvent) => void;
-  private readonly onCloseAvatarClickBound: (e: MouseEvent) => void;
-  private readonly onModeArenaClickBound: (e: MouseEvent) => void;
-  private readonly onModeHordeClickBound: (e: MouseEvent) => void;
-  private readonly onModeOnlineClickBound: (e: MouseEvent) => void;
   private readonly onHordeRetryClickBound: (e: MouseEvent) => void;
   private readonly onHordeLeaveClickBound: (e: MouseEvent) => void;
-  private readonly onMenuModalClickBound: (e: MouseEvent) => void;
-  private readonly onAvatarModalClickBound: (e: MouseEvent) => void;
-  private readonly onSkillModalClickBound: (e: MouseEvent) => void;
-  private readonly onConfirmSkillsClickBound: (e: MouseEvent) => void;
 
   private readonly onSceneDestroyBound: () => void;
 
-  constructor(scene: Phaser.Scene, callbacks?: HudCallbacks) {
+  constructor(scene: Phaser.Scene, profile: PlayerProfile, callbacks: HudCallbacks) {
     this.scene = scene;
+    this.profile = profile;
     this.callbacks = callbacks;
+    this.menu = new MainMenu(profile, {
+      ...callbacks,
+      onShowSticks: (isShown) => this.showSticks(isShown),
+      onToggle: () => this.resetAllInputs(),
+    });
 
     this.dom = {
       p1CircleHud: document.getElementById('p1-circle-hud'),
@@ -538,10 +432,6 @@ export class InputController {
       p1StatusRow: document.getElementById('p1-status-row'),
       p1Combo: document.getElementById('p1-combo'),
 
-      p1Name: document.getElementById('p1-name'),
-      p1SkillLevel: document.getElementById('p1-skill-level'),
-      p1XpValue: document.getElementById('p1-xp-value'),
-      p1StyleChip: document.getElementById('p1-style-chip'),
 
       p2CircleHud: document.getElementById('p2-circle-hud'),
       p2HpRing: document.getElementById('p2-hp-ring') as SVGCircleElement | null,
@@ -550,11 +440,7 @@ export class InputController {
       p2SpecialsStars: document.getElementById('p2-specials-stars'),
       p2StatusRow: document.getElementById('p2-status-row'),
       p2Combo: document.getElementById('p2-combo'),
-      p2Name: document.getElementById('p2-name'),
 
-      hudRound: document.getElementById('hud-round'),
-      hudZoom: document.getElementById('hud-zoom'),
-      hudDistance: document.getElementById('hud-distance'),
       roundBanner: document.getElementById('round-banner'),
       roundBannerText: document.getElementById('round-banner-text'),
 
@@ -566,9 +452,6 @@ export class InputController {
       notebookToastText: document.getElementById('notebook-toast-text'),
 
       btnBottomMenu: document.getElementById('btn-bottom-menu') as HTMLButtonElement | null,
-      btnAiMode: document.getElementById('btn-ai-mode') as HTMLButtonElement | null,
-      btnRematch: document.getElementById('btn-rematch') as HTMLButtonElement | null,
-      btnToggleTouch: document.getElementById('btn-toggle-touch') as HTMLButtonElement | null,
 
       touchControls: document.getElementById('touch-controls'),
       leftTouchZone: document.getElementById('left-touch-zone'),
@@ -585,20 +468,9 @@ export class InputController {
         'right-special-hold-arc',
       ) as SVGPathElement | null,
 
-      menuModal: document.getElementById('notebook-menu-modal'),
-      btnCloseMenu: document.getElementById('btn-close-menu') as HTMLButtonElement | null,
-      btnModeArena: document.getElementById('btn-mode-arena') as HTMLButtonElement | null,
-      btnModeHorde: document.getElementById('btn-mode-horde') as HTMLButtonElement | null,
-      btnModeOnline: document.getElementById('btn-mode-online') as HTMLButtonElement | null,
       onlineModal: document.getElementById('online-modal'),
 
-      avatarModal: document.getElementById('avatar-modal'),
-      btnCloseAvatar: document.getElementById('btn-close-avatar') as HTMLButtonElement | null,
 
-      skillAllocModal: document.getElementById('skill-alloc-modal'),
-      skillPointsRemaining: document.getElementById('skill-points-remaining'),
-      skillUnusedCpNote: document.getElementById('skill-unused-cp-note'),
-      btnConfirmSkills: document.getElementById('btn-confirm-skills') as HTMLButtonElement | null,
 
       hordeModal: document.getElementById('horde-over-modal'),
       hordeResultTitle: document.getElementById('horde-over-title'),
@@ -610,23 +482,18 @@ export class InputController {
     };
 
     this.cache = {
-      p1Name: '',
-      p1SkillLevel: '',
       p1HpText: '',
       p1HpOffset: '',
       p1LowHp: false,
-      p1XpValue: '',
       p1CpOffset: '',
       p1SpecialReady: false,
       p1SpecialsText: '',
       p1HasSpecials: false,
-      p1StyleText: '',
       p1StatusKey: '',
       p1ComboText: '',
       p1ComboVisible: false,
 
       p2Visible: true,
-      p2Name: '',
       p2HpText: '',
       p2HpOffset: '',
       p2LowHp: false,
@@ -641,11 +508,8 @@ export class InputController {
       waveText: '',
       waveLeftText: '',
       roundText: '',
-      zoomText: '',
-      distanceText: '',
       bannerText: '',
       bannerVisible: false,
-      aiModeLabel: '',
     };
 
     this.onKeyDownBound = (e: KeyboardEvent): void => this.handleKeyDown(e);
@@ -662,87 +526,21 @@ export class InputController {
 
     this.onMenuBtnClickBound = (e: MouseEvent): void => {
       (e.currentTarget as HTMLElement | null)?.blur();
-      if (this.menuModalOpen) {
-        this.hideMainMenu();
-      } else {
-        this.showMainMenu();
+      if (this.menu.isOpen) {
+        this.menu.close();
+      } else if (!this.isModalOpen()) {
+        this.menu.open();
       }
-    };
-
-    this.onAiModeClickBound = (e: MouseEvent): void => {
-      (e.currentTarget as HTMLElement | null)?.blur();
-      this.callbacks?.onCycleAiMode();
-    };
-
-    this.onRematchClickBound = (e: MouseEvent): void => {
-      (e.currentTarget as HTMLElement | null)?.blur();
-      this.hideMainMenu();
-      this.callbacks?.onResetMatch();
-    };
-
-    this.onToggleTouchClickBound = (e: MouseEvent): void => {
-      (e.currentTarget as HTMLElement | null)?.blur();
-      this.toggleTouchControls();
-    };
-
-    this.onCloseMenuClickBound = (): void => {
-      this.hideMainMenu();
-    };
-
-    this.onCloseAvatarClickBound = (): void => {
-      this.hideAvatarDrawer();
-    };
-
-    this.onModeArenaClickBound = (): void => {
-      const arenaMode = GAME_MODES.arena;
-      this.hideMainMenu();
-      if (arenaMode.playableInTestLevel) {
-        this.callbacks?.onSelectMode?.('arena');
-      }
-      this.showToast('1v1 Arena Active — persistent Skills carry across rounds & modes!');
-    };
-
-    this.onModeHordeClickBound = (): void => {
-      this.hideMainMenu();
-      this.callbacks?.onSelectMode?.('horde');
-    };
-
-    this.onModeOnlineClickBound = (): void => {
-      this.hideMainMenu();
     };
 
     this.onHordeRetryClickBound = (): void => {
       this.hideHordeResult();
-      this.callbacks?.onResetMatch();
+      this.callbacks.onStartOver();
     };
 
     this.onHordeLeaveClickBound = (): void => {
       this.hideHordeResult();
-      this.callbacks?.onSelectMode?.('arena');
-    };
-
-    this.onMenuModalClickBound = (e: MouseEvent): void => {
-      if (e.target === this.dom.menuModal) {
-        this.hideMainMenu();
-        return;
-      }
-      this.handleProfileBenchClick(e.target);
-    };
-
-    this.onAvatarModalClickBound = (e: MouseEvent): void => {
-      if (e.target === this.dom.avatarModal) {
-        this.hideAvatarDrawer();
-        return;
-      }
-      this.handleProfileBenchClick(e.target);
-    };
-
-    this.onSkillModalClickBound = (e: MouseEvent): void => {
-      this.handleSkillStepClick(e.target);
-    };
-
-    this.onConfirmSkillsClickBound = (): void => {
-      this.confirmSkillAllocation();
+      this.callbacks.onStartMode('arena');
     };
 
     this.onSceneDestroyBound = (): void => {
@@ -750,21 +548,18 @@ export class InputController {
     };
 
     // Another mode's scene may have left the page showing its own state
-    this.touchControlsVisible = !this.dom.touchControls?.classList.contains('is-hidden');
     this.resetHudDom();
     this.attachListeners();
     this.syncTouchVisibilityDom();
-    this.renderProfileControls();
   }
 
   /**
-   * Returns true whenever any notebook overlay modal (`menu`, `avatar`, `skill-alloc`, `horde-over`, or `online`) is open.
+   * Returns true whenever any notebook overlay modal (menu, Skill points, Horde result or online) is open.
    */
   public isModalOpen(): boolean {
     return (
-      this.menuModalOpen ||
-      this.avatarModalOpen ||
-      this.skillModalOpen ||
+      this.menu.isOpen ||
+      this.skillPoints.isOpen ||
       this.hordeModalOpen ||
       this.dom.onlineModal?.hidden === false
     );
@@ -841,131 +636,29 @@ export class InputController {
     return state;
   }
 
-  /**
-   * Synchronizes active swatches, head/armor toggles, style buttons, and stat summary pills
-   * across both `#notebook-menu-modal` and `#avatar-modal`.
-   */
-  public syncProfileState(
-    appearance: AvatarAppearance,
-    style: FightingStyle,
-    stats: SkillStats,
-  ): void {
-    this.profileAppearance = { ...appearance };
-    this.profileStyle = style;
-    this.profileStats = { ...stats };
-    this.renderProfileControls();
+  /** Opens the menu before the first fight. */
+  public showWelcomeMenu(): void {
+    this.menu.open(true);
   }
 
-  /**
-   * Opens the consolidated Notebook Menu, Settings & Fighter Lab modal (`#notebook-menu-modal`).
-   */
-  public showMainMenu(): void {
-    if (this.skillModalOpen || this.hordeModalOpen) {
-      return;
-    }
-    if (this.avatarModalOpen) {
-      this.avatarModalOpen = false;
-      if (this.dom.avatarModal) {
-        this.dom.avatarModal.hidden = true;
-      }
-    }
-    this.menuModalOpen = true;
-    if (this.dom.menuModal) {
-      this.dom.menuModal.hidden = false;
-    }
-    this.renderProfileControls();
+  /** Opens the page where points are spent on Skills. */
+  public showSkillPoints(prompt: SkillPointsPrompt): void {
+    this.menu.close();
+    this.skillPoints.open(prompt);
     this.resetAllInputs();
   }
 
-  /**
-   * Closes the Notebook Menu & Settings modal.
-   */
-  public hideMainMenu(): void {
-    this.menuModalOpen = false;
-    if (this.dom.menuModal) {
-      this.dom.menuModal.hidden = true;
-    }
-    this.resetAllInputs();
-  }
-
-  /**
-   * Opens the standalone Avatar customizer drawer (`#avatar-modal`).
-   */
-  public showAvatarDrawer(): void {
-    if (this.skillModalOpen || this.hordeModalOpen) {
-      return;
-    }
-    if (this.menuModalOpen) {
-      this.menuModalOpen = false;
-      if (this.dom.menuModal) {
-        this.dom.menuModal.hidden = true;
-      }
-    }
-    this.avatarModalOpen = true;
-    if (this.dom.avatarModal) {
-      this.dom.avatarModal.hidden = false;
-    }
-    this.renderProfileControls();
-    this.resetAllInputs();
-  }
-
-  /**
-   * Closes the standalone Avatar customizer drawer.
-   */
-  public hideAvatarDrawer(): void {
-    this.avatarModalOpen = false;
-    if (this.dom.avatarModal) {
-      this.dom.avatarModal.hidden = true;
-    }
-    this.resetAllInputs();
-  }
-
-  /**
-   * Opens the end-of-round Skill Point Allocation modal (`#skill-alloc-modal`).
-   */
-  public showSkillAllocation(prompt: SkillAllocationPrompt): void {
-    this.menuModalOpen = false;
-    this.avatarModalOpen = false;
-    if (this.dom.menuModal) {
-      this.dom.menuModal.hidden = true;
-    }
-    if (this.dom.avatarModal) {
-      this.dom.avatarModal.hidden = true;
-    }
-
-    this.skillModalOpen = true;
-    this.activeSkillPrompt = prompt;
-    this.pendingSkillAdds = {
-      speed: 0,
-      strength: 0,
-      endurance: 0,
-      intuition: 0,
-    };
-
-    this.renderSkillAllocationModal();
-    if (this.dom.skillAllocModal) {
-      this.dom.skillAllocModal.hidden = false;
-    }
-    this.resetAllInputs();
-  }
-
-  /** Shows the parts of the page that belong to a play mode, and marks its card in the menu. */
+  /** Shows the parts of the page that belong to a play mode. */
   public setMode(mode: GameMode): void {
-    this.dom.btnModeArena?.closest('.mode-card')?.classList.toggle('mode-card--active', mode === 'arena');
-    this.dom.btnModeHorde?.closest('.mode-card')?.classList.toggle('mode-card--active', mode === 'horde');
-    this.dom.btnModeOnline?.closest('.mode-card')?.classList.toggle('mode-card--active', mode === 'online');
-    if (this.dom.btnModeOnline) {
-      this.dom.btnModeOnline.disabled = mode === 'online';
-    }
-    if (this.dom.btnRematch) {
-      this.dom.btnRematch.hidden = mode === 'online';
-    }
+    this.menu.setMode(mode);
     if (this.dom.waveCounter) {
       this.dom.waveCounter.hidden = mode !== 'horde';
     }
-    if (this.dom.btnAiMode) {
-      this.dom.btnAiMode.hidden = mode !== 'arena';
-    }
+  }
+
+  /** Shows how the computer opponent acts, in modes where that can be chosen. */
+  public setSparringMode(mode: SparringMode): void {
+    this.menu.setSparringMode(mode);
   }
 
   public setWave(wave: number, enemiesLeft: number): void {
@@ -983,8 +676,7 @@ export class InputController {
 
   /** Opens the end-of-run page, with buttons to try again or go back to Arena. */
   public showHordeResult({ wave, wavesCleared, knockouts }: HordeResult): void {
-    this.hideMainMenu();
-    this.hideAvatarDrawer();
+    this.menu.close();
     this.hordeModalOpen = true;
     const { hordeResultTitle, hordeWavesCleared, hordeKnockouts, hordeTally, hordeModal } = this.dom;
     if (hordeResultTitle) {
@@ -1077,38 +769,6 @@ export class InputController {
   }
 
   public updateHud(snapshot: HudSnapshot): void {
-    // Player 1 Name, Skill Level, XP & style (inside consolidated menu modal)
-    if (snapshot.p1Name !== this.cache.p1Name) {
-      this.cache.p1Name = snapshot.p1Name;
-      if (this.dom.p1Name) {
-        this.dom.p1Name.textContent = snapshot.p1Name;
-      }
-    }
-
-    const p1SkillStr = String(snapshot.p1SkillLevel);
-    if (p1SkillStr !== this.cache.p1SkillLevel) {
-      this.cache.p1SkillLevel = p1SkillStr;
-      if (this.dom.p1SkillLevel) {
-        this.dom.p1SkillLevel.textContent = p1SkillStr;
-      }
-    }
-
-    const p1XpStr = String(Math.floor(snapshot.p1Xp));
-    if (p1XpStr !== this.cache.p1XpValue) {
-      this.cache.p1XpValue = p1XpStr;
-      if (this.dom.p1XpValue) {
-        this.dom.p1XpValue.textContent = p1XpStr;
-      }
-    }
-
-    const p1StyleText = snapshot.p1StyleLabel;
-    if (p1StyleText !== this.cache.p1StyleText) {
-      this.cache.p1StyleText = p1StyleText;
-      if (this.dom.p1StyleChip) {
-        this.dom.p1StyleChip.textContent = p1StyleText;
-      }
-    }
-
     // Player 1 Circular Gauge: Outer HP Ring (r=22) + Center Remaining HP Numeral
     const p1ClampedHp = Math.max(0, Math.ceil(snapshot.p1Hp));
     const p1Max = Math.max(1, Math.round(snapshot.p1MaxHp));
@@ -1197,18 +857,11 @@ export class InputController {
       this.renderStatusRow(this.dom.p1StatusRow, p1Statuses);
     }
 
-    // Player 2 Name & Circular Gauge
+    // Player 2 Circular Gauge
     if (snapshot.p2Visible !== this.cache.p2Visible) {
       this.cache.p2Visible = snapshot.p2Visible;
       if (this.dom.p2CircleHud) {
         this.dom.p2CircleHud.style.visibility = snapshot.p2Visible ? '' : 'hidden';
-      }
-    }
-
-    if (snapshot.p2Name !== this.cache.p2Name) {
-      this.cache.p2Name = snapshot.p2Name;
-      if (this.dom.p2Name) {
-        this.dom.p2Name.textContent = snapshot.p2Name;
       }
     }
 
@@ -1293,35 +946,10 @@ export class InputController {
       this.renderStatusRow(this.dom.p2StatusRow, p2Statuses);
     }
 
-    // Menu Modal Match Status Readouts & Center Transient Round Banner
+    // Match status in the menu & center Transient Round Banner
     if (snapshot.roundText !== this.cache.roundText) {
       this.cache.roundText = snapshot.roundText;
-      if (this.dom.hudRound) {
-        this.dom.hudRound.textContent = snapshot.roundText;
-      }
-    }
-
-    const zoomText = `${snapshot.zoom.toFixed(2)}x`;
-    if (zoomText !== this.cache.zoomText) {
-      this.cache.zoomText = zoomText;
-      if (this.dom.hudZoom) {
-        this.dom.hudZoom.textContent = zoomText;
-      }
-    }
-
-    const distanceText = `${Math.round(snapshot.distance)}px`;
-    if (distanceText !== this.cache.distanceText) {
-      this.cache.distanceText = distanceText;
-      if (this.dom.hudDistance) {
-        this.dom.hudDistance.textContent = distanceText;
-      }
-    }
-
-    if (snapshot.aiModeLabel !== this.cache.aiModeLabel) {
-      this.cache.aiModeLabel = snapshot.aiModeLabel;
-      if (this.dom.btnAiMode) {
-        this.dom.btnAiMode.textContent = snapshot.aiModeLabel;
-      }
+      this.menu.setStatus(snapshot.roundText);
     }
 
     const trimmedBanner = snapshot.bannerText.trim();
@@ -1348,6 +976,8 @@ export class InputController {
       return;
     }
     this.destroyed = true;
+    this.menu.destroy();
+    this.skillPoints.destroy();
 
     if (this.toastTimerId !== null) {
       window.clearTimeout(this.toastTimerId);
@@ -1373,21 +1003,9 @@ export class InputController {
 
 
     this.dom.btnBottomMenu?.removeEventListener('click', this.onMenuBtnClickBound);
-    this.dom.btnAiMode?.removeEventListener('click', this.onAiModeClickBound);
-    this.dom.btnRematch?.removeEventListener('click', this.onRematchClickBound);
-    this.dom.btnToggleTouch?.removeEventListener('click', this.onToggleTouchClickBound);
 
-    this.dom.btnCloseMenu?.removeEventListener('click', this.onCloseMenuClickBound);
-    this.dom.btnCloseAvatar?.removeEventListener('click', this.onCloseAvatarClickBound);
-    this.dom.btnModeArena?.removeEventListener('click', this.onModeArenaClickBound);
-    this.dom.btnModeHorde?.removeEventListener('click', this.onModeHordeClickBound);
-    this.dom.btnModeOnline?.removeEventListener('click', this.onModeOnlineClickBound);
     this.dom.btnHordeRetry?.removeEventListener('click', this.onHordeRetryClickBound);
     this.dom.btnHordeLeave?.removeEventListener('click', this.onHordeLeaveClickBound);
-    this.dom.menuModal?.removeEventListener('click', this.onMenuModalClickBound);
-    this.dom.avatarModal?.removeEventListener('click', this.onAvatarModalClickBound);
-    this.dom.skillAllocModal?.removeEventListener('click', this.onSkillModalClickBound);
-    this.dom.btnConfirmSkills?.removeEventListener('click', this.onConfirmSkillsClickBound);
 
     this.resetAllInputs();
   }
@@ -1413,21 +1031,9 @@ export class InputController {
 
 
     this.dom.btnBottomMenu?.addEventListener('click', this.onMenuBtnClickBound);
-    this.dom.btnAiMode?.addEventListener('click', this.onAiModeClickBound);
-    this.dom.btnRematch?.addEventListener('click', this.onRematchClickBound);
-    this.dom.btnToggleTouch?.addEventListener('click', this.onToggleTouchClickBound);
 
-    this.dom.btnCloseMenu?.addEventListener('click', this.onCloseMenuClickBound);
-    this.dom.btnCloseAvatar?.addEventListener('click', this.onCloseAvatarClickBound);
-    this.dom.btnModeArena?.addEventListener('click', this.onModeArenaClickBound);
-    this.dom.btnModeHorde?.addEventListener('click', this.onModeHordeClickBound);
-    this.dom.btnModeOnline?.addEventListener('click', this.onModeOnlineClickBound);
     this.dom.btnHordeRetry?.addEventListener('click', this.onHordeRetryClickBound);
     this.dom.btnHordeLeave?.addEventListener('click', this.onHordeLeaveClickBound);
-    this.dom.menuModal?.addEventListener('click', this.onMenuModalClickBound);
-    this.dom.avatarModal?.addEventListener('click', this.onAvatarModalClickBound);
-    this.dom.skillAllocModal?.addEventListener('click', this.onSkillModalClickBound);
-    this.dom.btnConfirmSkills?.addEventListener('click', this.onConfirmSkillsClickBound);
   }
 
   private collectStatusBadges(hobbles: ReadonlyArray<string>, speedBoostMs: number): string[] {
@@ -1473,235 +1079,6 @@ export class InputController {
     }
   }
 
-  private handleProfileBenchClick(target: EventTarget | null): void {
-    if (!(target instanceof HTMLElement)) {
-      return;
-    }
-
-    const swatchBtn = target.closest<HTMLButtonElement>('[data-swatch-id]');
-    if (swatchBtn) {
-      const swatchId = swatchBtn.dataset.swatchId;
-      const swatch = AVATAR_SWATCHES.find((item) => item.id === swatchId);
-      if (swatch) {
-        const patch: Partial<AvatarAppearance> = {
-          inkColor: swatch.inkColor,
-          accentColor: swatch.accentColor,
-        };
-        this.profileAppearance = { ...this.profileAppearance, ...patch };
-        this.renderProfileControls();
-        this.callbacks?.onChangeAppearance?.(patch);
-      }
-      return;
-    }
-
-    const headSolidBtn = target.closest<HTMLButtonElement>('[data-head-solid]');
-    if (headSolidBtn) {
-      const headSolid = headSolidBtn.dataset.headSolid === 'true';
-      this.profileAppearance = { ...this.profileAppearance, headSolid };
-      this.renderProfileControls();
-      this.callbacks?.onChangeAppearance?.({ headSolid });
-      return;
-    }
-
-    const headgearBtn = target.closest<HTMLButtonElement>('[data-headgear]');
-    if (headgearBtn) {
-      const rawGear = headgearBtn.dataset.headgear as HeadAccessory | undefined;
-      if (rawGear && VALID_HEAD_ACCESSORIES.has(rawGear)) {
-        this.profileAppearance = { ...this.profileAppearance, headAccessory: rawGear };
-        this.renderProfileControls();
-        this.callbacks?.onChangeAppearance?.({ headAccessory: rawGear });
-      }
-      return;
-    }
-
-    const armorBtn = target.closest<HTMLButtonElement>('[data-armor]');
-    if (armorBtn) {
-      const hasArmor = armorBtn.dataset.armor === 'true';
-      this.profileAppearance = { ...this.profileAppearance, hasArmor };
-      this.renderProfileControls();
-      this.callbacks?.onChangeAppearance?.({ hasArmor });
-      return;
-    }
-
-    const styleBtn = target.closest<HTMLButtonElement>('[data-style-id]');
-    if (styleBtn) {
-      this.profileStyle = readStyle(styleBtn.dataset.styleId);
-      this.renderProfileControls();
-      this.callbacks?.onChangeStyle?.(this.profileStyle);
-    }
-  }
-
-  private renderProfileControls(): void {
-    const activeSwatch = AVATAR_SWATCHES.find(
-      (s) => s.inkColor === this.profileAppearance.inkColor,
-    );
-
-    const swatchButtons = document.querySelectorAll<HTMLButtonElement>('[data-swatch-id]');
-    swatchButtons.forEach((btn) => {
-      const selected = activeSwatch ? btn.dataset.swatchId === activeSwatch.id : false;
-      btn.classList.toggle('is-selected', selected);
-      btn.setAttribute('aria-pressed', String(selected));
-    });
-
-    const headSolidButtons = document.querySelectorAll<HTMLButtonElement>('[data-head-solid]');
-    headSolidButtons.forEach((btn) => {
-      const selected = (btn.dataset.headSolid === 'true') === this.profileAppearance.headSolid;
-      btn.classList.toggle('is-selected', selected);
-      btn.setAttribute('aria-pressed', String(selected));
-    });
-
-    const headgearButtons = document.querySelectorAll<HTMLButtonElement>('[data-headgear]');
-    headgearButtons.forEach((btn) => {
-      const selected = btn.dataset.headgear === this.profileAppearance.headAccessory;
-      btn.classList.toggle('is-selected', selected);
-      btn.setAttribute('aria-pressed', String(selected));
-    });
-
-    const armorButtons = document.querySelectorAll<HTMLButtonElement>('[data-armor]');
-    armorButtons.forEach((btn) => {
-      const selected = (btn.dataset.armor === 'true') === this.profileAppearance.hasArmor;
-      btn.classList.toggle('is-selected', selected);
-      btn.setAttribute('aria-pressed', String(selected));
-    });
-
-    const styleButtons = document.querySelectorAll<HTMLButtonElement>('[data-style-id]');
-    styleButtons.forEach((btn) => {
-      const selected = btn.dataset.styleId === this.profileStyle;
-      btn.classList.toggle('is-selected', selected);
-      btn.setAttribute('aria-pressed', String(selected));
-    });
-    this.renderStyleNotes();
-
-    const statsText = `SPD ${this.profileStats.speed}/${MAX_STAT} \u2022 STR ${this.profileStats.strength}/${MAX_STAT} \u2022 END ${this.profileStats.endurance}/${MAX_STAT} \u2022 INT ${this.profileStats.intuition}/${MAX_STAT}`;
-    const statsNodes = document.querySelectorAll<HTMLElement>('.js-profile-stats-summary');
-    statsNodes.forEach((node) => {
-      node.textContent = statsText;
-    });
-  }
-
-  /** Fills in what the chosen style is about, and what each spot on the right stick does in it. */
-  private renderStyleNotes(): void {
-    const summary = document.getElementById('style-summary');
-    if (summary) {
-      summary.textContent = STYLES[this.profileStyle].summary;
-    }
-    const rows = describeMoves(this.profileStyle).flatMap(({ label, moves }) => {
-      const term = document.createElement('dt');
-      term.textContent = label;
-      const details = document.createElement('dd');
-      details.textContent = moves;
-      return [term, details];
-    });
-    document.getElementById('style-moves')?.replaceChildren(...rows);
-  }
-
-  private handleSkillStepClick(target: EventTarget | null): void {
-    if (!this.skillModalOpen || !this.activeSkillPrompt || !(target instanceof HTMLElement)) {
-      return;
-    }
-
-    const stepBtn = target.closest<HTMLButtonElement>('[data-skill-stat][data-skill-delta]');
-    if (!stepBtn) {
-      return;
-    }
-
-    const stat = stepBtn.dataset.skillStat as SkillStat | undefined;
-    const delta = Number(stepBtn.dataset.skillDelta);
-    if (!stat || !SKILL_STAT_KEYS.includes(stat) || Number.isNaN(delta)) {
-      return;
-    }
-
-    const spent =
-      this.pendingSkillAdds.speed +
-      this.pendingSkillAdds.strength +
-      this.pendingSkillAdds.endurance +
-      this.pendingSkillAdds.intuition;
-    const remaining = Math.max(0, this.activeSkillPrompt.points - spent);
-    const baseVal = this.activeSkillPrompt.currentStats[stat];
-    const currentAdded = this.pendingSkillAdds[stat];
-
-    if (delta > 0) {
-      if (remaining > 0 && baseVal + currentAdded < MAX_STAT) {
-        this.pendingSkillAdds[stat] = currentAdded + 1;
-        this.renderSkillAllocationModal();
-      }
-    } else if (delta < 0) {
-      if (currentAdded > 0) {
-        this.pendingSkillAdds[stat] = currentAdded - 1;
-        this.renderSkillAllocationModal();
-      }
-    }
-  }
-
-  private renderSkillAllocationModal(): void {
-    const prompt = this.activeSkillPrompt;
-    if (!prompt) {
-      return;
-    }
-
-    const spent =
-      this.pendingSkillAdds.speed +
-      this.pendingSkillAdds.strength +
-      this.pendingSkillAdds.endurance +
-      this.pendingSkillAdds.intuition;
-    const remaining = Math.max(0, prompt.points - spent);
-
-    if (this.dom.skillPointsRemaining) {
-      this.dom.skillPointsRemaining.textContent = String(remaining);
-    }
-
-    if (this.dom.skillUnusedCpNote) {
-      this.dom.skillUnusedCpNote.textContent = `Converted unused Combat Points into +${prompt.points} Skill Point${prompt.points === 1 ? '' : 's'} (${Math.max(0, Math.floor(prompt.unusedCombatPoints))} CP carried forward). Skills persist across all rounds & modes!`;
-    }
-
-    for (const stat of SKILL_STAT_KEYS) {
-      const base = prompt.currentStats[stat];
-      const added = this.pendingSkillAdds[stat];
-      const total = Math.min(MAX_STAT, base + added);
-
-      const valNode = document.getElementById(`skill-val-${stat}`);
-      if (valNode) {
-        valNode.textContent = `${total} / ${MAX_STAT}`;
-      }
-
-      const addNode = document.getElementById(`skill-add-${stat}`);
-      if (addNode) {
-        addNode.textContent = added > 0 ? `(+${added})` : '';
-      }
-
-      const minusBtn = document.getElementById(
-        `btn-skill-minus-${stat}`,
-      ) as HTMLButtonElement | null;
-      if (minusBtn) {
-        minusBtn.disabled = added <= 0;
-      }
-
-      const plusBtn = document.getElementById(
-        `btn-skill-plus-${stat}`,
-      ) as HTMLButtonElement | null;
-      if (plusBtn) {
-        plusBtn.disabled = remaining <= 0 || total >= MAX_STAT;
-      }
-    }
-  }
-
-  private confirmSkillAllocation(): void {
-    if (!this.skillModalOpen) {
-      return;
-    }
-    const prompt = this.activeSkillPrompt;
-    const added: SkillStats = { ...this.pendingSkillAdds };
-
-    this.skillModalOpen = false;
-    this.activeSkillPrompt = null;
-    if (this.dom.skillAllocModal) {
-      this.dom.skillAllocModal.hidden = true;
-    }
-    this.resetAllInputs();
-
-    prompt?.onConfirm(added);
-  }
-
   // =========================================================================
   // KEYBOARD HANDLERS WITH FULL RIGHT-STICK SECTOR & DOWN-DIAGONAL PARITY
   // =========================================================================
@@ -1716,11 +1093,7 @@ export class InputController {
     if (this.isModalOpen()) {
       if (code === 'Escape') {
         e.preventDefault();
-        if (this.menuModalOpen) {
-          this.hideMainMenu();
-        } else if (this.avatarModalOpen) {
-          this.hideAvatarDrawer();
-        }
+        this.menu.close();
       }
       return;
     }
@@ -2292,22 +1665,15 @@ export class InputController {
     }
   }
 
-  private toggleTouchControls(): void {
-    this.touchControlsVisible = !this.touchControlsVisible;
-    if (!this.touchControlsVisible) {
-      this.resetLeftPad();
-      this.resetRightStick();
-    }
+  private showSticks(isShown: boolean): void {
+    this.profile.setShowSticks(isShown);
+    this.resetLeftPad();
+    this.resetRightStick();
     this.syncTouchVisibilityDom();
   }
 
   private syncTouchVisibilityDom(): void {
-    this.dom.touchControls?.classList.toggle('is-hidden', !this.touchControlsVisible);
-    if (this.dom.btnToggleTouch) {
-      this.dom.btnToggleTouch.textContent = this.touchControlsVisible ? 'Touch: ON' : 'Touch: OFF';
-      this.dom.btnToggleTouch.setAttribute('aria-pressed', String(this.touchControlsVisible));
-      this.dom.btnToggleTouch.classList.toggle('is-on', this.touchControlsVisible);
-    }
+    this.dom.touchControls?.classList.toggle('is-hidden', !this.profile.showSticks);
   }
 
   private clearQueuedEdgeTriggers(): void {

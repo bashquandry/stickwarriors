@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import type { AttackKind, AvatarAppearance } from '../types';
+import type { AttackKind, AvatarAppearance, FightingStyle } from '../types';
 import { defaultAppearance, GRAPPLE, GRAPPLE_MOVES, KICK_CATCH } from '../data/gameDesign';
 import { SketchGraphics } from '../rendering/SketchGraphics';
 import { ATTACK_SPECS } from '../sim/attackSpecs';
@@ -8,7 +8,7 @@ import {
   GET_UP_MS,
   ROLL_DURATION_MS,
   type AfterimageListener,
-  type Fighter,
+  Fighter,
 } from '../sim/Fighter';
 import { clamp, lerp } from '../sim/math';
 
@@ -40,6 +40,8 @@ interface GhostSnapshot {
 
 const GHOST_MAX_AGE_MS = 220;
 const HEAD_RADIUS = 14;
+/** Room for a standing fighter, from above the headgear to below the shadow. */
+const PORTRAIT_HEIGHT = 170;
 const UPPER_ARM_LEN = 29;
 const FOREARM_LEN = 29;
 const THIGH_LEN = 33;
@@ -92,6 +94,32 @@ export class StickFighter implements AfterimageListener {
     this.graphics.setDepth(20);
     fighter.afterimages = this;
     this.render();
+  }
+
+  /** Draws a fighter standing in their style's stance, as large as fits the canvas. */
+  public static drawPortrait(
+    scene: Phaser.Scene,
+    canvas: HTMLCanvasElement,
+    appearance: AvatarAppearance,
+    style: FightingStyle,
+  ): void {
+    const scale = canvas.height / PORTRAIT_HEIGHT;
+    const width = canvas.width / scale;
+    const stage = { worldLeft: 0, worldRight: width, groundY: PORTRAIT_HEIGHT - 12 };
+    const fighter = new Fighter(stage, {
+      id: 'portrait',
+      name: '',
+      team: 0,
+      startX: width / 2,
+      facing: 1,
+      style,
+    });
+    const view = new StickFighter(scene, fighter, appearance);
+    view.graphics.setScale(scale);
+    canvas.getContext('2d')?.clearRect(0, 0, canvas.width, canvas.height);
+    // Phaser also accepts a canvas here, which its types leave out
+    view.graphics.generateTexture(canvas as unknown as string, canvas.width, canvas.height);
+    view.destroy();
   }
 
   public setAppearance(patch: Partial<AvatarAppearance>): void {

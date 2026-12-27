@@ -1,0 +1,231 @@
+import type { SparringMode } from '../ai/SparringAI';
+import { AVATAR_SWATCHES } from '../data/gameDesign';
+import { STYLE_IDS, STYLES } from '../data/styles';
+import type { PlayerProfile } from '../progression/PlayerProfile';
+import type { AvatarAppearance, FightingStyle, GameMode, HeadAccessory } from '../types';
+import { element, make } from './dom';
+import { skillMeter, SKILLS } from './skillMeter';
+
+export interface MainMenuCallbacks {
+  onStartMode: (mode: GameMode) => void;
+  /** The player asked for a new fight in the mode they are already in. */
+  onStartOver: () => void;
+  onChangeAppearance: (patch: Partial<AvatarAppearance>) => void;
+  onChangeStyle: (style: FightingStyle) => void;
+  onChangeSparringMode: (mode: SparringMode) => void;
+  onShowSticks: (isShown: boolean) => void;
+  /** Draws the player's fighter as they look now. */
+  drawFighter: (canvas: HTMLCanvasElement) => void;
+  /** The menu was opened or closed. */
+  onToggle: () => void;
+}
+
+/** The menu: one page each to change the fighter, pick a fight, see stats and change settings. */
+export class MainMenu {
+  private readonly profile: PlayerProfile;
+  private readonly callbacks: MainMenuCallbacks;
+  private readonly modal = element('menu-modal');
+  private readonly startButton = element<HTMLButtonElement>('btn-start-fight');
+  private readonly status = element('menu-status');
+  private readonly listeners = new AbortController();
+
+  private currentMode: GameMode = 'arena';
+  private pickedMode: GameMode = 'arena';
+  private sparringMode: SparringMode | null = null;
+  /** True when the menu opened by itself, before any fight. */
+  private isWelcome = false;
+
+  public constructor(profile: PlayerProfile, callbacks: MainMenuCallbacks) {
+    this.profile = profile;
+    this.callbacks = callbacks;
+    this.modal.hidden = true;
+    this.addChoices();
+
+    const { signal } = this.listeners;
+    this.modal.addEventListener('click', (e) => this.handleClick(e.target as Element), { signal });
+    element('btn-close-menu').addEventListener('click', () => this.close(), { signal });
+    this.startButton.addEventListener('click', () => this.startFight(), { signal });
+  }
+
+  public get isOpen(): boolean {
+    return !this.modal.hidden;
+  }
+
+  public open(isWelcome = false): void {
+    this.isWelcome = isWelcome;
+    this.pickedMode = this.currentMode;
+    this.showPage('fight');
+    this.modal.hidden = false;
+    this.render();
+    this.callbacks.onToggle();
+  }
+
+  public close(): void {
+    if (!this.isOpen) {
+      return;
+    }
+    this.modal.hidden = true;
+    this.callbacks.onToggle();
+  }
+
+  public destroy(): void {
+    this.listeners.abort();
+  }
+
+  public setMode(mode: GameMode): void {
+    this.currentMode = mode;
+    this.pickedMode = mode;
+  }
+
+  /** Where the fight stands, such as the round and score. */
+  public setStatus(text: string): void {
+    this.status.textContent = text;
+  }
+
+  /** @param mode How the computer opponent acts, or null in modes where it can't be chosen. */
+  public setSparringMode(mode: SparringMode | null): void {
+    this.sparringMode = mode;
+    if (this.isOpen) {
+      this.render();
+    }
+  }
+
+  private addChoices(): void {
+    element('style-choices').replaceChildren(
+      ...STYLE_IDS.map((id) => {
+        const button = make('button', 'sketch-btn choice', STYLES[id].label) as HTMLButtonElement;
+        button.type = 'button';
+        button.dataset.style = id;
+        return button;
+      }),
+    );
+    element('ink-choices').replaceChildren(
+      ...AVATAR_SWATCHES.map(({ id, label, cssColor }) => {
+        const button = make('button', 'ink-choice') as HTMLButtonElement;
+        button.type = 'button';
+        button.dataset.ink = id;
+        button.style.setProperty('--ink', cssColor);
+        button.setAttribute('aria-label', label);
+        return button;
+      }),
+    );
+  }
+
+  private handleClick(target: Element): void {
+    if (target === this.modal) {
+      this.close();
+      return;
+    }
+    const button = target.closest<HTMLButtonElement>('button');
+    const { page, mode, style, ink, head, headgear, armor, sparring, sticks } = button?.dataset ?? {};
+    if (page) {
+      this.showPage(page);
+    } else if (mode) {
+      this.pickedMode = mode as GameMode;
+    } else if (style) {
+      this.callbacks.onChangeStyle(style as FightingStyle);
+    } else if (ink) {
+      const swatch = AVATAR_SWATCHES.find(({ id }) => id === ink);
+      if (swatch) {
+        const { inkColor, accentColor } = swatch;
+        this.callbacks.onChangeAppearance({ inkColor, accentColor });
+      }
+    } else if (head) {
+      this.callbacks.onChangeAppearance({ headSolid: head === 'solid' });
+    } else if (headgear) {
+      this.callbacks.onChangeAppearance({ headAccessory: headgear as HeadAccessory });
+    } else if (armor) {
+      this.callbacks.onChangeAppearance({ hasArmor: armor === 'on' });
+    } else if (sparring) {
+      this.callbacks.onChangeSparringMode(sparring as SparringMode);
+    } else if (sticks) {
+      this.callbacks.onShowSticks(sticks === 'on');
+    } else {
+      return;
+    }
+    this.render();
+  }
+
+  private startFight(): void {
+    // Starting without touching the styles is a choice too, so the menu won't open by itself again
+    this.callbacks.onChangeStyle(this.profile.style);
+    this.close();
+    if (this.pickedMode === this.currentMode) {
+      this.callbacks.onStartOver();
+    } else {
+      this.callbacks.onStartMode(this.pickedMode);
+    }
+  }
+
+  private showPage(name: string): void {
+    for (const page of this.modal.querySelectorAll<HTMLElement>('[data-menu-page]')) {
+      page.hidden = page.dataset.menuPage !== name;
+    }
+    for (const tab of this.modal.querySelectorAll<HTMLElement>('[data-page]')) {
+      tab.setAttribute('aria-selected', String(tab.dataset.page === name));
+    }
+  }
+
+  private render(): void {
+    const { appearance, style, showSticks } = this.profile;
+    const ink = AVATAR_SWATCHES.find(({ inkColor }) => inkColor === appearance.inkColor);
+    this.mark('mode', this.pickedMode);
+    this.mark('style', style);
+    this.mark('ink', ink?.id);
+    this.mark('head', appearance.headSolid ? 'solid' : 'hollow');
+    this.mark('headgear', appearance.headAccessory);
+    this.mark('armor', appearance.hasArmor ? 'on' : 'off');
+    this.mark('sticks', showSticks ? 'on' : 'off');
+    this.mark('sparring', this.sparringMode ?? undefined);
+    element('sparring-setting').hidden = this.sparringMode === null;
+
+    const isCurrent = this.pickedMode === this.currentMode && !this.isWelcome;
+    this.startButton.textContent = isCurrent ? 'Start over' : 'Fight!';
+    // An online match can only start over if both players agree, on its result page
+    this.startButton.disabled = isCurrent && this.currentMode === 'online';
+    this.status.hidden = this.isWelcome;
+
+    this.callbacks.drawFighter(element<HTMLCanvasElement>('fighter-portrait'));
+    this.renderStats();
+  }
+
+  /** Highlights the chosen button of a group. */
+  private mark(group: string, value: string | undefined): void {
+    for (const button of this.modal.querySelectorAll<HTMLElement>(`[data-${group}]`)) {
+      button.setAttribute('aria-pressed', String(button.dataset[group] === value));
+    }
+  }
+
+  private renderStats(): void {
+    const { profile } = this;
+    const { record } = profile;
+    const total = profile.totalFights;
+    const tile = (label: string, value: string): HTMLElement =>
+      make('div', 'stat-tile', [make('strong', 'stat-tile__value', value), make('span', '', label)]);
+    element('stat-tiles').replaceChildren(
+      tile('Level', String(profile.level)),
+      tile('Fights won', `${total.won}/${total.fought}`),
+      tile('Best wave', String(record.bestWave)),
+      tile('Horde K.O.s', String(record.knockouts)),
+    );
+
+    const mostWins = Math.max(1, ...STYLE_IDS.map((id) => record.styles[id].won));
+    element('stat-styles').replaceChildren(
+      ...STYLE_IDS.map((id) => {
+        const { won } = record.styles[id];
+        const bar = make('span', 'win-bar');
+        bar.style.setProperty('--share', String(won / mostWins));
+        return make('div', 'stat-line', [
+          make('span', 'stat-line__name', STYLES[id].label),
+          make('span', 'win-track', [bar]),
+          make('strong', 'stat-line__value', String(won)),
+        ]);
+      }),
+    );
+    element('stat-skills').replaceChildren(
+      ...SKILLS.map(({ id, label }) =>
+        make('div', 'stat-line', [make('span', 'stat-line__name', label), skillMeter(profile.stats[id])]),
+      ),
+    );
+  }
+}

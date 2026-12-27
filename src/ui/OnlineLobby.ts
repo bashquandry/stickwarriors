@@ -3,6 +3,7 @@ import { isInstalledApp } from '../installedApp';
 import { CODE_LENGTH, type RelayRequest } from '../net/relayProtocol';
 import { relayUrl } from '../net/relayUrl';
 import { PlayerProfile } from '../progression/PlayerProfile';
+import { element } from './dom';
 import type { OnlineResult, OnlineSceneData } from '../scenes/OnlineScene';
 
 type Panel = 'choose' | 'connecting' | 'code' | 'result';
@@ -27,7 +28,7 @@ export interface LobbyCallbacks {
 /** The online page: make or join a match by code, then the result and a rematch. */
 export class OnlineLobby {
   private readonly callbacks: LobbyCallbacks;
-  private readonly menuCard = element('mode-card-online');
+  private readonly modeButton = element('btn-mode-online');
   private readonly modal = element('online-modal');
   private readonly title = element('online-title');
   private readonly note = element('online-note');
@@ -46,7 +47,6 @@ export class OnlineLobby {
   public constructor(callbacks: LobbyCallbacks) {
     this.callbacks = callbacks;
     this.codeInput.maxLength = CODE_LENGTH;
-    element('btn-mode-online').addEventListener('click', () => this.open());
     element('btn-online-host').addEventListener('click', () => this.connect({ t: 'host' }));
     element('online-join-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -58,14 +58,14 @@ export class OnlineLobby {
     this.offerIfReachable();
   }
 
-  /** Shows the menu card if a relay answers. A site with only the files has none. */
+  /** Shows the mode in the menu if a relay answers. A site with only the files has none. */
   private offerIfReachable(): void {
-    if (!this.menuCard.hidden || this.relay === null) {
+    if (!this.modeButton.hidden || this.relay === null) {
       return;
     }
     const probe = new WebSocket(this.relay);
     probe.addEventListener('open', () => {
-      this.menuCard.hidden = false;
+      this.modeButton.hidden = false;
       probe.close();
     });
   }
@@ -159,12 +159,4 @@ export class OnlineLobby {
       section.hidden = section.dataset.onlinePanel !== panel;
     }
   }
-}
-
-function element<T extends HTMLElement = HTMLElement>(id: string): T {
-  const found = document.getElementById(id);
-  if (!found) {
-    throw new Error(`The page has no #${id}`);
-  }
-  return found as T;
 }

@@ -5,8 +5,6 @@ import { ArenaMatch } from '../sim/ArenaMatch';
 import { STEP_SEC } from '../sim/FixedStepper';
 import { DuelScene } from './DuelScene';
 
-const AI_MODE_SEQUENCE: ReadonlyArray<SparringMode> = ['ai_brawler', 'active_guard', 'dummy'];
-
 const RIVAL_TEAM = 2;
 
 function pickRivalStyle(): FightingStyle {
@@ -27,6 +25,8 @@ function rivalAppearance(roundNumber: number): AvatarAppearance {
 /** Arena: one rival, best of three rounds, with Skill allocation between rounds. */
 export class ArenaScene extends DuelScene {
   public sparringAi!: SparringAI;
+  /** Whether the rival has held back at any point in this match. */
+  private isPractice = false;
 
   public constructor() {
     super('arena');
@@ -43,6 +43,7 @@ export class ArenaScene extends DuelScene {
     });
     this.addView(this.p2, rivalAppearance(1));
     this.sparringAi = new SparringAI('ai_brawler');
+    this.inputController.setSparringMode('ai_brawler');
     this.match = new ArenaMatch(this.sim, [
       { fighter: this.p1, x: -180, facing: 1 },
       { fighter: this.p2, x: 180, facing: -1 },
@@ -51,7 +52,7 @@ export class ArenaScene extends DuelScene {
     if (this.profile.hasChosenStyle) {
       this.introduceRival();
     } else {
-      this.inputController.showMainMenu();
+      this.inputController.showWelcomeMenu();
     }
   }
 
@@ -88,20 +89,23 @@ export class ArenaScene extends DuelScene {
     this.pushHudSnapshot();
   }
 
-  protected cycleAiMode(): void {
-    const currentIdx = AI_MODE_SEQUENCE.indexOf(this.sparringAi.getMode());
-    const nextMode = AI_MODE_SEQUENCE[(currentIdx + 1) % AI_MODE_SEQUENCE.length];
-    this.sparringAi.setMode(nextMode);
-    this.pushHudSnapshot();
+  protected changeSparringMode(mode: SparringMode): void {
+    this.sparringAi.setMode(mode);
+    this.inputController.setSparringMode(mode);
+    this.isPractice ||= mode !== 'ai_brawler';
   }
 
-  protected get aiModeLabel(): string {
-    return this.sparringAi.getModeLabel();
+  /** Beating an opponent that was told not to fight back isn't a win. */
+  protected get isFightCounted(): boolean {
+    return !this.isPractice;
   }
 
   /** Applies the player's saved build and the rival's look once a round has been set up. */
   protected onRoundStart(): void {
     super.onRoundStart();
+    if (this.match.roundNumber === 1) {
+      this.isPractice = this.sparringAi.getMode() !== 'ai_brawler';
+    }
     this.applyProfile();
     this.views.get(this.p2)?.setAppearance(rivalAppearance(this.match.roundNumber));
   }
