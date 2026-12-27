@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { AttackBox, AvatarAppearance, FightingStyle, GameMode, InputState, StageConfig } from '../types';
 import { STYLES } from '../data/styles';
+import type { SparringMode } from '../ai/SparringAI';
 import { GRAPPLE_MOVES, MAX_STAT, POINTS_PER_SKILL_POINT } from '../data/gameDesign';
 import { skillPointsFromUnused } from '../progression/CombatPoints';
 import { PlayerProfile } from '../progression/PlayerProfile';
@@ -42,8 +43,11 @@ interface FloatingCallout {
 
 export const PLAYER_TEAM = 1;
 
+/** Sent on the game's events when the player picks online play. */
+export const OPEN_ONLINE_EVENT = 'open-online';
+
 /** Scene keys by play mode. */
-export const MODE_SCENES: Partial<Record<GameMode, string>> = {
+export const MODE_SCENES: Readonly<Record<GameMode, string>> = {
   arena: 'ArenaScene',
   horde: 'HordeScene',
   online: 'OnlineScene',
@@ -97,13 +101,13 @@ export abstract class FightScene extends Phaser.Scene {
   protected abstract stepFight(playerInput: InputState): void;
   /** Starts this mode over from the beginning. */
   protected abstract restart(): void;
-  protected abstract cycleAiMode(): void;
+  /** Changes how the computer opponent acts, in modes with a choice. */
+  protected changeSparringMode(_mode: SparringMode): void {}
   /** Whether the player can hurt and grab opponents now. */
   protected abstract get isFightOn(): boolean;
   /** The opponent shown on the right-hand gauge. */
   protected abstract get shownOpponent(): Fighter | null;
   protected abstract get roundText(): string;
-  protected abstract get aiModeLabel(): string;
 
   public create(): void {
     this.profile = PlayerProfile.load();
@@ -118,42 +122,26 @@ export abstract class FightScene extends Phaser.Scene {
     this.p1 = this.createPlayer();
     this.addView(this.p1, this.profile.appearance);
 
-    this.inputController = new InputController(this, {
-      onCycleAiMode: () => this.cycleAiMode(),
-      onResetMatch: () => this.restart(),
-      onSelectMode: (mode: GameMode) => this.selectMode(mode),
+    this.inputController = new InputController(this, this.profile, {
+      onStartOver: () => this.restart(),
+      onStartMode: (mode: GameMode) => this.startOtherMode(mode),
+      onChangeSparringMode: (mode: SparringMode) => this.changeSparringMode(mode),
       onChangeAppearance: (patch: Partial<AvatarAppearance>) => {
         this.profile.setAppearance(patch);
         if (this.canChangeFighter) {
           this.views.get(this.p1)?.setAppearance(this.profile.appearance);
         }
-        this.inputController.syncProfileState(
-          this.profile.appearance,
-          this.profile.style,
-          this.profile.stats,
-        );
-        this.pushHudSnapshot();
       },
       onChangeStyle: (style: FightingStyle) => {
         this.profile.setStyle(style);
         if (this.canChangeFighter) {
           this.p1.style = style;
         }
-        this.inputController.syncProfileState(
-          this.profile.appearance,
-          this.profile.style,
-          this.profile.stats,
-        );
-        this.pushHudSnapshot();
       },
+      drawFighter: (canvas) =>
+        StickFighter.drawPortrait(this, canvas, this.profile.appearance, this.profile.style),
     });
-
     this.inputController.setMode(this.mode);
-    this.inputController.syncProfileState(
-      this.profile.appearance,
-      this.profile.style,
-      this.profile.stats,
-    );
 
     this.cameraController = new DuelCameraController(this.cameras.main, this.stageConfig);
 
@@ -218,7 +206,7 @@ export abstract class FightScene extends Phaser.Scene {
     });
     player.storedSpecials = this.profile.storedSpecials;
     if (this.profile.totalXp > 0) {
-      player.skillLevel = 1 + Math.floor(this.profile.totalXp / 100);
+      player.skillLevel = this.profile.level;
       player.xp = this.profile.totalXp % 100;
     }
     return player;
@@ -272,10 +260,12 @@ export abstract class FightScene extends Phaser.Scene {
     this.cameraController.snapToFighters(this.sim.fighters);
   }
 
-  private selectMode(mode: GameMode): void {
-    const sceneKey = MODE_SCENES[mode];
-    if (sceneKey && mode !== this.mode) {
-      this.scene.start(sceneKey);
+  private startOtherMode(mode: GameMode): void {
+    if (mode === 'online') {
+      // The players have to find each other before there is a match to show
+      this.game.events.emit(OPEN_ONLINE_EVENT);
+    } else {
+      this.scene.start(MODE_SCENES[mode]);
     }
   }
 
@@ -361,7 +351,10 @@ export abstract class FightScene extends Phaser.Scene {
     this.profile.save();
   }
 
-  /** Turns unspent Combat Points into Skill Points for the player to spend, then calls `onDone`. */
+  /**
+   * Offers Skill Points for unspent Combat Points, then calls `onDone`. The player keeps the Combat
+   * Points for any they don't spend.
+   */
   protected spendCombatPoints(onDone: () => void): void {
     const { stats } = this.profile;
     const remainingStatCap =
@@ -377,17 +370,13 @@ export abstract class FightScene extends Phaser.Scene {
 
     this.p1.addCombatPoints(-earnedSkillPts * POINTS_PER_SKILL_POINT);
     this.pushHudSnapshot();
-    this.inputController.showSkillAllocation({
+    this.inputController.showSkillPoints({
       points: earnedSkillPts,
       currentStats: { ...stats },
-      unusedCombatPoints: this.p1.combatPoints,
-      onConfirm: (added) => {
+      onDone: (added) => {
+        const spent = added.speed + added.strength + added.endurance + added.intuition;
+        this.p1.addCombatPoints((earnedSkillPts - spent) * POINTS_PER_SKILL_POINT);
         this.profile.applyStatPoints(added);
-        this.inputController.syncProfileState(
-          this.profile.appearance,
-          this.profile.style,
-          this.profile.stats,
-        );
         onDone();
       },
     });
@@ -809,21 +798,16 @@ export abstract class FightScene extends Phaser.Scene {
   protected pushHudSnapshot(): void {
     const rival = this.shownOpponent;
     this.inputController.updateHud({
-      p1Name: this.p1.name,
       p1Hp: Math.max(0, Math.ceil(this.p1.hp)),
       p1MaxHp: this.p1.maxHp,
       p1Stamina: Math.max(0, Math.round(this.p1.stamina)),
       p1Combo: this.p1.comboCount,
-      p1Xp: this.p1.xp,
-      p1SkillLevel: this.p1.skillLevel,
       p1CombatPoints: Math.round(this.p1.combatPoints),
       p1StoredSpecials: this.p1.storedSpecials,
       p1SpecialReady: this.p1.canUseSpecial(),
       p1SpeedBoostMs: Math.max(0, Math.round(this.p1.getSpeedBoostMs())),
       p1Hobbles: this.p1.getActiveHobbleLabels(),
-      p1StyleLabel: STYLES[this.p1.style].label,
       p2Visible: rival !== null,
-      p2Name: rival?.name ?? '',
       p2Hp: Math.max(0, Math.ceil(rival?.hp ?? 0)),
       p2MaxHp: rival?.maxHp ?? 1,
       p2Stamina: Math.max(0, Math.round(rival?.stamina ?? 0)),
@@ -833,9 +817,6 @@ export abstract class FightScene extends Phaser.Scene {
       p2Hobbles: rival?.getActiveHobbleLabels() ?? [],
       roundText: this.roundText,
       bannerText: this.shownBanner,
-      zoom: this.cameraController.getCurrentZoom(),
-      distance: Math.round(Math.abs(this.p1.x - (rival?.x ?? this.p1.x))),
-      aiModeLabel: this.aiModeLabel,
     });
   }
 

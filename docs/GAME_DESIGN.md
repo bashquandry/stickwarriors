@@ -25,9 +25,13 @@ Every round asks the player to balance immediate tactical power against permanen
   - **Hold up** for an auto combo. **Down** blocks. Letting go returns the stick to the center, which is neutral.
   - **In the air, and while holding an opponent**, each side has just three choices: high, middle and low.
   - **Tap or hold the center** up close to grab (`G` on a keyboard). The thumb can slide straight from there to a choice. The center lights up when the opponent is in range.
-  - The sticks show icons only: fist, foot, explosion, shield and grabbing hand. The full move list is in the menu.
+  - The sticks show icons only: fist, foot, explosion, shield and grabbing hand. The full move list is in `docs/FIGHT_MOVES.md`.
 - **Special-Ready Flames**: hand-drawn flames surround any fighter with an auto combo ready.
-- **Menu**: the style picker comes first, with what each spot on the right stick does in that style. Below it are the modes, the fighter's look and the controls. It opens by itself until a player has picked a style.
+- **Menu** (`src/ui/MainMenu.ts`): four short pages behind tabs, each fitting a phone without scrolling. It opens by itself until a player has started a fight from it.
+  - **Fighter**: ink, headgear, head and armor, with a live drawing of the fighter.
+  - **Fight**: play mode and fighting style.
+  - **Stats**: level, fights won, best Horde wave and K.O.s, wins by style, and Skills. A fight is a whole best-of-three match, in Arena or online. Arena matches where the opponent was set to block or stand still don't count.
+  - **Settings**: on-screen sticks, how the 1v1 opponent acts, and a short list of controls.
 
 ### 1.2 Persistent 4-Stat Skill Structure (`0..10` per Stat)
 Persisted in `localStorage` (`stickwarriors.fighting.v1`) via `PlayerProfile`, core fighter attributes carry across matches and modes (`MAX_STAT = 10`):
@@ -51,7 +55,7 @@ Implemented in `src/progression/CombatPoints.ts` and `src/sim/Fighter.ts`:
   - Taking unblocked damage deducts `round(damage × 1.2)` CP, rewarding clean defense when banking for Skill Points.
   - Auto combos spend meter or a stored charge, and earn `0 CP`.
 - **Auto combos**: `100 CP` (or `1` stored Special Charge) plays the style's combo. See 1.5.
-- **Between-Round Skill Allocation**: At round end, unused CP converts at `floor(unusedCP / 25)` into permanent Skill Points presented in the notebook Skill Allocation modal before the countdown to the next round.
+- **Between-Round Skill Allocation**: At round end, unused CP converts at `floor(unusedCP / 25)` into permanent Skill Points offered on one page (`src/ui/SkillPointsPage.ts`) before the countdown to the next round. Points left over, or all of them after Skip, stay as Combat Points.
 
 ### 1.4 Persistent Special Carryover vs. Session-Only Arena Power-Ups
 - **Persistent Special Charges (`special_charge` / `★`)**: Picked-up Special Charge items increment `storedSpecials` and **carry across rounds and levels** in `PlayerProfile` if unspent.

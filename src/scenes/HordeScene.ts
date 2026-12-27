@@ -59,7 +59,7 @@ export class HordeScene extends FightScene {
     this.healthLines.setDepth(22);
     this.match = new HordeMatch(this.sim, this.p1);
     this.applyProfile();
-    this.showWaveBanner();
+    this.startWave();
   }
 
   protected stepFight(playerInput: InputState): void {
@@ -84,7 +84,7 @@ export class HordeScene extends FightScene {
     const { match } = this;
     switch (match.phase) {
       case 'intro':
-        this.showWaveBanner();
+        this.startWave();
         break;
       case 'fight':
         break;
@@ -98,7 +98,7 @@ export class HordeScene extends FightScene {
           if (match.phase === 'break') {
             this.applyProfile();
             match.startNextWave();
-            this.showWaveBanner();
+            this.startWave();
           }
         });
         break;
@@ -129,6 +129,7 @@ export class HordeScene extends FightScene {
         }
         break;
       case 'knocked_out': {
+        this.profile.recordKnockout();
         const { inkColor, accentColor } = this.views.get(this.p1)!.getAppearance();
         this.cameraController.addShake(6);
         this.spawnImpactBurst(fighter.x, fighter.y - 78, 44, 10, accentColor, inkColor, false);
@@ -147,7 +148,8 @@ export class HordeScene extends FightScene {
     this.bannerTimerSec = seconds;
   }
 
-  private showWaveBanner(): void {
+  private startWave(): void {
+    this.profile.recordWave(this.match.wave);
     this.showBanner(`WAVE ${this.match.wave}`, 1.1);
   }
 
@@ -201,7 +203,7 @@ export class HordeScene extends FightScene {
       this.showHordeEvent(event);
     }
     this.applyProfile();
-    this.showWaveBanner();
+    this.startWave();
     this.snapCamera();
     this.pushHudSnapshot();
   }
@@ -209,13 +211,6 @@ export class HordeScene extends FightScene {
   protected cleanup(): void {
     super.cleanup();
     this.arrivedAtMs.clear();
-  }
-
-  /** Horde has no practice opponents to choose from, so the menu hides that button. */
-  protected cycleAiMode(): void {}
-
-  protected get aiModeLabel(): string {
-    return '';
   }
 
   protected get isFightOn(): boolean {
