@@ -1,5 +1,5 @@
-import tsApi from 'typescript-api';
-import type * as Ts from 'typescript-api';
+import tsApi from '@typescript/typescript6';
+import type * as Ts from '@typescript/typescript6';
 
 const ts: typeof Ts = tsApi;
 const { SyntaxKind: K, SymbolFlags, TypeFlags } = ts;

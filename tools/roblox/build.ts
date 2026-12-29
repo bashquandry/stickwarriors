@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, posix, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import tsApi from 'typescript-api';
+import tsApi from '@typescript/typescript6';
 import { pascal, toLuau } from './toLuau.ts';
 
 const ROOT = resolve(import.meta.dirname, '../..');
