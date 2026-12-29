@@ -8,7 +8,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "app:sync": "npm run build && cap sync"
+    "app:sync": "npm run build && cap sync",
+    "roblox": "node tools/roblox/build.ts"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.1",
@@ -18,6 +19,7 @@
     "@types/node": "^22.20.8",
     "@types/ws": "^8.18.2",
     "typescript": "~7.1.2",
+    "typescript-api": "npm:typescript@~6.0.3",
     "vite": "^8.4.5",
     "vitest": "^5.1.2",
     "ws": "^8.23.4"

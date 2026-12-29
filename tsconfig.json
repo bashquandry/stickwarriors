@@ -20,5 +20,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "server", "vite.config.ts", "capacitor.config.ts"]
+  "include": ["src", "server", "tools", "vite.config.ts", "capacitor.config.ts"]
 }
