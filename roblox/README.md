@@ -73,6 +73,12 @@ To build the rest on top:
 
 ## Changing the rules
 
-The web game in `src/` stays the original. Change it there, run `npm run roblox`, and bring the new file into Studio. Edits made here are overwritten.
+The Roblox version lives on the `roblox` branch, and `main` holds the web game. The web game stays the original for the rules:
+
+1. Change a rule or move in `src/` on `main`.
+2. Merge `main` into `roblox`.
+3. On `roblox`, run `npm run roblox`, commit, and bring the new file into Studio.
+
+Don't edit the files in `StickWarriorsRules/`, because that command overwrites them. Don't merge `roblox` into `main`.
 
 `npm test` fails if these files are out of date. If the [Luau program](https://github.com/luau-lang/luau/releases) is installed, or `LUAU` is set to its path, it also plays the same scripted fights in both versions and compares every number.
