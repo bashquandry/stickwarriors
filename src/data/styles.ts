@@ -53,7 +53,7 @@ export interface StyleSpec {
   punchStun: number;
   /** How long a leg hit makes the opponent limp. */
   limpMs: number;
-  /** Share of kicks into a held block that are caught and thrown. */
+  /** Share of kicks into a held block that computer opponents catch. Players time the block instead. */
   kickCatchChance: number;
   strikes: Readonly<Record<StrikeSlot, AttackKind>>;
   /** What the same press gives when it comes straight after the strike on the left. */
@@ -84,8 +84,8 @@ export interface StyleSpec {
   gripMs: number;
   /** What a grab does next to an opponent lying stunned on the ground. */
   groundMove: 'ground_pound' | 'down_punch';
-  /** Strike that answers a perfect block by itself. */
-  counter?: AttackKind;
+  /** A takedown from a perfect block leaves them lying stunned this long, open to the ground move. */
+  takedownStunMs?: number;
   autoCombo: AutoComboSpec;
   ai: AiPlan;
 }
@@ -214,6 +214,7 @@ export const GRAPPLE_NAMES: Readonly<Record<GrappleMove, string>> = {
   ground_pound: 'Ground and pound',
   down_punch: 'Punch down',
   catch_throw: 'Catch and throw',
+  arm_drag: 'Pull down by the arm',
 };
 
 /** The order of the picker. The first one is where new players start. */
@@ -423,7 +424,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     id: 'karate',
     label: 'Karate',
     summary:
-      'Stand still, then lunge in from far away, land one clean punch and slide back out. A well-timed block hits back by itself.',
+      'Stand still, then lunge in from far away, land one clean punch and slide back out. A well-timed block leaves them on the ground, open to a punch down.',
     walkSpeed: 0.98,
     punchDamage: 1,
     kickDamage: 1,
@@ -456,7 +457,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     },
     gripMs: 1200,
     groundMove: 'down_punch',
-    counter: 'reverse_punch',
+    takedownStunMs: 1500,
     autoCombo: {
       name: 'One Point Combo',
       moves: ['lunge_punch', 'knife_hand', 'snap_kick', 'reverse_punch'],

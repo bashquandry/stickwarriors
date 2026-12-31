@@ -78,7 +78,7 @@ Tap or hold the right stick's center up close to grab. The fighter then keeps ho
 
 A lunge punch runs at the opponent from far away, hits once, and slides straight back out of reach. If it misses, the fighter is left open.
 
-A perfect block makes a karate fighter answer with a reverse punch by itself.
+A karate fighter's perfect block leaves the opponent stunned on the ground, open to a punch down.
 
 ### Capoeira's momentum
 
@@ -101,7 +101,7 @@ The style is Hung Gar, a southern Chinese style known for deep stances and its t
 
 ### Muay Thai's shin kicks
 
-These swing the whole leg through the target. A block at the right height still lets 30% of the damage through, instead of 10%.
+These swing the whole leg through the target. A block still lets 30% of the damage through, instead of 10%.
 
 ### Taekwondo's raised leg
 
@@ -125,7 +125,9 @@ Taekwondo's arm pull drags the opponent forward. Its turning push, and spinning 
 | :--- | :--- | :--- | :--- |
 | High | Stops it | Ducks under it | Ducks under it |
 | Mid | Stops it | Stops it | Gets hit |
-| Low | Gets hit | Stops it | Gets hit |
+| Low | Stops it | Stops it | Gets hit |
+
+A block stops every strike until the guard wears out. See [How long a block lasts](#how-long-a-block-lasts).
 
 - A press made during another move is remembered and plays next. Moves marked "chains early" let a different move follow sooner.
 - Strikes fill the opponent's stun meter. A full meter leaves them dizzy for `1.1` seconds.
@@ -145,7 +147,7 @@ Taekwondo's arm pull drags the opponent forward. Its turning push, and spinning 
 | Chopping elbow | `chopping_elbow` | Muay Thai: hit side, just above straight | `Y` | Mid | 14 | 104 ms | Slow, but fills the stun meter quickly. |
 | Body shot | `body_shot` | Hit side, below straight | `S`+`J` | Mid | 8 | 64 ms | Ducks under high attacks. Chains early. |
 | Lunge punch | `lunge_punch` | Karate: hit side, straight | `J` | Mid | 8 | 84 ms | Runs in from far away, then slides back out. |
-| Reverse punch | `reverse_punch` | Karate: hit side, below straight | `S`+`J` | Mid | 14 | 92 ms | A heavy punch to the body. Also answers a perfect block. |
+| Reverse punch | `reverse_punch` | Karate: hit side, below straight | `S`+`J` | Mid | 14 | 92 ms | A heavy punch to the body. |
 | Knife hand | `knife_hand` | Karate: hit side, above the elbow | `U` | High | 10 | 62 ms | A chop to the neck that fills the stun meter quickly. Chains early. |
 | Double punch | `double_punch` | Karate: hit side, top | `W`+`J` | High | 14 | 104 ms | Both fists at once, to the head and body. |
 | Spinning backhand | `spinning_backhand` | Karate: hit side, just above straight | `Y` | Mid | 11 | 96 ms | A full turn into the back of the fist. |
@@ -174,7 +176,8 @@ Boxing is a mode, not a style in the picker. Both fighters wear gloves, and the 
 
 - Jumping, rolling and sliding all become a **slip**: a short lean that punches go through. It uses the same stamina as a dodge, and leaves the fighter close enough to counter.
 - Grabs do nothing.
-- A high guard stops every punch but the liver shot. A crouching guard stops that one, and high punches go over it.
+- A block stops every punch, including the liver shot, until the guard wears out.
+- A perfect block doesn't take anyone down here. It pulls the puncher off balance, open to a counter for about half a second (`boxingOpenMs`).
 - Punches lift the opponent half as high as in the other modes.
 
 | Move | Code name | Touch | Keyboard | Height | Damage | Startup | Notes |
@@ -182,7 +185,7 @@ Boxing is a mode, not a style in the picker. Both fighters wear gloves, and the 
 | Lead hook | `lead_hook` | Hit side, above the elbow | `U` | High | 8 | 62 ms | Quicker and lighter than the hook. Chains early. |
 | Overhand | `overhand` | Kick side, top | `W`+`K` | High | 14 | 118 ms | Loops over the top. Slow, and fills the stun meter quickly. |
 | Body jab | `body_jab` | Hit side, below straight | `S`+`J` | Mid | 6 | 58 ms | Ducks under high attacks. Chains early. |
-| Liver shot | `liver_shot` | The bottom of either side | `Ctrl`+`J` or `Ctrl`+`K` | Low | 9 | 84 ms | Gets under a high guard. Ducks under high attacks. |
+| Liver shot | `liver_shot` | The bottom of either side | `Ctrl`+`J` or `Ctrl`+`K` | Low | 9 | 84 ms | Ducks under high attacks. |
 
 ## Pushes and pulls
 
@@ -238,7 +241,7 @@ These are taekwondo's hit side. They do little damage, and make room or an openi
 | Hammer fist | `hammer_fist` | Hit side, high, in the air | `W`+`J` in the air | Mid | 13 | 150 ms | Both fists come down on the head. |
 | Flying elbow | `flying_elbow` | Muay Thai: hit side, high, in the air | `W`+`J` in the air | Mid | 15 | 140 ms | The elbow comes down on the head. Short reach. |
 | Flying punch | `air_punch` | Hit side, middle, in the air | `J` in the air | Mid | 9 | 50 ms | The quickest air attack. |
-| Diving punch | `dive_punch` | Hit side, low, in the air | `S`+`J` in the air | Low | 10 | 85 ms | Dives at the legs, under a standing block. Causes a limp. |
+| Diving punch | `dive_punch` | Hit side, low, in the air | `S`+`J` in the air | Low | 10 | 85 ms | Dives at the legs. Causes a limp. |
 | Flying spin kick | `flying_spin_kick` | Kick side, high, in the air | `W`+`K` in the air | Mid | 14 | 115 ms | A full turn with a long reach. |
 | Flip kick | `flip_kick` | Capoeira: kick side, high, in the air | `W`+`K` in the air | Mid | 15 | 95 ms | A backflip that kicks on the way over. |
 | Tornado kick | `tornado_kick` | Taekwondo: kick side, high, in the air | `W`+`K` in the air | Mid | 14 | 112 ms | A full turn that flies a long way forward. |
@@ -296,24 +299,56 @@ Computer opponents use all of these, and break out of holds.
 
 | Move | Touch | Keyboard | What it does |
 | :--- | :--- | :--- | :--- |
-| Block | Hold the right stick down | Hold `L` | Stops 90% of the damage at the right height. |
-| Perfect block | Block within `150` ms before the hit | The same, with `L` | No damage, and the attacker staggers. A karate fighter hits back with a reverse punch. Computer opponents can't do this. |
+| Block | Hold the right stick down | Hold `L` | Stops 90% of the damage from any strike, until the guard weakens. Grabs still get through. |
+| Perfect block | Block as the attack is being thrown | The same, with `L` | No damage. Grabs the leg or arm and takes the attacker to the ground, or only off balance in Boxing. Computer opponents can't do this. |
 | Auto-guard | Automatic | Automatic | Each point of Intuition adds a 4.5% chance to block while standing or walking. Stops 70% of the damage. |
 | Dodge | None | Tap `L` | A quick step that attacks pass through. |
 | Roll | Left stick down and back | `S`+`A`/`D`, away from the opponent | Rolls away. Attacks pass through for most of it. |
 | Backflip | Left stick up and back | `Space` while moving away | Flips away. Attacks pass through at the start. An air attack can follow. |
 | Crouch | Left stick down | `S` or `Ctrl` | Ducks under high attacks. |
 
-### Catching a kick
+### How long a block lasts
 
-| Move | Code name | Chance | Damage | Effect |
-| :--- | :--- | ---: | ---: | :--- |
-| Catch throw | `catch_throw` | 5% of blocked kicks, 2% for capoeira, 8% for karate, or 15% for Muay Thai | 10 | Grabs the kicker's foot and throws them back the way they came, onto the ground. |
+Each fighter has a guard of `100`. Every blocked hit takes off `6` plus the hit's damage, so it holds against about eight jabs or five heavy kicks in a row. The arc in front of the block shows how much is left.
 
-- It is automatic while holding a block, and the blocker takes no damage.
-- It works on front, lower, high, higher, side, roundhouse, axe, back, hook, quick, quick high, snap, crescent and tiger tail kicks, high and rib shin kicks, and teeps. Low kicks, stomps, foot sweeps, slides, double round kicks and air attacks can't be caught, and auto-guard never catches.
-- Computer opponents can catch the player's kicks too.
-- Change the chance in each style's `kickCatchChance` in `src/data/styles.ts`.
+- Below `50`, the arc turns red and more damage gets through, rising from 10% to 30%.
+- At zero the guard breaks. The fighter is wide open for `0.7` seconds, then can block again with a guard of `40`.
+- After `0.9` seconds without blocking a hit, it comes back at `26` per second, or `10` while still holding the block. Endurance speeds this up.
+- A perfect block doesn't wear it down, and neither does auto-guard.
+- The numbers are first guesses, set in `GUARD` in `src/data/gameDesign.ts`.
+
+### How a block looks
+
+The guard changes shape to meet what is coming. It only affects the drawing, and is set in `src/data/guards.ts`.
+
+| Against | Standing block |
+| :--- | :--- |
+| High punches | Both forearms up in front of the face |
+| High kicks | A forearm beside the head, leaning away |
+| Body punches and elbows | Elbows tucked in over the ribs |
+| Body kicks | The front knee comes up to meet the elbow |
+| Knees | Both palms push down, hips pulled back |
+| Attacks from above | Arms crossed overhead |
+| Low punches | The front arm sweeps down |
+| Low kicks | The front shin lifts to check the kick |
+| Sweeps, slides and stomps | The front foot lifts out of the way |
+
+A crouching block meets low attacks with the front forearm, and attacks from above with crossed arms.
+
+### Perfect blocks and takedowns
+
+A block that is already up when the attack starts is just a block. Pressing block as the attack is being thrown turns it into a takedown:
+
+| Move | Code name | Against | Damage | Effect |
+| :--- | :--- | :--- | ---: | :--- |
+| Catch throw | `catch_throw` | Kicks and knees | 10 | Grabs the leg and flips them over backward. |
+| Pull down | `arm_drag` | Punches, elbows and pushes | 10 | Grabs the arm and pulls them down over it. |
+
+- The press counts from the start of the swing, or from `150` ms before the hit if that is longer. For attacks that travel a long way it counts for at most `400` ms before the hit.
+- It works on every strike, including sweeps, air attacks and the first hit of an auto combo.
+- Pressing block again within `0.4` seconds gives an ordinary block, so tapping it over and over doesn't work.
+- Computer opponents can't time a block. Instead they sometimes catch a kick by luck: 5% of blocked kicks, 2% for capoeira, 8% for karate, or 15% for Muay Thai. That works on most high and body kicks, and is set by each style's `kickCatchChance` in `src/data/styles.ts`.
+- The timing is set in `PERFECT_BLOCK` in `src/data/gameDesign.ts`.
 
 ## Auto combos
 

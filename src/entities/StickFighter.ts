@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { AttackKind, AvatarAppearance, FightingStyle } from '../types';
-import { defaultAppearance, GRAPPLE, GRAPPLE_MOVES, KICK_CATCH } from '../data/gameDesign';
+import { ARM_DRAG, defaultAppearance, GRAPPLE, GRAPPLE_MOVES, GUARD, KICK_CATCH } from '../data/gameDesign';
+import { guardPoseFor } from '../data/guards';
 import { SketchGraphics } from '../rendering/SketchGraphics';
 import { ATTACK_SPECS } from '../sim/attackSpecs';
 import {
@@ -11,6 +12,7 @@ import {
   Fighter,
 } from '../sim/Fighter';
 import { clamp, lerp } from '../sim/math';
+import { crouchingGuard, STANDING_GUARDS, type GuardShape } from './guardPoses';
 
 interface Vec2 {
   x: number;
@@ -37,6 +39,10 @@ interface GhostSnapshot {
   facing: 1 | -1;
   ageMs: number;
 }
+
+/** Time to bring a guard to the attack, and to put it back. */
+const GUARD_RAISE_MS = 60;
+const GUARD_SETTLE_MS = 110;
 
 const GHOST_MAX_AGE_MS = 220;
 const HEAD_RADIUS = 14;
@@ -995,27 +1001,24 @@ export class StickFighter implements AfterimageListener {
       }
     }
 
-    // 3. Active block guard brace arc
+    // 3. Arc in front of a block. It shrinks as the guard wears down, then turns red and flickers
     if (this.fighter.action === 'block') {
-      const guardRadius = this.fighter.isCrouching ? 28 : 34;
-      const centerX = this.x + this.fighter.facing * 12;
-      const centerY = this.fighter.isCrouching ? this.y - 44 : this.y - 88;
-      const a1 = mirrorAngle(-0.68, this.fighter.facing);
-      const a2 = mirrorAngle(0.68, this.fighter.facing);
-      const guardAlpha = this.fighter.blockFlashMs > 0 ? 0.92 : 0.42;
-      const guardThickness = this.fighter.blockFlashMs > 0 ? 3.4 : 2.1;
-
+      const { arc } = this.guardShape();
+      const strength = this.fighter.guard / GUARD.max;
+      const isWeak = this.fighter.guard < GUARD.weakBelow;
+      const half = lerp(0.2, 0.68, strength);
+      const isHit = this.fighter.blockFlashMs > 0;
       SketchGraphics.sketchArc(
         g,
-        centerX,
-        centerY,
-        guardRadius,
-        a1,
-        a2,
-        this.accentColor,
-        guardThickness,
+        this.x + this.fighter.facing * arc.x,
+        this.y + arc.y,
+        this.fighter.isCrouching ? 28 : 34,
+        mirrorAngle(arc.tilt - half, this.fighter.facing),
+        mirrorAngle(arc.tilt + half, this.fighter.facing),
+        isWeak ? 0xdc2626 : this.accentColor,
+        isHit ? 3.4 : 2.1,
         seed + 111.3,
-        guardAlpha,
+        isHit ? 0.92 : isWeak ? 0.55 + Math.sin(this.fighter.currentTimeMs * 0.03) * 0.35 : 0.42,
       );
     }
 
@@ -2165,6 +2168,12 @@ export class StickFighter implements AfterimageListener {
     }
   }
 
+  private guardShape(): GuardShape {
+    const against = this.fighter.guardAgainst;
+    const pose = against ? guardPoseFor(against.kind) : 'high_arms';
+    return this.fighter.isCrouching ? crouchingGuard(pose) : STANDING_GUARDS[pose];
+  }
+
   private computeWorldPose(): SkeletonJoints {
     const t = this.fighter.currentTimeMs * 0.001;
     let hipX = 0;
@@ -2415,28 +2424,27 @@ export class StickFighter implements AfterimageListener {
 
       case 'block': {
         const recoil = this.fighter.blockFlashMs > 0 ? -4 : 0;
-        if (this.fighter.isCrouching) {
-          hipX = -4 + recoil;
-          hipY = -35;
-          shoulderX = 5 + recoil;
-          shoulderY = -56;
-          headOffsetX = 3;
-          headOffsetY = -15;
-          frontFootTarget = { x: 21, y: 0 };
-          backFootTarget = { x: -19, y: 0 };
-          frontHandTarget = { x: 21 + recoil, y: -67 };
-          backHandTarget = { x: 16 + recoil, y: -60 };
-        } else {
-          hipX = -2 + recoil;
-          hipY = -60;
-          shoulderX = 2 + recoil;
-          shoulderY = -98;
-          headOffsetX = 0;
-          headOffsetY = -19;
-          frontFootTarget = { x: 19, y: 0 };
-          backFootTarget = { x: -18, y: 0 };
-          frontHandTarget = { x: 20 + recoil, y: -114 };
-          backHandTarget = { x: 16 + recoil, y: -106 };
+        const from = this.fighter.isCrouching ? crouchingGuard('high_arms') : STANDING_GUARDS.high_arms;
+        const to = this.guardShape();
+        const against = this.fighter.guardAgainst;
+        // Quick to meet the attack, then back to the usual guard
+        const amount = against
+          ? clamp(Math.min(against.ageMs / GUARD_RAISE_MS, against.leftMs / GUARD_SETTLE_MS), 0, 1)
+          : 0;
+        const mix = (a: Vec2, b: Vec2, dx = 0): Vec2 => ({
+          x: lerp(a.x, b.x, amount) + dx,
+          y: lerp(a.y, b.y, amount),
+        });
+        ({ x: hipX, y: hipY } = mix(from.hip, to.hip, recoil));
+        ({ x: shoulderX, y: shoulderY } = mix(from.shoulder, to.shoulder, recoil));
+        ({ x: headOffsetX, y: headOffsetY } = mix(from.headOffset, to.headOffset));
+        frontHandTarget = mix(from.frontHand, to.frontHand, recoil);
+        backHandTarget = mix(from.backHand, to.backHand, recoil);
+        frontFootTarget = mix(from.frontFoot, to.frontFoot);
+        backFootTarget = mix(from.backFoot, to.backFoot);
+        if (to.elbowsOut && amount > 0.5) {
+          frontElbowBend = -1;
+          backElbowBend = -1;
         }
         break;
       }
@@ -2790,6 +2798,19 @@ export class StickFighter implements AfterimageListener {
           frontFootTarget = { x: 20 + heave * 12, y: 0 };
           frontHandTarget = { x: lerp(36, 72, heave), y: lerp(-90, -126, heave) };
           backHandTarget = { x: lerp(30, 66, heave), y: lerp(-80, -112, heave) };
+        } else if (move === 'arm_drag') {
+          // Take the wrist in both hands, step back and haul it down past the knee
+          const hold = clamp(windup / ARM_DRAG.holdShare, 0, 1) * settle;
+          const pull = clamp((windup - ARM_DRAG.holdShare) / 0.35, 0, 1) * settle;
+          hipX = -hold * 8 - pull * 4;
+          hipY = -60 + hold * 4 + pull * 10;
+          shoulderX = lerp(8, -6, hold) + pull * 16;
+          shoulderY = -97 + hold * 3 + pull * 16;
+          headOffsetY = lerp(-20, -17, pull);
+          frontFootTarget = { x: 22, y: 0 };
+          backFootTarget = { x: lerp(-18, -32, hold), y: 0 };
+          frontHandTarget = { x: lerp(38, 46, pull), y: lerp(-96, -40, pull) };
+          backHandTarget = { x: lerp(30, 36, pull), y: lerp(-92, -34, pull) };
         } else if (move === 'ground_pound') {
           const mount = clamp(elapsedMs / GRAPPLE.poundMountMs, 0, 1) * settle;
           const hop = Math.sin(mount * Math.PI) * 22;
@@ -2920,6 +2941,19 @@ export class StickFighter implements AfterimageListener {
           frontHandTarget = { x: lerp(20, 34, flight), y: -120 + struggle * 3 };
           backHandTarget = { x: -44, y: -108 - struggle * 3 };
           spinAngleRad = -flight * Math.PI * 0.5;
+        } else if (move === 'arm_drag') {
+          // Dragged forward by the arm until the feet leave the ground, then over onto the back
+          const stretch = clamp(windup / ARM_DRAG.holdShare, 0, 1);
+          const flight = clamp((windup - ARM_DRAG.holdShare) / (1 - ARM_DRAG.holdShare), 0, 1);
+          shoulderX = lerp(6, 24, stretch) * (1 - flight * 0.8);
+          shoulderY = lerp(-95, -84, stretch) - flight * 10;
+          headOffsetX = lerp(4, 11, stretch) * (1 - flight);
+          headOffsetY = -16;
+          frontFootTarget = { x: lerp(17, 12, stretch), y: -flight * 12 };
+          backFootTarget = { x: lerp(-16, -34, stretch) + flight * 30, y: -stretch * 6 - flight * 6 };
+          frontHandTarget = { x: lerp(50, 60, stretch), y: lerp(-98, -90, stretch) };
+          backHandTarget = { x: -26, y: -104 - struggle * 2 };
+          spinAngleRad = flight * Math.PI * 1.5;
         } else if (move === 'ground_pound' || move === 'down_punch') {
           const jolt = this.fighter.hitFlashMs > 0 ? 3 : 0;
           hipX = -4;

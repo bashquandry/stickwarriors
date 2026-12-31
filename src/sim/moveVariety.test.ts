@@ -70,7 +70,7 @@ describe('catching a kick', () => {
   it('throws the kicker back the way they came, and hurts only them', () => {
     const { a, b, events } = kickIntoBlock(strike('straight_kick'), true);
     expect(events).toMatchObject([
-      { type: 'kick_caught', catcher: { id: 'b' }, kicker: { id: 'a' } },
+      { type: 'caught', catcher: { id: 'b' }, target: { id: 'a' } },
       { type: 'grapple', move: 'catch_throw', attacker: { id: 'b' }, victim: { id: 'a' } },
     ]);
     expect(b.hp).toBe(BASE_MAX_HP);
@@ -97,7 +97,7 @@ describe('catching a kick', () => {
   it.each([
     ['a punch', strike('straight_punch'), BLOCK],
     ['a low kick', strike('leg_kick'), press({ blockHeld: true, crouchHeld: true })],
-    ['a sweep under the block', strike('low_sweep'), BLOCK],
+    ['a sweep', strike('low_sweep'), BLOCK],
     ['a high kick while not blocking', strike('high_kick'), press({})],
   ])('never catches %s', (_, input, held) => {
     const { events } = kickIntoBlock(input, true, held);

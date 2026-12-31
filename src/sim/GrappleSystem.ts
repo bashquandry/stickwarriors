@@ -1,4 +1,4 @@
-import { GRAPPLE, GRAPPLE_MOVES, HOLD, KICK_CATCH } from '../data/gameDesign';
+import { ARM_DRAG, GRAPPLE, GRAPPLE_MOVES, HOLD, KICK_CATCH } from '../data/gameDesign';
 import type { AimSpot, GrappleMove } from '../types';
 import type { Fighter } from './Fighter';
 import { expDecay, sin } from './math';
@@ -25,6 +25,8 @@ interface ActiveGrapple {
   attackerFromX: number;
   attackerToX: number;
   floorY: number;
+  /** Height the victim was caught at, which is above floorY for air attacks. */
+  caughtY: number;
   /** Set while the attacker is holding on and choosing moves. */
   hold: HoldState | null;
 }
@@ -47,7 +49,7 @@ const POUND_STEP_OFF_PX = 50;
  * move from the attacker's style. Some go back to the hold afterwards and others end it. The grip
  * runs out by itself, and sooner if the held fighter keeps pressing.
  * Next to an opponent stunned on the ground, a grab hits them there instead. A block can also catch
- * a kick. Separate pairs can grapple at the same time.
+ * a kick or a punch. Separate pairs can grapple at the same time.
  */
 export class GrappleSystem {
   private readonly hooks: GrappleHooks;
@@ -120,6 +122,16 @@ export class GrappleSystem {
       kicker.setGrapplePose('catch_throw', 0, 0);
     }
     return isReachable;
+  }
+
+  /** Takes hold of a strike met by a perfect block, even one from the air, and takes them down. */
+  public takeDown(blocker: Fighter, striker: Fighter, limb: 'arm' | 'leg'): void {
+    const grapple = this.grab(blocker, striker);
+    const move = limb === 'leg' ? 'catch_throw' : 'arm_drag';
+    grapple.floorY = blocker.y;
+    this.startMove(grapple, move);
+    blocker.setGrapplePose(move, 0, 0);
+    striker.setGrapplePose(move, 0, 0);
   }
 
   public update(dtMs: number, fighters: readonly Fighter[]): void {
@@ -225,6 +237,7 @@ export class GrappleSystem {
       attackerFromX: attacker.x,
       attackerToX: attacker.x,
       floorY: victim.y,
+      caughtY: victim.y,
       hold: null,
     };
     this.active.push(grapple);
@@ -248,11 +261,12 @@ export class GrappleSystem {
         attacker.x + dir * GRAPPLE.dumpDistancePx,
         victim.y,
       );
-    } else if (move === 'catch_throw') {
+    } else if (move === 'catch_throw' || move === 'arm_drag') {
       const { attacker, victim, dir } = grapple;
+      const distance = move === 'arm_drag' ? ARM_DRAG.landDistancePx : KICK_CATCH.throwDistancePx;
       grapple.throwToX = this.hooks.clampX(
         victim.x,
-        attacker.x + dir * KICK_CATCH.throwDistancePx,
+        attacker.x + dir * distance,
         victim.y,
       );
     } else if (move === 'roll_throw') {
@@ -325,7 +339,10 @@ export class GrappleSystem {
           grapple.floorY - sin(Math.PI * flight) * GRAPPLE.dumpHeightPx + 40 * flight * flight * flight;
       }
       if (move === 'catch_throw') {
-        this.moveCaughtKicker(grapple, windup);
+        this.moveCaught(grapple, windup, KICK_CATCH.holdGapPx, KICK_CATCH.holdShare, KICK_CATCH.throwHeightPx);
+      }
+      if (move === 'arm_drag') {
+        this.moveCaught(grapple, windup, ARM_DRAG.landDistancePx, ARM_DRAG.holdShare, ARM_DRAG.heightPx);
       }
       const nextEarlyHitMs = spec.earlyStrikesAtMs?.[grapple.earlyHits];
       if (nextEarlyHitMs !== undefined && grapple.moveMs >= nextEarlyHitMs) {
@@ -403,16 +420,23 @@ export class GrappleSystem {
     }
   }
 
-  /** Holds a kicker at leg's length, then sends them flying back the way they came. */
-  private moveCaughtKicker(grapple: ActiveGrapple, windup: number): void {
-    const { attacker, victim, dir, throwFromX, throwToX, floorY } = grapple;
-    const holdX = this.hooks.clampX(throwFromX, attacker.x + dir * KICK_CATCH.holdGapPx, floorY);
-    const hold = Math.min(1, windup / KICK_CATCH.holdShare);
-    const flight = Math.max(0, windup - KICK_CATCH.holdShare) / (1 - KICK_CATCH.holdShare);
+  /** Holds someone at arm's or leg's length, then sends them over onto the ground. */
+  private moveCaught(
+    grapple: ActiveGrapple,
+    windup: number,
+    holdGapPx: number,
+    holdShare: number,
+    heightPx: number,
+  ): void {
+    const { attacker, victim, dir, throwFromX, throwToX, floorY, caughtY } = grapple;
+    const holdX = this.hooks.clampX(throwFromX, attacker.x + dir * holdGapPx, floorY);
+    const hold = Math.min(1, windup / holdShare);
+    const flight = Math.max(0, windup - holdShare) / (1 - holdShare);
     const heldX = throwFromX + (holdX - throwFromX) * hold;
     victim.x = heldX + (throwToX - heldX) * flight;
     // Like the other throws, this ends lower than standing because the body lands flat
-    victim.y = floorY - sin(Math.PI * flight) * KICK_CATCH.throwHeightPx + 40 * flight * flight * flight;
+    const heldY = floorY + (caughtY - floorY) * (1 - hold);
+    victim.y = heldY - sin(Math.PI * flight) * heightPx + 40 * flight * flight * flight;
   }
 
   /** Eases both fighters to arm's length, moving the attacker if the victim is against a wall. */

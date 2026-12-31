@@ -305,8 +305,11 @@ export abstract class FightScene extends Phaser.Scene {
       case 'hold':
         this.showHold(event);
         break;
-      case 'kick_caught':
-        this.showKickCaught(event);
+      case 'caught':
+        this.showCaught(event.catcher, event.x, event.y, 'CAUGHT!');
+        break;
+      case 'parried':
+        this.showCaught(event.defender, event.x, event.y, 'OFF BALANCE!');
         break;
       case 'crate':
         this.showCrateHit(event);
@@ -421,10 +424,10 @@ export abstract class FightScene extends Phaser.Scene {
     this.spawnCallout(x, victim.y - 158, text, this.hexToCss(accentColor), true, victim === this.p1 ? 1.3 : 0.6);
   }
 
-  private showKickCaught({ catcher, x, y }: EventOf<'kick_caught'>): void {
+  private showCaught(catcher: Fighter, x: number, y: number, callout: string): void {
     const { accentColor, inkColor } = this.appearanceOf(catcher);
     this.spawnImpactBurst(x, y, 32, 8, accentColor, inkColor, false);
-    this.spawnCallout(x, y - 40, 'CAUGHT!', this.hexToCss(accentColor), true);
+    this.spawnCallout(x, y - 40, callout, this.hexToCss(accentColor), true);
     this.cameraController.addShake(3.5);
   }
 
@@ -432,17 +435,17 @@ export abstract class FightScene extends Phaser.Scene {
     const { attacker, defender, attack, result, heavy, x, y } = event;
     const defenderInk = this.appearanceOf(defender).inkColor;
 
-    if (result.perfectBlock) {
-      this.spawnImpactBurst(x, y, 44, 12, 0xfacc15, defenderInk, false);
-      this.cameraController.addShake(4.5);
-      return;
-    }
     if (result.blocked) {
       const burstColor = result.autoBlocked ? 0x0f766e : 0x334155;
       this.spawnImpactBurst(x, y, 26, 7, burstColor, defenderInk, true);
       this.cameraController.addShake(result.autoBlocked ? 2.8 : 2.2);
       if (result.numbedAttacker) {
         this.spawnCallout(x, y - 30, 'IRON ARMS!', '#b45309', false);
+      }
+      if (result.guardBroken) {
+        this.spawnImpactBurst(x, y, 46, 12, 0xdc2626, defenderInk, false);
+        this.spawnCallout(x, y - 46, 'GUARD BROKEN!', '#dc2626', true);
+        this.cameraController.addShake(6);
       }
       return;
     }

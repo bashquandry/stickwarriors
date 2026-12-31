@@ -131,16 +131,16 @@ describe('styles', () => {
       expect(events).toMatchObject([{ type: 'grapple', move: 'down_punch' }]);
     });
 
-    it('answers a perfect block by itself', () => {
+    it('leaves them open to a punch down after a perfect block', () => {
       const sim = new FightSim(STAGE, { random: noLuck });
       const a = addFighter(sim, 'a', 1, -35, { style: 'karate', canPerfectBlock: true });
       const b = addFighter(sim, 'b', 2, 35);
-      const events = run(sim, 40, { a: press({}), b: press({ punchJustPressed: true }) }, { a: press({ blockHeld: true }) });
-      expect(events).toMatchObject([
-        { type: 'strike', result: { perfectBlock: true } },
-        { type: 'strike', attacker: { id: 'a' }, attack: { kind: 'reverse_punch' } },
-      ]);
-      expect([a.hp, b.hp < BASE_MAX_HP]).toEqual([BASE_MAX_HP, true]);
+      const block = { a: press({ blockHeld: true }) };
+      run(sim, 75, { a: press({}), b: press({ punchJustPressed: true }) }, block);
+      expect(b.isFloored).toBe(true);
+      const events = run(sim, 60, { a: press({ grabJustPressed: true }) });
+      expect(events).toMatchObject([{ type: 'grapple', move: 'down_punch' }]);
+      expect(a.hp).toBe(BASE_MAX_HP);
     });
   });
 

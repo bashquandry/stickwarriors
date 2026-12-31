@@ -13,10 +13,10 @@ const SECTORS = (Object.keys(STYLES.boxing.strikes) as StrikeSlot[]).filter(
 );
 const RING = { ...STAGE, worldLeft: -400, worldRight: 400 };
 
-function duel(gap = 60) {
+function duel(gap = 60, options: { canPerfectBlock?: boolean } = {}) {
   const sim = new FightSim(RING, { random: noLuck, isBare: true });
   const a = addFighter(sim, 'a', 1, -gap / 2, { style: 'boxing', facing: 1 });
-  const b = addFighter(sim, 'b', 2, gap / 2, { style: 'boxing', facing: -1 });
+  const b = addFighter(sim, 'b', 2, gap / 2, { style: 'boxing', facing: -1, ...options });
   return { sim, a, b };
 }
 
@@ -76,15 +76,23 @@ describe('a boxer', () => {
     expect([a.action, b.action]).toEqual(['idle', 'idle']);
   });
 
-  it('gets under a high guard with a liver shot, but not under a low one', () => {
-    const land = (crouchHeld: boolean): boolean => {
-      const { sim } = duel();
-      const guard = { b: press({ blockHeld: true, crouchHeld }) };
-      run(sim, 30, {}, guard);
-      return hits(run(sim, 20, { a: press({ rightStickAttack: 'low_punch' }) }, guard))[0].result.landed;
-    };
-    expect(land(false)).toBe(true);
-    expect(land(true)).toBe(false);
+  it.each([false, true])('blocks a liver shot like any other punch (crouching: %s)', (crouchHeld) => {
+    const { sim } = duel();
+    const guard = { b: press({ blockHeld: true, crouchHeld }) };
+    run(sim, 30, {}, guard);
+    const [hit] = hits(run(sim, 20, { a: press({ rightStickAttack: 'low_punch' }) }, guard));
+    expect(hit.result.blocked).toBe(true);
+  });
+
+  it('puts the puncher off balance with a perfect block, without a takedown', () => {
+    const { sim, a, b } = duel(60, { canPerfectBlock: true });
+    run(sim, 1, { a: press({ rightStickAttack: 'straight_kick' }) });
+    const events = run(sim, 16, {}, { b: press({ blockHeld: true }) });
+    expect(events).toMatchObject([{ type: 'parried', defender: { id: 'b' }, attacker: { id: 'a' } }]);
+    expect([a.action, a.stumble, a.isGrounded]).toEqual(['hitstun', 'pulled', true]);
+    expect(b.hp).toBe(b.maxHp);
+    const counter = hits(run(sim, 30, { b: press({ rightStickAttack: 'straight_kick' }) }));
+    expect(counter[0].result).toMatchObject({ landed: true, wasOffBalance: true });
   });
 
   it.each([50, 76, 100])('lands the whole auto combo from %d px', (gap) => {
