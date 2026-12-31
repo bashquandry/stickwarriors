@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HOLD_STICK_ZONES, findStickZone } from './stickConfig';
 import { GamepadReader, cleanStick, type PadSource } from './gamepad';
 
 function pad(patch: Partial<PadSource> & { down?: number[] } = {}): PadSource {
@@ -131,5 +132,20 @@ describe('cleanStick', () => {
   it('ignores drift and lets a worn stick reach the rim', () => {
     expect(cleanStick(0.1, -0.1)).toEqual({ x: 0, y: 0 });
     expect(cleanStick(0, 0.93).y).toBeCloseTo(1);
+  });
+});
+
+describe('the right stick while holding an opponent', () => {
+  const zoneAt = (deg: number): string => findStickZone(deg, null, 0, HOLD_STICK_ZONES).id;
+
+  it('throws when pulled straight down, or down and to the left', () => {
+    expect([75, 90, 105, 135, 150].map(zoneAt)).toEqual(Array(5).fill('low_punch'));
+  });
+
+  it('leaves no gap between zones', () => {
+    HOLD_STICK_ZONES.forEach(({ endDeg }, i) => {
+      const next = HOLD_STICK_ZONES[(i + 1) % HOLD_STICK_ZONES.length];
+      expect((next.startDeg + 360) % 360).toBe((endDeg + 360) % 360);
+    });
   });
 });

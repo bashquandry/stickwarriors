@@ -50,6 +50,13 @@ export const GAMEPAD = {
     zoneExit: 0.6,
     edgeStickinessDeg: 8,
   },
+  /** The right stick while holding an opponent, where the zones are wide enough for a short push. */
+  holdStick: {
+    centerMax: 0.4,
+    zoneMin: 0.6,
+    zoneExit: 0.45,
+    edgeStickinessDeg: 8,
+  },
   /** Holding a direction in a menu moves again after this long, then at this pace. */
   menuRepeatDelayMs: 380,
   menuRepeatMs: 130,
@@ -86,6 +93,20 @@ export const RIGHT_STICK_ZONES: ReadonlyArray<StickZone> = [
   { id: 'uppercut', startDeg: 228, endDeg: 252, tone: 'hit' },
 ];
 
+/**
+ * A controller's zones while holding an opponent. A hold has just six choices, and no use for
+ * block or auto combo, so their space goes to the others. Straight down is the low hit, which is
+ * the flip in most styles, as a stick pulled down rarely lands far to the left.
+ */
+export const HOLD_STICK_ZONES: ReadonlyArray<StickZone> = [
+  { id: 'high_kick', startDeg: -90, endDeg: -30, tone: 'kick' },
+  { id: 'straight_kick', startDeg: -30, endDeg: 25, tone: 'kick' },
+  { id: 'leg_kick', startDeg: 25, endDeg: 70, tone: 'kick' },
+  { id: 'low_punch', startDeg: 70, endDeg: 155, tone: 'hit' },
+  { id: 'straight_punch', startDeg: 155, endDeg: 210, tone: 'hit' },
+  { id: 'hook', startDeg: 210, endDeg: 270, tone: 'hit' },
+];
+
 function isWithinZone(zone: StickZone, angleDeg: number, marginDeg = 0): boolean {
   const middle = (zone.startDeg + zone.endDeg) * 0.5;
   const halfWidth = (zone.endDeg - zone.startDeg) * 0.5 + marginDeg;
@@ -98,11 +119,10 @@ export function findStickZone(
   angleDeg: number,
   previous: StickZone | null,
   edgeStickinessDeg: number = RIGHT_STICK.edgeStickinessDeg,
+  zones: ReadonlyArray<StickZone> = RIGHT_STICK_ZONES,
 ): StickZone {
   if (previous && isWithinZone(previous, angleDeg, edgeStickinessDeg)) {
     return previous;
   }
-  return (
-    RIGHT_STICK_ZONES.find((zone) => isWithinZone(zone, angleDeg)) ?? RIGHT_STICK_ZONES[0]
-  );
+  return zones.find((zone) => isWithinZone(zone, angleDeg)) ?? zones[0];
 }

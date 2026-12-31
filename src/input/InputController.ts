@@ -1,8 +1,10 @@
 import { gamepadReader, type PadButton, type PadFrame } from './gamepad';
 import {
   GAMEPAD,
+  HOLD_STICK_ZONES,
   LEFT_STICK,
   RIGHT_STICK,
+  RIGHT_STICK_ZONES,
   findStickZone,
   type StickFeel,
   type StickZone,
@@ -374,6 +376,9 @@ export class InputController {
   private isPadOnLeft = false;
   private isPadOnRight = false;
   private padBlockHeld = false;
+  private isHolding = false;
+  /** Set when a hold ends with the stick still pushed, so its last push isn't also an attack. */
+  private isPadPushSpent = false;
 
   // Left Control Stick state (isolated by pointerId)
   private leftPadPointerId: number | null = null;
@@ -785,6 +790,21 @@ export class InputController {
   /** Lights up the center of the right stick when the opponent is close enough to grab. */
   public setGrappleReady(ready: boolean): void {
     this.dom.rightCombatStick?.classList.toggle('is-grapple-ready', ready);
+  }
+
+  /** Tells the sticks whether the player is holding an opponent and choosing what to do. */
+  public setHolding(isHolding: boolean): void {
+    if (isHolding === this.isHolding) {
+      return;
+    }
+    this.isHolding = isHolding;
+    if (this.isPadOnRight) {
+      // A direction already held when the grab lands counts as the choice
+      this.isPadPushSpent = !isHolding;
+      this.rightStickArmedFromInner = isHolding;
+      this.rightStickLastFiredSector = null;
+      this.setRightZone(null, performance.now());
+    }
   }
 
   public updateHud(snapshot: HudSnapshot): void {
@@ -1422,7 +1442,14 @@ export class InputController {
         this.dom.rightCombatStick?.classList.add('is-active');
         this.rightStickOrigin ??=
           this.dom.rightCombatStick && this.measureStick(this.dom.rightCombatStick);
-        this.applyRightStick(right.x, right.y, GAMEPAD.rightStick);
+        if (this.isPadPushSpent && Math.hypot(right.x, right.y) < GAMEPAD.rightStick.centerMax) {
+          this.isPadPushSpent = false;
+        }
+        if (!this.isPadPushSpent) {
+          const feel = this.isHolding ? GAMEPAD.holdStick : GAMEPAD.rightStick;
+          const zones = this.isHolding ? HOLD_STICK_ZONES : RIGHT_STICK_ZONES;
+          this.applyRightStick(right.x, right.y, feel, zones);
+        }
       } else if (this.isPadOnRight) {
         this.resetRightStick();
       }
@@ -1665,7 +1692,12 @@ export class InputController {
   }
 
   /** Moves the right stick to a point, as fractions of its radius from the center. */
-  private applyRightStick(rawRx: number, rawRy: number, feel: StickFeel): void {
+  private applyRightStick(
+    rawRx: number,
+    rawRy: number,
+    feel: StickFeel,
+    zones: ReadonlyArray<StickZone> = RIGHT_STICK_ZONES,
+  ): void {
     const origin = this.rightStickOrigin;
     if (!origin) {
       return;
@@ -1697,7 +1729,7 @@ export class InputController {
     }
 
     const angleDeg = (Math.atan2(rawRy, rawRx) * 180) / Math.PI;
-    this.setRightZone(findStickZone(angleDeg, this.rightZone, feel.edgeStickinessDeg), now);
+    this.setRightZone(findStickZone(angleDeg, this.rightZone, feel.edgeStickinessDeg, zones), now);
 
     const sector = this.rightStickCurrentSector;
     if (sector === null) {
@@ -1774,6 +1806,7 @@ export class InputController {
   private resetRightStick(): void {
     this.rightStickPointerId = null;
     this.isPadOnRight = false;
+    this.isPadPushSpent = false;
     this.rightStickOrigin = null;
     this.rightTapStartMs = null;
     this.rightStickArmedFromInner = true;
