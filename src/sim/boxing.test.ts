@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SparringAI } from '../ai/SparringAI';
-import { STYLES, type StrikeSlot } from '../data/styles';
-import type { RightStickSector } from '../types';
+import { STYLES, type GroundSlot, type StrikeSlot } from '../data/styles';
 import { ATTACK_SPECS } from './attackSpecs';
 import { FightSim, type FightEvent } from './FightSim';
 import { STEP_SEC } from './FixedStepper';
@@ -9,7 +8,7 @@ import { seededRandom } from './random';
 import { addFighter, noLuck, press, run, STAGE } from './testHelpers';
 
 const SECTORS = (Object.keys(STYLES.boxing.strikes) as StrikeSlot[]).filter(
-  (slot): slot is RightStickSector => !slot.startsWith('air_'),
+  (slot): slot is GroundSlot => !slot.startsWith('air_'),
 );
 const RING = { ...STAGE, worldLeft: -400, worldRight: 400 };
 

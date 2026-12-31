@@ -15,6 +15,8 @@ export const LEFT_STICK = {
   diagRearmY: 0.28,
 } as const;
 
+export type LeftStickFeel = Readonly<Record<keyof typeof LEFT_STICK, number>>;
+
 export const RIGHT_STICK = {
   /** Closer to the center than this is neutral, and re-arms the next attack. */
   centerMax: 0.38,
@@ -36,7 +38,7 @@ export type StickFeel = Record<'centerMax' | 'zoneMin' | 'zoneExit' | 'edgeStick
 
 /**
  * Tuning for a plugged-in controller. Its stick springs through the middle on the way out and
- * back, so an attack waits until the stick is nearly at the rim, where the angle is the one meant.
+ * back, so what counts as a push is decided by StickPushReader.
  */
 export const GAMEPAD = {
   /** Raw stick travel that counts as resting, and as fully pushed. */
@@ -44,10 +46,33 @@ export const GAMEPAD = {
   rim: 0.92,
   /** How far a trigger must be pulled to count as pressed. */
   pressedAt: 0.4,
+  /** Ducking and jumping need a clearer tilt than on the screen, as this thumb is always on the stick. */
+  leftStick: {
+    ...LEFT_STICK,
+    jumpThreshold: -0.65,
+    crouchThreshold: 0.65,
+    diagYThreshold: 0.55,
+  },
+  /** How far up or down the left stick aims the hit and kick buttons. */
+  buttonAim: 0.35,
+  push: {
+    /** A push this far counts once it stops going outward, and one past `fullMin` counts at once. */
+    lightMin: 0.5,
+    fullMin: 0.8,
+    /** Coming back this much ends the push, and going out this much again starts another. */
+    letGo: 0.22,
+    repeatRise: 0.18,
+    /** Moving less than `growth` for this long is having stopped. */
+    growth: 0.04,
+    settleMs: 25,
+    /** Pointing this far from where it was is another push, even without passing the middle. */
+    turnDeg: 75,
+  },
+  /** Once StickPushReader has found a push, all of it is in a zone. */
   rightStick: {
-    centerMax: 0.4,
-    zoneMin: 0.8,
-    zoneExit: 0.6,
+    centerMax: 0.3,
+    zoneMin: 0,
+    zoneExit: 0,
     edgeStickinessDeg: 8,
   },
   /** The right stick while holding an opponent, where the zones are wide enough for a short push. */

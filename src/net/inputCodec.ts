@@ -1,5 +1,6 @@
 import type { InputState, RightStickSector } from '../types';
 
+/** The order is part of the message format, so add new ones at the end. */
 const SECTORS: readonly RightStickSector[] = [
   'uppercut',
   'hook',
@@ -14,6 +15,7 @@ const SECTORS: readonly RightStickSector[] = [
   'leg_kick',
   'low_sweep',
   'stomp',
+  'low_kick',
 ];
 /** The order is part of the message format, so add new ones at the end. */
 const FLAGS = [

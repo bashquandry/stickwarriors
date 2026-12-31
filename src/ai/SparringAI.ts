@@ -1,6 +1,6 @@
 import { GRAPPLE_MOVES } from '../data/gameDesign';
 import type { AimSpot, InputState, RightStickSector } from '../types';
-import { STYLES, type AiOption, type AiPlan } from '../data/styles';
+import { STYLES, type AiOption, type AiPlan, type GroundSlot } from '../data/styles';
 import type { Fighter } from '../sim/Fighter';
 import { ATTACK_SPECS } from '../sim/attackSpecs';
 import { neutralInput } from '../sim/input';
@@ -40,7 +40,7 @@ export class SparringAI {
   private specialDecisionTimerMs = 380;
   private comboFollowupMs = 0;
   /** Strikes still to come after the one just thrown. */
-  private followUps: readonly RightStickSector[] = [];
+  private followUps: readonly GroundSlot[] = [];
   private plan: AiPlan = STYLES.street.ai;
 
   private guardHoldMs = 0;
@@ -445,8 +445,8 @@ export class SparringAI {
   }
 
   private planFollowUps(
-    strikes: readonly RightStickSector[],
-    current: RightStickSector,
+    strikes: readonly GroundSlot[],
+    current: GroundSlot,
     self: Fighter,
   ): void {
     this.followUps = strikes;

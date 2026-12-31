@@ -14,6 +14,7 @@ const SPOTS: Readonly<Record<RightStickSector, AimSpot>> = {
   leg_kick: 'kick_low',
   low_sweep: 'kick_low',
   stomp: 'kick_low',
+  low_kick: 'kick_low',
 };
 
 /** Which of the six simpler choices a press asks for, in a hold or in the air. */

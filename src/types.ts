@@ -163,7 +163,9 @@ export type RightStickSector =
   | 'lower_kick'
   | 'leg_kick'
   | 'low_sweep'
-  | 'stomp';
+  | 'stomp'
+  /** The style's own low kick, even while ducking, or a sweep in a style without one. */
+  | 'low_kick';
 
 export type FightingStyle = 'street' | 'muay_thai' | 'taekwondo' | 'karate' | 'capoeira' | 'kung_fu' | 'boxing';
 export type GameMode = 'arena' | 'boxing' | 'horde' | 'online';

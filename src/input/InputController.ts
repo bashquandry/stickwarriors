@@ -1,4 +1,5 @@
-import { gamepadReader, type PadButton, type PadFrame } from './gamepad';
+import { gamepadReader, type PadButton, type PadFrame, type StickPosition } from './gamepad';
+import { StickPushReader } from './stickPush';
 import {
   GAMEPAD,
   HOLD_STICK_ZONES,
@@ -6,6 +7,7 @@ import {
   RIGHT_STICK,
   RIGHT_STICK_ZONES,
   findStickZone,
+  type LeftStickFeel,
   type StickFeel,
   type StickZone,
 } from './stickConfig';
@@ -394,6 +396,7 @@ export class InputController {
   private isHolding = false;
   /** Set when a hold ends with the stick still pushed, so its last push isn't also an attack. */
   private isPadPushSpent = false;
+  private readonly padPush = new StickPushReader();
 
   // Left Control Stick state (isolated by pointerId)
   private leftPadPointerId: number | null = null;
@@ -1470,7 +1473,7 @@ export class InputController {
         this.isPadOnLeft = true;
         this.dom.leftThumbPad?.classList.add('is-active');
         this.leftStickOrigin ??= this.dom.leftThumbPad && this.measureStick(this.dom.leftThumbPad);
-        this.applyLeftStick(left.x, left.y);
+        this.applyLeftStick(left.x, left.y, GAMEPAD.leftStick);
       } else if (this.isPadOnLeft) {
         this.resetLeftPad();
       }
@@ -1484,10 +1487,13 @@ export class InputController {
         if (this.isPadPushSpent && Math.hypot(right.x, right.y) < GAMEPAD.rightStick.centerMax) {
           this.isPadPushSpent = false;
         }
-        if (!this.isPadPushSpent) {
-          const feel = this.isHolding ? GAMEPAD.holdStick : GAMEPAD.rightStick;
-          const zones = this.isHolding ? HOLD_STICK_ZONES : RIGHT_STICK_ZONES;
-          this.applyRightStick(right.x, right.y, feel, zones);
+        if (this.isHolding) {
+          this.padPush.reset();
+          if (!this.isPadPushSpent) {
+            this.applyRightStick(right.x, right.y, GAMEPAD.holdStick, HOLD_STICK_ZONES);
+          }
+        } else {
+          this.pushRightStick(right);
         }
       } else if (this.isPadOnRight) {
         this.resetRightStick();
@@ -1495,7 +1501,23 @@ export class InputController {
     }
   }
 
-  private pressGamepadButtons({ held, pressed }: PadFrame): void {
+  private pushRightStick(right: StickPosition): void {
+    const isHeld = this.rightZone?.id === 'block' || this.rightZone?.id === 'special';
+    const { at, isNew } = this.padPush.update(right, performance.now(), isHeld);
+    if (this.isPadPushSpent) {
+      return;
+    }
+    if (at === null || isNew) {
+      this.rearmRightStick();
+    }
+    if (at !== null) {
+      this.applyRightStick(at.x, at.y, GAMEPAD.rightStick);
+    } else {
+      this.moveRightNub(right.x, right.y);
+    }
+  }
+
+  private pressGamepadButtons({ left, held, pressed }: PadFrame): void {
     const layout = this.profile.padLayout;
     const does = (buttons: ReadonlySet<PadButton>, action: PadAction): boolean =>
       MAPPED_BUTTONS.some((button) => layout[button] === action && buttons.has(button));
@@ -1506,13 +1528,13 @@ export class InputController {
     this.touchSpecialQueued ||= does(pressed, 'combo');
     this.grabQueued ||= does(pressed, 'grab');
     // The left stick aims these two, as W and S do for J and K
-    const aimY = this.touchAimY;
+    const aimY = Math.abs(left.y) < GAMEPAD.buttonAim ? 0 : left.y;
     if (does(pressed, 'hit')) {
       this.touchPunchQueued = true;
       this.touchSectorQueued = aimY < 0 ? 'uppercut' : aimY > 0 ? 'body_shot' : 'straight_punch';
     } else if (does(pressed, 'kick')) {
       this.touchKickQueued = true;
-      this.touchSectorQueued = aimY < 0 ? 'high_kick' : aimY > 0 ? 'low_sweep' : 'straight_kick';
+      this.touchSectorQueued = aimY < 0 ? 'high_kick' : aimY > 0 ? 'low_kick' : 'straight_kick';
     }
   }
 
@@ -1622,7 +1644,7 @@ export class InputController {
   }
 
   /** Moves the left stick to a point, as fractions of its radius from the center. */
-  private applyLeftStick(rawLx: number, rawLy: number): void {
+  private applyLeftStick(rawLx: number, rawLy: number, feel: LeftStickFeel = LEFT_STICK): void {
     const pad = this.dom.leftThumbPad;
     const origin = this.leftStickOrigin;
     if (!pad || !origin) {
@@ -1643,23 +1665,23 @@ export class InputController {
       this.dom.leftThumbNub.style.transform = `translate3d(${nubX.toFixed(1)}px, ${nubY.toFixed(1)}px, 0)`;
     }
 
-    this.touchMoveX = Math.abs(lx) > LEFT_STICK.deadzoneX ? Number(lx.toFixed(3)) : 0;
+    this.touchMoveX = Math.abs(lx) > feel.deadzoneX ? Number(lx.toFixed(3)) : 0;
 
     // Upward Jump / Leap Forward / Backflip
-    if (ly < LEFT_STICK.jumpThreshold) {
+    if (ly < feel.jumpThreshold) {
       if (!this.touchUpFlickLatched) {
         this.touchJumpQueued = true;
         this.touchUpFlickLatched = true;
       }
-    } else if (ly > LEFT_STICK.jumpRearm) {
+    } else if (ly > feel.jumpRearm) {
       this.touchUpFlickLatched = false;
     }
 
     // Vertical Aim & Downward Crouch
-    if (ly > LEFT_STICK.crouchThreshold) {
+    if (ly > feel.crouchThreshold) {
       this.touchCrouchHeld = true;
       this.touchAimY = 1;
-    } else if (ly < LEFT_STICK.aimUpThreshold) {
+    } else if (ly < feel.aimUpThreshold) {
       this.touchCrouchHeld = false;
       this.touchAimY = -1;
     } else {
@@ -1671,15 +1693,15 @@ export class InputController {
     const signX: -1 | 0 | 1 = lx > 0 ? 1 : lx < 0 ? -1 : 0;
     if (
       this.touchDownDiagLatchedSign !== 0 &&
-      (ly < LEFT_STICK.diagRearmY ||
+      (ly < feel.diagRearmY ||
         (signX !== 0 && signX !== this.touchDownDiagLatchedSign))
     ) {
       this.touchDownDiagLatchedSign = 0;
     }
 
     if (
-      ly > LEFT_STICK.diagYThreshold &&
-      Math.abs(lx) > LEFT_STICK.diagXThreshold &&
+      ly > feel.diagYThreshold &&
+      Math.abs(lx) > feel.diagXThreshold &&
       signX !== 0 &&
       this.touchDownDiagLatchedSign !== signX
     ) {
@@ -1687,8 +1709,8 @@ export class InputController {
       this.touchDownDiagLatchedSign = signX;
     }
 
-    pad.classList.toggle('is-aim-up', ly < LEFT_STICK.aimUpThreshold);
-    pad.classList.toggle('is-aim-down', ly > LEFT_STICK.diagYThreshold);
+    pad.classList.toggle('is-aim-up', ly < feel.aimUpThreshold);
+    pad.classList.toggle('is-aim-down', ly > feel.diagYThreshold);
     pad.classList.toggle('is-move-left', this.touchMoveX < -0.1);
     pad.classList.toggle('is-move-right', this.touchMoveX > 0.1);
   }
@@ -1743,21 +1765,13 @@ export class InputController {
     }
 
     const dist = Math.hypot(rawRx, rawRy);
-    const clampScale = dist > 1 ? 1 / dist : 1;
 
-    if (this.dom.rightStickNub) {
-      const nubTravel = Math.max(20, origin.radius - 20) * clampScale;
-      const nubX = rawRx * nubTravel;
-      const nubY = rawRy * nubTravel;
-      this.dom.rightStickNub.style.transform = `translate3d(${nubX.toFixed(1)}px, ${nubY.toFixed(1)}px, 0)`;
-    }
+    this.moveRightNub(rawRx, rawRy);
 
     const now = performance.now();
 
     if (dist < feel.centerMax) {
-      this.rightStickArmedFromInner = true;
-      this.rightStickLastFiredSector = null;
-      this.setRightZone(null, now);
+      this.rearmRightStick();
       return;
     }
 
@@ -1780,6 +1794,20 @@ export class InputController {
         now - this.rightStickLastFireAtMs >= RIGHT_STICK.sweepCadenceMs)
     ) {
       this.fireRightStickSector(sector, now);
+    }
+  }
+
+  /** Makes the next zone the stick reaches attack, whichever came before. */
+  private rearmRightStick(): void {
+    this.rightStickArmedFromInner = true;
+    this.rightStickLastFiredSector = null;
+    this.setRightZone(null, performance.now());
+  }
+
+  private moveRightNub(rx: number, ry: number): void {
+    if (this.dom.rightStickNub && this.rightStickOrigin) {
+      const travel = Math.max(20, this.rightStickOrigin.radius - 20) / Math.max(1, Math.hypot(rx, ry));
+      this.dom.rightStickNub.style.transform = `translate3d(${(rx * travel).toFixed(1)}px, ${(ry * travel).toFixed(1)}px, 0)`;
     }
   }
 
@@ -1846,6 +1874,7 @@ export class InputController {
     this.rightStickPointerId = null;
     this.isPadOnRight = false;
     this.isPadPushSpent = false;
+    this.padPush.reset();
     this.rightStickOrigin = null;
     this.rightTapStartMs = null;
     this.rightStickArmedFromInner = true;

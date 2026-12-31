@@ -1,7 +1,10 @@
 import type { AimSpot, AttackKind, FightingStyle, GrappleMove, RightStickSector } from '../types';
 
+/** The strikes thrown from the ground. A low_kick press becomes one of these. */
+export type GroundSlot = Exclude<RightStickSector, 'low_kick'>;
+
 /** Everything a strike press can ask for. Each style decides which strike comes out. */
-export type StrikeSlot = RightStickSector | `air_${AimSpot}`;
+export type StrikeSlot = GroundSlot | `air_${AimSpot}`;
 
 /** A flashier strike that sometimes replaces one of a style's usual ones. */
 export interface SurpriseStrike {
@@ -26,7 +29,7 @@ export interface AutoComboSpec {
 export type AiOption = {
   weight: number;
   cooldownMs: number;
-} & ({ strike: RightStickSector; crouch?: boolean; then?: readonly RightStickSector[] } | { grab: true });
+} & ({ strike: GroundSlot; crouch?: boolean; then?: readonly GroundSlot[] } | { grab: true });
 
 export interface AiPlan {
   /** Added to the distance it likes to fight at. */
@@ -38,7 +41,7 @@ export interface AiPlan {
   midChance: number;
   close: readonly AiOption[];
   mid: readonly AiOption[];
-  antiAir: RightStickSector;
+  antiAir: GroundSlot;
 }
 
 export interface StyleSpec {
@@ -91,7 +94,7 @@ export interface StyleSpec {
 }
 
 /** Plain strikes any style falls back on. A replacement must attack at the same height. */
-const BASIC_STRIKES: Readonly<Record<StrikeSlot, AttackKind>> = {
+export const BASIC_STRIKES: Readonly<Record<StrikeSlot, AttackKind>> = {
   uppercut: 'uppercut',
   hook: 'hook',
   elbow: 'elbow',

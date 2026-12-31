@@ -425,3 +425,18 @@ describe('computer opponents', () => {
     expect(wins / fights).toBeLessThan(0.65);
   });
 });
+
+it.each([
+  ['street', 'low_sweep'],
+  ['muay_thai', 'shin_low'],
+  ['taekwondo', 'cut_kick'],
+  ['karate', 'foot_sweep'],
+  ['capoeira', 'low_spin'],
+  ['kung_fu', 'shadow_kick'],
+] as const)('%s throws its own low kick from a duck when a controller asks for it', (style, kind) => {
+  const { sim, a } = duel(style);
+  const held = { a: press({ crouchHeld: true, aimY: 1 }) };
+  run(sim, 10, {}, held);
+  run(sim, 1, { a: press({ crouchHeld: true, aimY: 1, kickJustPressed: true, rightStickAttack: 'low_kick' }) });
+  expect(a.currentAttack?.kind).toBe(kind);
+});

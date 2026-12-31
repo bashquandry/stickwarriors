@@ -27,7 +27,7 @@ import {
   STAT_EFFECTS,
   emptyStats,
 } from '../data/gameDesign';
-import { STYLES, type StrikeSlot, type StyleSpec } from '../data/styles';
+import { BASIC_STRIKES, STYLES, type StrikeSlot, type StyleSpec } from '../data/styles';
 import { aimSpotOf } from './input';
 import { ATTACK_SPECS, type AttackSpec } from './attackSpecs';
 import { clamp, lerp, moveToward } from './math';
@@ -1710,6 +1710,9 @@ export class Fighter {
       return spot && `air_${spot}`;
     }
 
+    if (sector === 'low_kick') {
+      return this.styleSpec.strikes.leg_kick === BASIC_STRIKES.leg_kick ? 'low_sweep' : 'leg_kick';
+    }
     if (sector !== null) {
       if (crouching && sector === 'straight_punch') {
         return 'low_punch';
