@@ -215,9 +215,6 @@ export class StickFighter implements AfterimageListener {
     }
 
     const pose = this.computeWorldPose();
-    if (this.fighter.canUseSpecial() && this.fighter.action !== 'ko') {
-      this.drawSpecialReadyFlames(g, pose);
-    }
 
     // 3. Main articulated stick fighter skeleton
     const isHitFlashing = this.fighter.hitFlashMs > 0;
@@ -238,80 +235,6 @@ export class StickFighter implements AfterimageListener {
 
     // 4. Motion swooshes, speed streaks, hobbles, stunned stars, & auto combo effects
     this.drawCombatAccents(g, pose, staticSeed);
-  }
-
-  /** Hand-drawn flames behind the fighter while a special is ready to use. */
-  private drawSpecialReadyFlames(g: Phaser.GameObjects.Graphics, pose: SkeletonJoints): void {
-    const frame = Math.floor(this.fighter.currentTimeMs / 120);
-    const joints = Object.values(pose) as Vec2[];
-    const xs = joints.map((joint) => joint.x);
-    const ys = joints.map((joint) => joint.y);
-    const centerX = (Math.min(...xs) + Math.max(...xs)) * 0.5;
-    const halfWidth = clamp((Math.max(...xs) - Math.min(...xs)) * 0.5 + 9, 26, 44);
-    const topY = Math.min(...ys) - HEAD_RADIUS - 6;
-    const bottomY = Math.max(...ys) + 3;
-    const height = bottomY - topY;
-
-    // Each side is a chain of licks: a long outer curve sweeping up to a tip, then a short hook back in
-    const outline = (scale: number, salt: number): Vec2[] => {
-      const licks = 4;
-      const curve = (points: Vec2[], from: Vec2, control: Vec2, to: Vec2): void => {
-        for (let step = 1; step <= 5; step++) {
-          const t = step / 5;
-          const a = (1 - t) * (1 - t);
-          const b = 2 * (1 - t) * t;
-          points.push({
-            x: a * from.x + b * control.x + t * t * to.x,
-            y: a * from.y + b * control.y + t * t * to.y,
-          });
-        }
-      };
-      const lickHeight = height / licks;
-      const tipSeed = this.fighterSeedOffset + salt + frame * 5.3;
-      const crown = {
-        x: centerX + SketchGraphics.jitter(tipSeed, 1, 8),
-        y: topY - (12 + 12 * SketchGraphics.hashUnit(tipSeed, 2)) * scale,
-      };
-      const side = (dir: 1 | -1): Vec2[] => {
-        const widthAt = (t: number): number =>
-          halfWidth * scale * (0.5 + 0.5 * Math.sin(Math.PI * (0.18 + t * 0.72)));
-        let root: Vec2 = { x: centerX + dir * widthAt(0) * 0.8, y: bottomY };
-        const points: Vec2[] = [root];
-        for (let i = 0; i < licks; i++) {
-          const seed = this.fighterSeedOffset + salt + frame * 3.1 + i * 7.7 + dir * 40;
-          const grow = 0.75 + 0.5 * SketchGraphics.hashUnit(seed, 3);
-          const nextT = (i + 1) / licks;
-          if (i === licks - 1) {
-            curve(points, root, { x: root.x + dir * 13 * scale, y: root.y - lickHeight * 0.7 }, crown);
-            break;
-          }
-          const tip = {
-            x: centerX + dir * (widthAt(nextT) + 5 * grow * scale),
-            y: root.y - lickHeight * (1.12 + 0.2 * grow),
-          };
-          curve(points, root, { x: root.x + dir * 15 * grow * scale, y: root.y - lickHeight * 0.5 }, tip);
-          const nextRoot = {
-            x: centerX + dir * widthAt(nextT) * 0.84,
-            y: bottomY - lickHeight * (i + 1),
-          };
-          curve(points, tip, { x: tip.x - dir * 9 * scale, y: tip.y + lickHeight * 0.3 }, nextRoot);
-          root = nextRoot;
-        }
-        return points;
-      };
-      return [...side(-1), ...side(1).reverse()];
-    };
-
-    const outer = outline(1, 0);
-    const inner = outline(0.72, 200);
-    g.fillStyle(0xf59e0b, 0.16);
-    g.fillPoints(outer, true);
-    g.fillStyle(0xfde047, 0.26);
-    g.fillPoints(inner, true);
-    g.lineStyle(2, 0xd97706, 0.8);
-    g.strokePoints(outer, false);
-    g.lineStyle(1.3, 0xdc2626, 0.35);
-    g.strokePoints(inner, false);
   }
 
   private drawGroundShadow(g: Phaser.GameObjects.Graphics, seed: number): void {

@@ -652,6 +652,17 @@ html.is-page-zoomed :not(.touch-zone) {
   fill: #fde047;
 }
 
+/* The auto combo slice, colored in like a highlighter pen while one is ready */
+.right-stick__special-glow {
+  fill: #facc15;
+  visibility: hidden;
+}
+
+.right-combat-stick.is-special-ready .right-stick__special-glow {
+  visibility: visible;
+  animation: rightSpecialArcPulse 1.15s ease-in-out infinite;
+}
+
 .stick-icon--center {
   opacity: 0.7;
 }
