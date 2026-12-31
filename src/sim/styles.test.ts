@@ -376,7 +376,8 @@ describe('computer opponents', () => {
     };
     for (const style of Object.keys(signature) as (keyof typeof signature)[]) {
       const used = new Set<string>();
-      for (let seed = 1; seed <= 12; seed++) {
+      // Enough fights for a style's own ground move, which is one of three picked at random
+      for (let seed = 1; seed <= 24; seed++) {
         spar([style, 'street'], seed, used);
       }
       expect(signature[style].filter((move) => !used.has(move)), style).toEqual([]);

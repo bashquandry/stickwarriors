@@ -3,10 +3,11 @@ import type { AttackKind, AvatarAppearance, FightingStyle } from '../types';
 import {
   ARM_DRAG,
   defaultAppearance,
-  GRAPPLE,
   GRAPPLE_MOVES,
+  GROUND_APPROACH_MS,
   GUARD,
   HOLD,
+  isGroundMove,
   KICK_CATCH,
 } from '../data/gameDesign';
 import { guardPoseFor } from '../data/guards';
@@ -20,13 +21,18 @@ import {
   Fighter,
 } from '../sim/Fighter';
 import { clamp, lerp } from '../sim/math';
-import { GET_UP_AT } from '../sim/GrappleSystem';
+import { GET_UP_AT, GROUND_SEAT_PX } from '../sim/GrappleSystem';
 import { THROW_PATHS, throwFlight } from '../sim/throwPaths';
 import { crouchingGuard, STANDING_GUARDS, type GuardShape } from './guardPoses';
 
 interface Vec2 {
   x: number;
   y: number;
+}
+
+/** Where the head of someone lying down is, relative to their feet, as it is lifted from 0 to 1. */
+function fallenHead(lift: number): Vec2 {
+  return { x: lerp(-49, -37, lift), y: lerp(-25, -59, lift) };
 }
 
 interface SkeletonJoints {
@@ -261,7 +267,7 @@ export class StickFighter implements AfterimageListener {
     const widePoseFactor =
       this.fighter.action === 'ko' ||
       this.fighter.action === 'knockdown' ||
-      (this.fighter.action === 'grabbed' && (this.fighter.grapplePose.move === 'ground_pound' || this.fighter.grapplePose.move === 'down_punch')) ||
+      (this.fighter.action === 'grabbed' && isGroundMove(this.fighter.grapplePose.move)) ||
       (this.fighter.action === 'attack' && this.fighter.currentAttack?.kind === 'slide_attack')
         ? 1.48
         : 1;
@@ -2712,7 +2718,7 @@ export class StickFighter implements AfterimageListener {
           backFootTarget = { x: lerp(lerp(-20, 70, step), 20, hook), y: -Math.sin(step * Math.PI) * 16 - hook * 14 };
         } else if (move === 'down_punch') {
           // Drops to one knee over them, draws the fist back to the ear, and drives it down once
-          const kneel = clamp(elapsedMs / GRAPPLE.poundMountMs, 0, 1) * settle;
+          const kneel = clamp(elapsedMs / GROUND_APPROACH_MS.down_punch, 0, 1) * settle;
           const punch = clamp((windup - 0.86) / 0.14, 0, 1) * settle;
           const chamber = clamp((windup - 0.4) / 0.3, 0, 1) * (1 - punch) * settle;
           hipX = lerp(4, 10, kneel);
@@ -2899,7 +2905,7 @@ export class StickFighter implements AfterimageListener {
           frontHandTarget = { x: lerp(38, 46, pull), y: lerp(-96, -40, pull) };
           backHandTarget = { x: lerp(30, 36, pull), y: lerp(-92, -34, pull) };
         } else if (move === 'ground_pound') {
-          const mount = clamp(elapsedMs / GRAPPLE.poundMountMs, 0, 1) * settle;
+          const mount = clamp(elapsedMs / GROUND_APPROACH_MS.ground_pound, 0, 1) * settle;
           const hop = Math.sin(mount * Math.PI) * 22;
           const punch = this.computeRepeatedHit('ground_pound', elapsedMs);
           const isFrontHand = punch.index % 2 === 0;
@@ -2921,6 +2927,51 @@ export class StickFighter implements AfterimageListener {
           const back = isFrontHand ? guardHand : strikeHand;
           frontHandTarget = { x: lerp(26, front.x, mount), y: lerp(-100, front.y, mount) - hop };
           backHandTarget = { x: lerp(14, back.x, mount), y: lerp(-104, back.y, mount) - hop };
+        } else if (move === 'head_smash') {
+          // Kneels astride, takes the head in both hands, hauls it up and slams it down
+          const kneel = clamp(elapsedMs / GROUND_APPROACH_MS.head_smash, 0, 1) * settle;
+          const hop = Math.sin(kneel * Math.PI) * 22;
+          const lift = this.computeHeadLift(elapsedMs);
+          hipX = lerp(4, -10, kneel);
+          hipY = lerp(-60, -36 - lift * 4, kneel) - hop;
+          shoulderX = lerp(12, 17 - lift * 15, kneel);
+          shoulderY = lerp(-97, -65 - lift * 12, kneel) - hop;
+          headOffsetX = lerp(3, 8, kneel);
+          headOffsetY = -18;
+          frontFootTarget = { x: lerp(20, 13, kneel), y: -hop * 1.4 };
+          backFootTarget = { x: lerp(-20, -34, kneel), y: -hop * 1.4 };
+          const held = fallenHead(lift);
+          const headX = -GROUND_SEAT_PX.head_smash - held.x;
+          frontHandTarget = { x: lerp(26, headX - 7, kneel), y: lerp(-100, held.y - 9, kneel) - hop };
+          backHandTarget = { x: lerp(14, headX + 7, kneel), y: lerp(-104, held.y - 10, kneel) - hop };
+        } else if (move === 'ground_stomp') {
+          // Walks up, lifts the knee high, and drives the heel down with all their weight
+          const { strikeAtMs } = GRAPPLE_MOVES.ground_stomp;
+          const approachMs = GROUND_APPROACH_MS.ground_stomp;
+          const walk = clamp(elapsedMs / approachMs, 0, 1);
+          const drive = clamp(1 - (strikeAtMs - elapsedMs) / 80, 0, 1);
+          const raise = clamp((elapsedMs - approachMs) / 150, 0, 1);
+          const stride = walk < 1 ? Math.cos(walk * Math.PI * 2) : 1;
+          const step = Math.sin(walk * Math.PI * 2);
+          const lean = raise * (1 - drive);
+          hipX = lerp(4, 4 + drive * 9 - lean * 5, settle);
+          hipY = lerp(-60, -61 - lean * 2 + drive * 5, settle);
+          shoulderX = lerp(12, 12 - lean * 14 + drive * 12, settle);
+          shoulderY = lerp(-97, -98 + drive * 8, settle);
+          headOffsetX = lerp(3, 5 + drive * 3, settle);
+          frontFootTarget = {
+            x: lerp(20, lerp(20 * stride, 30 + drive * 4, raise), settle),
+            y: lerp(0, lerp(-Math.max(0, -step) * 14, lerp(-50, -26, drive), raise), settle),
+          };
+          backFootTarget = { x: lerp(-20 * stride, -12, raise), y: -Math.max(0, step) * 14 };
+          frontHandTarget = {
+            x: lerp(30, lerp(26 - stride * 8, -24 + drive * 8, raise), settle),
+            y: lerp(-100, lerp(-76, -112 + drive * 40, raise), settle),
+          };
+          backHandTarget = {
+            x: lerp(14, lerp(stride * 12, 36 - drive * 14, raise), settle),
+            y: lerp(-104, lerp(-72, -116 + drive * 34, raise), settle),
+          };
         }
         break;
       }
@@ -3089,7 +3140,7 @@ export class StickFighter implements AfterimageListener {
           frontHandTarget = { x: lerp(50, 60, stretch), y: lerp(-98, -90, stretch) };
           backHandTarget = { x: -26, y: -104 - struggle * 2 };
           spinAngleRad = flight * Math.PI * 1.5;
-        } else if (move === 'ground_pound' || move === 'down_punch') {
+        } else if (isGroundMove(move)) {
           const jolt = this.fighter.hitFlashMs > 0 ? 3 : 0;
           hipX = -4;
           hipY = -14;
@@ -3101,6 +3152,23 @@ export class StickFighter implements AfterimageListener {
           backFootTarget = { x: 18, y: -2 };
           frontHandTarget = { x: -22, y: -40 + struggle * 2 };
           backHandTarget = { x: -50, y: -44 - struggle * 2 };
+          if (move === 'head_smash') {
+            // The head comes up off the ground in the attacker's hands, and the shoulders follow
+            const lift = this.computeHeadLift(this.fighter.grapplePose.elapsedMs);
+            const held = fallenHead(lift);
+            shoulderX = lerp(-34, -27, lift);
+            shoulderY = lerp(-19, -38, lift) + jolt;
+            headOffsetX = held.x - shoulderX;
+            headOffsetY = held.y + jolt - shoulderY;
+            frontHandTarget = { x: lerp(-22, -14, lift), y: -46 - lift * 12 + struggle * 2 };
+            backHandTarget = { x: lerp(-50, -44, lift), y: -8 };
+          } else if (move === 'ground_stomp') {
+            // Folds up around the foot
+            const crush = this.fighter.hitFlashMs > 0 ? 1 : 0;
+            frontFootTarget = { x: 30 - crush * 6, y: -3 - crush * 22 };
+            frontHandTarget = { x: -14, y: -42 + struggle * 2 };
+            backHandTarget = { x: -30, y: -46 - struggle * 2 };
+          }
         }
         break;
       }
@@ -3314,6 +3382,19 @@ export class StickFighter implements AfterimageListener {
       backKnee: toWorld(backKnee),
       backFoot: toWorld(backFoot),
     };
+  }
+
+  /** How far up the head is during a head smash: 0 on the ground, 1 all the way up. */
+  private computeHeadLift(elapsedMs: number): number {
+    const { earlyStrikesAtMs = [], strikeAtMs } = GRAPPLE_MOVES.head_smash;
+    const hits = [...earlyStrikesAtMs, strikeAtMs];
+    const next = hits.findIndex((hitMs) => elapsedMs < hitMs);
+    if (next < 0) {
+      return 0;
+    }
+    const riseFromMs = next === 0 ? GROUND_APPROACH_MS.head_smash : hits[next - 1] + 40;
+    const rise = clamp((elapsedMs - riseFromMs) / 120, 0, 1);
+    return Math.min(rise * (2 - rise), clamp((hits[next] - elapsedMs) / 70, 0, 1));
   }
 
   /** Which hit of a repeated grapple move is coming, and how far it has gone in, from 0 to 1. */

@@ -2,6 +2,7 @@ import type {
   AvatarAppearance,
   GameMode,
   GrappleMove,
+  GroundMove,
   SkillStats,
   Stumble,
 } from '../types';
@@ -113,7 +114,6 @@ export const GRAPPLE = {
   followDownMs: 450,
   /** How close a stunned opponent on the ground must be for a ground and pound. */
   poundRangePx: 116,
-  poundMountMs: 220,
 } as const;
 
 /**
@@ -130,6 +130,21 @@ export const HOLD = {
   /** How long the fighter who lost the grip is open. */
   breakStaggerMs: 220,
 } as const;
+
+/** How long the attacker takes to get into place for each ground move. */
+export const GROUND_APPROACH_MS: Readonly<Record<GroundMove, number>> = {
+  ground_pound: 220,
+  down_punch: 220,
+  head_smash: 220,
+  ground_stomp: 320,
+};
+
+/** Ground moves every style can do. Each grab picks at random from these and the style's own. */
+export const SHARED_GROUND_MOVES: readonly GroundMove[] = ['head_smash', 'ground_stomp'];
+
+export function isGroundMove(move: GrappleMove | null): move is GroundMove {
+  return move !== null && move in GROUND_APPROACH_MS;
+}
 
 export interface GrappleMoveSpec {
   /** Progression tier that will unlock the move. Every move is available for now, for testing. */
@@ -468,6 +483,35 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     combatPoints: 12,
     knocksDown: true,
     callout: 'FINISHED!',
+  },
+  head_smash: {
+    tier: 2,
+    damage: 7,
+    stunDamage: 0,
+    knockbackX: 40,
+    knockbackY: -80,
+    hitstunMs: 700,
+    earlyStrikesAtMs: [420, 680],
+    strikeAtMs: 960,
+    durationMs: 1290,
+    limb: 'arm',
+    combatPoints: 5,
+    knocksDown: true,
+    callout: 'SMASHED!',
+  },
+  ground_stomp: {
+    tier: 2,
+    damage: 18,
+    stunDamage: 0,
+    knockbackX: 40,
+    knockbackY: -80,
+    hitstunMs: 700,
+    strikeAtMs: 640,
+    durationMs: 940,
+    limb: 'leg',
+    combatPoints: 12,
+    knocksDown: true,
+    callout: 'STOMPED!',
   },
   catch_throw: {
     tier: 1,

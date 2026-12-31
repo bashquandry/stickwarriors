@@ -132,8 +132,16 @@ export type GrappleMove =
   | 'roll_throw'
   | 'ground_pound'
   | 'down_punch'
+  | 'head_smash'
+  | 'ground_stomp'
   | 'catch_throw'
   | 'arm_drag';
+
+/** Moves done to an opponent lying stunned on the ground. */
+export type GroundMove = Extract<
+  GrappleMove,
+  'ground_pound' | 'down_punch' | 'head_smash' | 'ground_stomp'
+>;
 
 /** The six choices in a hold, and in the air: high, middle or low, on the hit side or kick side. */
 export type AimSpot = 'hit_high' | 'hit_mid' | 'hit_low' | 'kick_high' | 'kick_mid' | 'kick_low';
