@@ -2,6 +2,7 @@ import type {
   AvatarAppearance,
   GameMode,
   GrappleMove,
+  GroundMove,
   SkillStats,
   Stumble,
 } from '../types';
@@ -39,21 +40,46 @@ export const BLOCK_DAMAGE_TAKEN = {
 } as const;
 
 /**
- * A perfect block is a manual block raised just before the hit lands.
- * It takes no damage and staggers the attacker long enough for a counterattack.
+ * How long a manual block holds up. Each blocked hit wears the guard down by `hitCost` plus the
+ * hit's damage, and it comes back after a pause. These numbers are first guesses.
  */
+export const GUARD = {
+  max: 100,
+  hitCost: 6,
+  /** Below this, more and more damage gets through, up to `weakDamageTaken`. */
+  weakBelow: 50,
+  /** No more than an automatic block lets through, so blocking by hand is never worse. */
+  weakDamageTaken: BLOCK_DAMAGE_TAKEN.auto,
+  /** How long a fighter is wide open once the guard breaks. */
+  breakOpenMs: 700,
+  /** What the guard restarts at after breaking, so blocking works again but doesn't last. */
+  afterBreak: 40,
+  recoverDelayMs: 900,
+  recoverPerSec: 26,
+  /** Slower while still blocking, so hiding behind a block forever doesn't work. */
+  recoverPerSecBlocking: 10,
+} as const;
+
 /** Extra damage taken by a fighter who has been pulled or turned off balance. */
 export const OFF_BALANCE_DAMAGE = 1.25;
 
+/**
+ * A perfect block is a manual block pressed while the attack is being thrown. It grabs the leg or arm
+ * and takes the attacker to the ground. A block that was already up is just a block.
+ */
 export const PERFECT_BLOCK = {
+  /** Counts this long before the hit, even if the attack hadn't started yet. Quick jabs need it. */
   windowMs: 150,
+  /** For slow or flying attacks it counts from the start of the swing, but no longer than this. */
+  maxWindowMs: 400,
   /** Minimum time between block presses that can be perfect, so tapping block isn't rewarded. */
   retryMs: 400,
-  staggerMs: 420,
   combatPoints: 8,
+  /** Boxers can't throw anyone. Theirs leaves the puncher off balance for this long instead. */
+  boxingOpenMs: 520,
 } as const;
 
-/** Catching a kick while blocking, and throwing the kicker back. Each style has its own chance. */
+/** Catching a kick with a block, and throwing the kicker back. */
 export const KICK_CATCH = {
   /** Distance the kicker is held at before the throw. */
   holdGapPx: 80,
@@ -61,6 +87,14 @@ export const KICK_CATCH = {
   holdShare: 0.42,
   throwDistancePx: 190,
   throwHeightPx: 44,
+} as const;
+
+/** Catching a punching arm with a block, and pulling the puncher down over it. */
+export const ARM_DRAG = {
+  /** Share of the time before landing spent stretching the arm out. The rest is the fall. */
+  holdShare: 0.36,
+  landDistancePx: 88,
+  heightPx: 26,
 } as const;
 
 /** Attack power left while the matching limb is hurt: a limp for kicks, a numb arm for punches. */
@@ -76,20 +110,10 @@ export const GRAPPLE = {
   earlyTapMs: 160,
   /** After a grapple lands, how long that fighter can't be grabbed again. */
   regrabDelayMs: 1100,
-  throwDistancePx: 84,
-  throwHeightPx: 92,
-  /** How far in front a clinch dump lands, and how high it goes. */
-  dumpDistancePx: 104,
-  dumpHeightPx: 30,
   /** A tap during a throw still follows them down, for this long. */
   followDownMs: 450,
-  rollThrowDistancePx: 142,
-  rollThrowHeightPx: 80,
-  /** How far the thrower rolls back during a roll throw. */
-  rollBackPx: 46,
   /** How close a stunned opponent on the ground must be for a ground and pound. */
   poundRangePx: 116,
-  poundMountMs: 220,
 } as const;
 
 /**
@@ -106,6 +130,21 @@ export const HOLD = {
   /** How long the fighter who lost the grip is open. */
   breakStaggerMs: 220,
 } as const;
+
+/** How long the attacker takes to get into place for each ground move. */
+export const GROUND_APPROACH_MS: Readonly<Record<GroundMove, number>> = {
+  ground_pound: 220,
+  down_punch: 220,
+  head_smash: 220,
+  ground_stomp: 320,
+};
+
+/** Ground moves every style can do. Each grab picks at random from these and the style's own. */
+export const SHARED_GROUND_MOVES: readonly GroundMove[] = ['head_smash', 'ground_stomp'];
+
+export function isGroundMove(move: GrappleMove | null): move is GroundMove {
+  return move !== null && move in GROUND_APPROACH_MS;
+}
 
 export interface GrappleMoveSpec {
   /** Progression tier that will unlock the move. Every move is available for now, for testing. */
@@ -220,12 +259,28 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     combatPoints: 10,
     callout: 'OOF!',
   },
-  flip: {
+  suplex: {
     tier: 3,
     damage: 20,
     stunDamage: 0,
-    knockbackX: 110,
-    knockbackY: -170,
+    knockbackX: 80,
+    knockbackY: -150,
+    hitstunMs: 760,
+    floorStunMs: 2000,
+    strikeAtMs: 460,
+    durationMs: 760,
+    limb: 'arm',
+    combatPoints: 13,
+    knocksDown: true,
+    isThrow: true,
+    callout: 'SUPLEX!',
+  },
+  hip_throw: {
+    tier: 3,
+    damage: 20,
+    stunDamage: 0,
+    knockbackX: 70,
+    knockbackY: -140,
     hitstunMs: 760,
     floorStunMs: 2000,
     strikeAtMs: 460,
@@ -234,7 +289,55 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     combatPoints: 13,
     knocksDown: true,
     isThrow: true,
-    callout: 'SLAM!',
+    callout: 'HIP THROW!',
+  },
+  pull_trip: {
+    tier: 3,
+    damage: 20,
+    stunDamage: 0,
+    knockbackX: 90,
+    knockbackY: -90,
+    hitstunMs: 760,
+    floorStunMs: 2000,
+    strikeAtMs: 460,
+    durationMs: 680,
+    limb: 'leg',
+    combatPoints: 13,
+    knocksDown: true,
+    isThrow: true,
+    callout: 'FACE PLANT!',
+  },
+  leg_throw: {
+    tier: 3,
+    damage: 18,
+    stunDamage: 0,
+    knockbackX: 60,
+    knockbackY: -140,
+    hitstunMs: 760,
+    floorStunMs: 2000,
+    strikeAtMs: 500,
+    durationMs: 780,
+    limb: 'leg',
+    combatPoints: 13,
+    knocksDown: true,
+    isThrow: true,
+    callout: 'LEG THROW!',
+  },
+  wrist_throw: {
+    tier: 3,
+    damage: 14,
+    stunDamage: 0,
+    knockbackX: 50,
+    knockbackY: -140,
+    hitstunMs: 760,
+    floorStunMs: 1700,
+    strikeAtMs: 470,
+    durationMs: 680,
+    limb: 'arm',
+    combatPoints: 13,
+    knocksDown: true,
+    isThrow: true,
+    callout: 'TWISTED!',
   },
   clinch_knee: {
     tier: 1,
@@ -381,6 +484,35 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     knocksDown: true,
     callout: 'FINISHED!',
   },
+  head_smash: {
+    tier: 2,
+    damage: 7,
+    stunDamage: 0,
+    knockbackX: 40,
+    knockbackY: -80,
+    hitstunMs: 700,
+    earlyStrikesAtMs: [420, 680],
+    strikeAtMs: 960,
+    durationMs: 1290,
+    limb: 'arm',
+    combatPoints: 5,
+    knocksDown: true,
+    callout: 'SMASHED!',
+  },
+  ground_stomp: {
+    tier: 2,
+    damage: 18,
+    stunDamage: 0,
+    knockbackX: 40,
+    knockbackY: -80,
+    hitstunMs: 700,
+    strikeAtMs: 640,
+    durationMs: 940,
+    limb: 'leg',
+    combatPoints: 12,
+    knocksDown: true,
+    callout: 'STOMPED!',
+  },
   catch_throw: {
     tier: 1,
     damage: 10,
@@ -395,6 +527,21 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     knocksDown: true,
     isThrow: true,
     callout: 'THROWN!',
+  },
+  arm_drag: {
+    tier: 1,
+    damage: 10,
+    stunDamage: 0,
+    knockbackX: 60,
+    knockbackY: -90,
+    hitstunMs: 700,
+    strikeAtMs: 500,
+    durationMs: 700,
+    limb: 'arm',
+    combatPoints: 10,
+    knocksDown: true,
+    isThrow: true,
+    callout: 'PULLED DOWN!',
   },
 };
 
@@ -465,6 +612,14 @@ export const GAME_MODES: Record<GameMode, GameModeSpec> = {
     playableInTestLevel: true,
     summary:
       'Playable 1v1 duel sandbox featuring persistent 4-stat skill progression, auto combos, and destructible stage structures.',
+  },
+  boxing: {
+    id: 'boxing',
+    title: 'Boxing',
+    subtitle: 'Punches Only, in a Ring',
+    playableInTestLevel: true,
+    summary:
+      'Best of three against one rival. Both wear gloves and can only punch, block, duck and slip.',
   },
   horde: {
     id: 'horde',

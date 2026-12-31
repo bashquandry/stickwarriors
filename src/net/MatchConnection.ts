@@ -9,17 +9,21 @@ import type { RelayRequest, Side } from './relayProtocol';
  * Raise this whenever fights or messages change, so different versions refuse to play. The version
  * with Journey mode, on the `journey` branch, uses 1.
  */
-const GAME_VERSION = 7;
+const GAME_VERSION = 10;
 
 const PING_COUNT = 8;
 const STEP_MS = 1000 / 60;
 const MIN_DELAY_STEPS = 2;
 const MAX_DELAY_STEPS = 12;
+/** Far past what anyone plays to, and still short enough to fit beside the gauge. */
+const MAX_SHOWN_LEVEL = 9999;
 
 /** What each player brings to a match. */
 export interface PlayerCard {
   appearance: AvatarAppearance;
   style: FightingStyle;
+  /** Only shown. It gives no advantage. */
+  level: number;
 }
 
 export interface OnlineSetup {
@@ -75,7 +79,7 @@ export class MatchConnection {
     own: PlayerCard,
     handlers: ConnectionHandlers,
   ) {
-    this.own = { appearance: { ...own.appearance }, style: own.style };
+    this.own = { appearance: { ...own.appearance }, style: own.style, level: own.level };
     this.handlers = handlers;
     this.socket = new WebSocket(url);
     this.socket.addEventListener('open', () => this.send(request));
@@ -182,6 +186,7 @@ export class MatchConnection {
     this.rival = {
       appearance: readAppearance(message.appearance),
       style: readStyle(message.style),
+      level: isLevel(message.level) ? message.level : 1,
     };
     this.measureDelay();
   }
@@ -259,6 +264,10 @@ function parse(text: string): Incoming | null {
 
 function isSeed(value: unknown): value is number {
   return Number.isInteger(value);
+}
+
+function isLevel(value: unknown): value is number {
+  return Number.isInteger(value) && (value as number) >= 1 && (value as number) <= MAX_SHOWN_LEVEL;
 }
 
 function isDelay(value: unknown): value is number {

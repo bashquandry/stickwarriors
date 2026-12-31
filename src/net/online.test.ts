@@ -42,7 +42,7 @@ class Player {
   public readonly connection: MatchConnection;
 
   public constructor(request: RelayRequest, card: Partial<PlayerCard> = {}) {
-    const own: PlayerCard = { appearance: defaultAppearance(), style: 'street', ...card };
+    const own: PlayerCard = { appearance: defaultAppearance(), style: 'street', level: 1, ...card };
     this.connection = new MatchConnection(url, request, own, {
       onCode: (code) => (this.code = code),
       onStart: (setup) => this.starts.push(setup),
@@ -93,8 +93,8 @@ class Device {
 
 describe('an online match', () => {
   it('pairs by code and plays a best of three in step, then a rematch', async () => {
-    const [host, guest] = await pair({ style: 'taekwondo' });
-    expect(host.starts[0].rival.style).toBe('taekwondo');
+    const [host, guest] = await pair({ style: 'taekwondo', level: 7 });
+    expect(host.starts[0].rival).toMatchObject({ style: 'taekwondo', level: 7 });
 
     const play = async (round: number): Promise<void> => {
       const a = new Device(host.starts[round]);

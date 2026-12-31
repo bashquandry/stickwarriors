@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { SparringAI } from '../ai/SparringAI';
-import { BASE_MAX_HP, GRAPPLE_MOVES, PERFECT_BLOCK } from '../data/gameDesign';
+import { BASE_MAX_HP, GRAPPLE_MOVES, GUARD, PERFECT_BLOCK } from '../data/gameDesign';
+import { guardPoseFor } from '../data/guards';
+import { STYLE_IDS } from '../data/styles';
+import type { RightStickSector } from '../types';
 import type { InputState } from '../types';
 import { FightSim, MAX_SEPARATION } from './FightSim';
 import { STEP_SEC } from './FixedStepper';
@@ -98,22 +101,146 @@ describe('blocking', () => {
     expect(b.hp).toBe(BASE_MAX_HP - 1);
   });
 
-  it('a block raised just before the hit takes no damage and staggers the attacker', () => {
+  it.each([
+    ['a punch', 'straight_punch', 'arm_drag'],
+    ['an elbow', 'elbow', 'arm_drag'],
+    ['a high kick', 'high_kick', 'catch_throw'],
+    ['a low kick', 'leg_kick', 'catch_throw'],
+    ['a sweep', 'low_sweep', 'catch_throw'],
+  ] as const)('pressed as %s is thrown, takes the attacker down', (_, rightStickAttack, move) => {
     const { sim, a, b } = duel({ canPerfectBlock: true });
-    run(sim, 1, { a: PUNCH });
-    const events = run(sim, 8, {}, { b: BLOCK });
-    expect(events[0]).toMatchObject({ result: { perfectBlock: true } });
+    run(sim, 1, { a: press({ rightStickAttack }) });
+    const events = run(sim, 60, {}, { b: BLOCK });
+    expect(events).toMatchObject([
+      { type: 'caught', catcher: { id: 'b' }, target: { id: 'a' } },
+      { type: 'grapple', move, attacker: { id: 'b' }, victim: { id: 'a' } },
+    ]);
     expect(b.hp).toBe(BASE_MAX_HP);
-    expect(b.combatPoints).toBe(PERFECT_BLOCK.combatPoints);
-    expect(a.action).toBe('hitstun');
+    expect(a.hp).toBe(BASE_MAX_HP - GRAPPLE_MOVES[move].damage);
+    expect(b.combatPoints).toBe(PERFECT_BLOCK.combatPoints + GRAPPLE_MOVES[move].combatPoints);
+    run(sim, 90);
+    expect([a.action, b.action, a.y]).toEqual(['idle', 'idle', STAGE.groundY]);
   });
 
-  it('a standing block does not stop a low sweep', () => {
+  it('takes down an air attack', () => {
+    const { sim, a, b } = duel({ canPerfectBlock: true });
+    b.x = 60;
+    run(sim, 20, { a: press({ jumpJustPressed: true }) });
+    run(sim, 1, { a: press({ kickJustPressed: true }) });
+    const events = run(sim, 80, {}, { b: BLOCK });
+    expect(events).toMatchObject([{ type: 'caught' }, { type: 'grapple', move: 'catch_throw' }]);
+    run(sim, 90);
+    expect([a.action, a.y]).toEqual(['idle', STAGE.groundY]);
+  });
+
+  it('is only a block when it was already up, or for computer opponents', () => {
+    const early = duel({ canPerfectBlock: true });
+    run(early.sim, 20, {}, { b: BLOCK });
+    expect(run(early.sim, 30, { a: PUNCH }, { b: BLOCK })).toMatchObject([
+      { type: 'strike', result: { blocked: true } },
+    ]);
+    const computer = duel();
+    run(computer.sim, 1, { a: PUNCH });
+    expect(run(computer.sim, 30, {}, { b: BLOCK })).toMatchObject([
+      { type: 'strike', result: { blocked: true } },
+    ]);
+  });
+
+  it('does not reward tapping block over and over', () => {
+    const { sim } = duel({ canPerfectBlock: true });
+    run(sim, 2, {}, { b: BLOCK });
+    run(sim, 2);
+    run(sim, 1, { a: PUNCH });
+    expect(run(sim, 20, {}, { b: BLOCK })[0]).toMatchObject({ type: 'strike', result: { blocked: true } });
+  });
+
+  const sectors: RightStickSector[] = [
+    'uppercut', 'hook', 'elbow', 'straight_punch', 'body_shot', 'low_punch', 'high_kick',
+    'higher_kick', 'straight_kick', 'lower_kick', 'leg_kick', 'low_sweep', 'stomp',
+  ];
+  it.each(STYLE_IDS)('stops every %s strike, standing or crouching', (style) => {
+    for (const rightStickAttack of sectors) {
+      for (const crouchHeld of [false, true]) {
+        const sim = new FightSim(STAGE, { random: noLuck });
+        addFighter(sim, 'a', 1, -30, { style });
+        const b = addFighter(sim, 'b', 2, 30);
+        const held = { b: press({ blockHeld: true, crouchHeld }) };
+        run(sim, 20, {}, held);
+        const events = run(sim, 60, { a: press({ rightStickAttack }) }, held);
+        const label = `${rightStickAttack}, ${crouchHeld ? 'crouching' : 'standing'}`;
+        expect(b.action, label).toBe('block');
+        expect(b.hobbles.limpMs + b.hobbles.armHurtMs, label).toBe(0);
+        for (const event of events) {
+          expect(event, label).toMatchObject({ type: 'strike', result: { blocked: true } });
+        }
+        // High strikes can go over a crouching block
+        expect(events.length > 0 || crouchHeld, label).toBe(true);
+      }
+    }
+  });
+
+  it.each(['kick_low', 'kick_mid', 'kick_high'])('stops air attacks (%s)', (spot) => {
+    const { sim, b } = duel();
+    b.x = 60;
+    run(sim, 20, { a: press({ jumpJustPressed: true }) }, { b: BLOCK });
+    const aimY = { kick_low: 1, kick_mid: 0, kick_high: -1 }[spot];
+    const events = run(sim, 80, { a: press({ kickJustPressed: true, aimY }) }, { b: BLOCK });
+    expect(events).toMatchObject([{ type: 'strike', result: { blocked: true } }]);
+  });
+
+  /** Lands front kicks on a held block until something gives. */
+  function wearDown() {
+    const fight = duel();
+    const damage: number[] = [];
+    for (let i = 0; i < 20; i++) {
+      fight.a.x = fight.b.x - 60;
+      const events = run(fight.sim, 45, { a: press({ kickJustPressed: true }) }, { b: BLOCK });
+      for (const event of events) {
+        if (event.type === 'strike') {
+          damage.push(event.result.damageDealt);
+          if (event.result.guardBroken) {
+            return { ...fight, damage };
+          }
+        }
+      }
+    }
+    throw new Error('The guard never broke');
+  }
+
+  it('lets more through as the guard weakens, then breaks', () => {
+    const { damage } = wearDown();
+    expect(damage[0]).toBe(1);
+    expect(damage.at(-1)).toBeGreaterThan(damage[0]);
+    expect(damage.length).toBeGreaterThan(4);
+  });
+
+  it('leaves the fighter open when the guard breaks, then lets them block again', () => {
+    const { sim, b } = duel();
+    b.guard = 10;
+    const kick = { a: press({ kickJustPressed: true }) };
+    while (b.action !== 'hitstun') {
+      run(sim, 1, b.action === 'idle' ? kick : {}, { b: BLOCK });
+    }
+    expect(b.guard).toBe(GUARD.afterBreak);
+    run(sim, 55, {}, { b: BLOCK });
+    expect(b.action).toBe('block');
+  });
+
+  it('gets its guard back faster when not blocking', () => {
+    const { sim, a, b } = duel();
+    a.guard = b.guard = 20;
+    run(sim, 60, {}, { b: BLOCK });
+    expect(b.guard).toBeGreaterThan(20);
+    expect(a.guard).toBeGreaterThan(b.guard);
+  });
+
+  it('shapes the guard to the attack before it lands', () => {
     const { sim, b } = duel();
     run(sim, 2, {}, { b: BLOCK });
-    run(sim, 20, { a: press({ kickJustPressed: true, crouchHeld: true }) }, { b: BLOCK });
-    expect(b.action).toBe('knockdown');
-    expect(b.hobbles.limpMs).toBeGreaterThan(0);
+    expect(b.guardAgainst).toBeNull();
+    run(sim, 2, { a: press({ rightStickAttack: 'leg_kick' }) }, { b: BLOCK });
+    expect(b.guardAgainst?.kind).toBe('leg_kick');
+    expect(guardPoseFor('leg_kick')).toBe('shin_check');
   });
 });
 

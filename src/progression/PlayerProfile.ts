@@ -11,7 +11,7 @@ import {
   emptyStats,
 } from '../data/gameDesign';
 import { readPadLayout, type MappedButton, type PadAction, type PadLayout } from '../data/padButtons';
-import { readStyle, STYLE_IDS } from '../data/styles';
+import { readStyle, RECORDED_STYLE_IDS } from '../data/styles';
 
 /** The version with Journey mode saves under another name, so neither overwrites the other. */
 const STORAGE_KEY = 'stickwarriors.fighting.v1';
@@ -102,7 +102,7 @@ function readRecord(value: unknown): FightRecord {
     Record<'bestWave' | 'knockouts', unknown>
   >;
   const styles = {} as Record<FightingStyle, StyleRecord>;
-  for (const id of STYLE_IDS) {
+  for (const id of RECORDED_STYLE_IDS) {
     const style = saved.styles?.[id];
     const won = clampNonNegativeInt(style?.won);
     styles[id] = { won, fought: Math.max(won, clampNonNegativeInt(style?.fought)) };

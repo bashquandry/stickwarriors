@@ -6,6 +6,7 @@ import Phaser from 'phaser';
 import { onAndroidBack } from './installedApp';
 import { installPageZoomGuard } from './input/pageZoomGuard';
 import { ArenaScene } from './scenes/ArenaScene';
+import { BoxingScene } from './scenes/BoxingScene';
 import { OPEN_ONLINE_EVENT, type FightScene } from './scenes/FightScene';
 import { HordeScene } from './scenes/HordeScene';
 import { OnlineScene } from './scenes/OnlineScene';
@@ -29,7 +30,7 @@ const config: Phaser.Types.Core.GameConfig = {
   },
   // Phaser would cancel every touch on the canvas, which also blocks pinching back out of a zoomed page.
   input: { touch: { capture: false } },
-  scene: [ArenaScene, HordeScene, OnlineScene],
+  scene: [ArenaScene, BoxingScene, HordeScene, OnlineScene],
 };
 
 const game = new Phaser.Game(config);

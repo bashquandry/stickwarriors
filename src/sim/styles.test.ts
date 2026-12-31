@@ -131,16 +131,16 @@ describe('styles', () => {
       expect(events).toMatchObject([{ type: 'grapple', move: 'down_punch' }]);
     });
 
-    it('answers a perfect block by itself', () => {
+    it('leaves them open to a punch down after a perfect block', () => {
       const sim = new FightSim(STAGE, { random: noLuck });
       const a = addFighter(sim, 'a', 1, -35, { style: 'karate', canPerfectBlock: true });
       const b = addFighter(sim, 'b', 2, 35);
-      const events = run(sim, 40, { a: press({}), b: press({ punchJustPressed: true }) }, { a: press({ blockHeld: true }) });
-      expect(events).toMatchObject([
-        { type: 'strike', result: { perfectBlock: true } },
-        { type: 'strike', attacker: { id: 'a' }, attack: { kind: 'reverse_punch' } },
-      ]);
-      expect([a.hp, b.hp < BASE_MAX_HP]).toEqual([BASE_MAX_HP, true]);
+      const block = { a: press({ blockHeld: true }) };
+      run(sim, 75, { a: press({}), b: press({ punchJustPressed: true }) }, block);
+      expect(b.isFloored).toBe(true);
+      const events = run(sim, 60, { a: press({ grabJustPressed: true }) });
+      expect(events).toMatchObject([{ type: 'grapple', move: 'down_punch' }]);
+      expect(a.hp).toBe(BASE_MAX_HP);
     });
   });
 
@@ -193,33 +193,45 @@ describe('styles', () => {
     const JAB = press({ punchJustPressed: true });
     const lost = ({ hp }: { hp: number }): number => BASE_MAX_HP - hp;
 
-    it('roots after standing still, and walking lifts it again', () => {
-      const { sim, a } = duel('kung_fu', 300);
-      expect(a.isRooted).toBe(false);
-      run(sim, 30);
-      expect(a.isRooted).toBe(true);
-      run(sim, 2, {}, { a: press({ moveX: 1 }) });
-      expect(a.isRooted).toBe(false);
+    const BEAK = press({ rightStickAttack: 'elbow' });
+    const CLAW = press({ rightStickAttack: 'hook' });
+
+    it('runs every strike into a different one, and a repeated one into its second half', () => {
+      const { sim, a } = duel('kung_fu', 60);
+      const kinds = [BEAK, BEAK, CLAW, CLAW].flatMap((input) => run(sim, 13, { a: input })).map((event) =>
+        event.type === 'strike' ? event.attack.kind : event.type,
+      );
+      expect(kinds).toEqual(['crane_beak', 'crane_wing', 'tiger_claw', 'windmill_fist']);
+      expect(a.momentum).toBe(3);
     });
 
-    it('hits harder when rooted, and a light hit cannot stop the strike', () => {
-      const fresh = duel('kung_fu', 70);
-      run(fresh.sim, 20, { a: BOW });
-      const rooted = duel('kung_fu', 70);
-      run(rooted.sim, 30);
-      run(rooted.sim, 20, { a: BOW, b: JAB });
-      expect(lost(rooted.a)).toBeGreaterThan(0);
-      expect(lost(rooted.b)).toBeGreaterThan(lost(fresh.b));
+    it('sinks as it flows until a light hit cannot stop it, but a shove can', () => {
+      for (const { rivalStyle, reply, isStopped } of [
+        { rivalStyle: 'street', reply: JAB, isStopped: false },
+        { rivalStyle: 'taekwondo', reply: press({ rightStickAttack: 'elbow' }), isStopped: true },
+      ] as const) {
+        const { sim, a, b } = duel('kung_fu', 300, rivalStyle);
+        run(sim, 13, { a: BEAK });
+        run(sim, 13, { a: BEAK });
+        expect(a.isRooted).toBe(false);
+        run(sim, 12, { a: CLAW });
+        expect(a.isRooted).toBe(true);
+        b.x = a.x + 66;
+        run(sim, 2, { b: reply });
+        run(sim, 20, { a: BOW });
+        expect(a.hp).toBeLessThan(BASE_MAX_HP);
+        expect(lost(b) > 0).toBe(!isStopped);
+      }
+    });
 
-      // A shove is the way to uproot it
-      const shoved = duel('kung_fu', 70, 'taekwondo');
-      run(shoved.sim, 30);
-      run(shoved.sim, 20, { a: press({ rightStickAttack: 'high_kick' }), b: press({ rightStickAttack: 'elbow' }) });
-      expect(lost(shoved.b)).toBe(0);
-
-      const stopped = duel('kung_fu', 70);
-      run(stopped.sim, 20, { a: BOW, b: JAB });
-      expect(lost(stopped.b)).toBe(0);
+    it('keeps its flow while blocking, and loses it by waiting', () => {
+      const { sim, a } = duel('kung_fu', 300);
+      run(sim, 13, { a: BEAK });
+      run(sim, 40, { a: CLAW });
+      run(sim, 5, {}, { a: press({ blockHeld: true }) });
+      expect(a.momentum).toBe(1);
+      run(sim, 50);
+      expect(a.momentum).toBe(0);
     });
 
     it('numbs the arm of anyone who punches its block', () => {
@@ -360,8 +372,9 @@ function spar(styles: readonly [FightingStyle, FightingStyle], seed: number, use
 
 describe('computer opponents', () => {
   it('use what makes their style different', () => {
-    const signature: Record<FightingStyle, string[]> = {
-      street: ['jab', 'cross', 'hook', 'uppercut', 'stomp', 'headbutt', 'gut_punch', 'flip', 'combo'],
+    // Boxers only meet each other, so boxing.test.ts covers them
+    const signature: Record<Exclude<FightingStyle, 'boxing'>, string[]> = {
+      street: ['jab', 'cross', 'hook', 'uppercut', 'stomp', 'headbutt', 'gut_punch', 'suplex', 'combo'],
       karate: ['lunge_punch', 'reverse_punch', 'knife_hand', 'double_punch', 'spinning_backhand', 'snap_kick',
         'foot_sweep', 'side_kick', 'roundhouse_kick', 'down_punch', 'combo'],
       muay_thai: ['teep', 'slicing_elbow', 'chopping_elbow', 'rising_elbow', 'long_knee', 'shin_low',
@@ -371,11 +384,12 @@ describe('computer opponents', () => {
       capoeira: ['open_slap', 'ear_clap', 'diving_headbutt', 'cartwheel', 'crescent_kick', 'compass_kick',
         'handstand_kick', 'low_spin', 'scissor_takedown', 'combo'],
       kung_fu: ['bow_punch', 'cannon_fist', 'tiger_claw', 'crane_beak', 'tiger_palms', 'low_hammer', 'long_hammer',
-        'shadow_kick', 'tiger_tail', 'combo'],
+        'shadow_kick', 'tiger_tail', 'crane_wing', 'windmill_fist', 'iron_broom', 'combo'],
     };
-    for (const style of STYLE_IDS) {
+    for (const style of Object.keys(signature) as (keyof typeof signature)[]) {
       const used = new Set<string>();
-      for (let seed = 1; seed <= 12; seed++) {
+      // Enough fights for a style's own ground move, which is one of three picked at random
+      for (let seed = 1; seed <= 60; seed++) {
         spar([style, 'street'], seed, used);
       }
       expect(signature[style].filter((move) => !used.has(move)), style).toEqual([]);
@@ -410,4 +424,19 @@ describe('computer opponents', () => {
     expect(wins / fights).toBeGreaterThan(0.35);
     expect(wins / fights).toBeLessThan(0.65);
   });
+});
+
+it.each([
+  ['street', 'low_sweep'],
+  ['muay_thai', 'shin_low'],
+  ['taekwondo', 'cut_kick'],
+  ['karate', 'foot_sweep'],
+  ['capoeira', 'low_spin'],
+  ['kung_fu', 'shadow_kick'],
+] as const)('%s throws its own low kick from a duck when a controller asks for it', (style, kind) => {
+  const { sim, a } = duel(style);
+  const held = { a: press({ crouchHeld: true, aimY: 1 }) };
+  run(sim, 10, {}, held);
+  run(sim, 1, { a: press({ crouchHeld: true, aimY: 1, kickJustPressed: true, rightStickAttack: 'low_kick' }) });
+  expect(a.currentAttack?.kind).toBe(kind);
 });

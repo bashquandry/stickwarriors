@@ -1,15 +1,11 @@
 import { STYLE_IDS, STYLES } from '../data/styles';
-import type { AvatarAppearance, FightingStyle, InputState } from '../types';
+import type { AvatarAppearance, FightingStyle, GameMode, InputState } from '../types';
 import { SparringAI, type SparringMode } from '../ai/SparringAI';
 import { ArenaMatch } from '../sim/ArenaMatch';
 import { STEP_SEC } from '../sim/FixedStepper';
 import { DuelScene } from './DuelScene';
 
 const RIVAL_TEAM = 2;
-
-function pickRivalStyle(): FightingStyle {
-  return STYLE_IDS[Math.floor(Math.random() * STYLE_IDS.length)];
-}
 
 function rivalAppearance(roundNumber: number): AvatarAppearance {
   // Rival visual progression on Round 2+ (armored torso + hand shapes + helmet)
@@ -28,8 +24,12 @@ export class ArenaScene extends DuelScene {
   /** Whether the rival has held back at any point in this match. */
   private isPractice = false;
 
-  public constructor() {
-    super('arena');
+  public constructor(mode: GameMode = 'arena') {
+    super(mode);
+  }
+
+  protected pickRivalStyle(): FightingStyle {
+    return STYLE_IDS[Math.floor(Math.random() * STYLE_IDS.length)];
   }
 
   protected startMode(): void {
@@ -39,7 +39,7 @@ export class ArenaScene extends DuelScene {
       team: RIVAL_TEAM,
       startX: 180,
       facing: -1,
-      style: pickRivalStyle(),
+      style: this.pickRivalStyle(),
     });
     this.addView(this.p2, rivalAppearance(1));
     this.sparringAi = new SparringAI('ai_brawler');
@@ -56,7 +56,7 @@ export class ArenaScene extends DuelScene {
     }
   }
 
-  private introduceRival(): void {
+  protected introduceRival(): void {
     this.inputController.showToast(`Your rival fights ${STYLES[this.p2.style].label}`);
   }
 
@@ -80,7 +80,7 @@ export class ArenaScene extends DuelScene {
     this.p2.storedSpecials = 0;
     this.p1.storedSpecials = this.profile.storedSpecials;
 
-    this.p2.style = pickRivalStyle();
+    this.p2.style = this.pickRivalStyle();
 
     this.match.restart();
     this.onRoundStart();

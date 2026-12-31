@@ -1,6 +1,5 @@
 import type {
   ActiveHobbles,
-  AimZone,
   AttackBox,
   AttackKind,
   AimSpot,
@@ -19,6 +18,7 @@ import {
   MAX_COMBAT_POINTS,
   SPECIAL_COST,
   BLOCK_DAMAGE_TAKEN,
+  GUARD,
   HURT_LIMB_DAMAGE,
   OFF_BALANCE_DAMAGE,
   PERFECT_BLOCK,
@@ -27,10 +27,10 @@ import {
   STAT_EFFECTS,
   emptyStats,
 } from '../data/gameDesign';
-import { STYLES, type StrikeSlot, type StyleSpec } from '../data/styles';
+import { BASIC_STRIKES, STYLES, type StrikeSlot, type StyleSpec } from '../data/styles';
 import { aimSpotOf } from './input';
 import { ATTACK_SPECS, type AttackSpec } from './attackSpecs';
-import { clamp, moveToward } from './math';
+import { clamp, lerp, moveToward } from './math';
 import { varyAttack } from './moveVariety';
 
 export interface FighterOptions {
@@ -42,7 +42,7 @@ export interface FighterOptions {
   maxHp?: number;
   style?: FightingStyle;
   stats?: SkillStats;
-  /** Lets well-timed manual blocks count as perfect. Off for the AI, whose timing would be unfair. */
+  /** Lets well-timed manual blocks take the attacker down. Off for the AI, whose timing would be unfair. */
   canPerfectBlock?: boolean;
 }
 
@@ -58,7 +58,8 @@ export interface HitResult {
   landed: boolean;
   blocked: boolean;
   autoBlocked: boolean;
-  perfectBlock?: boolean;
+  /** The hit wore the guard out, leaving the fighter open. */
+  guardBroken?: boolean;
   stunned: boolean;
   hobbleApplied: HobbleKind | null;
   damageDealt: number;
@@ -124,6 +125,13 @@ const DODGE_DURATION_MS = 245;
 const DODGE_IFRAMES_MS = 220;
 const DODGE_STAMINA_COST = 20;
 
+/** How fast a boxer's perfect block pulls the puncher forward. */
+const PARRY_PULL_SPEED = 90;
+/** A boxer's slip covers this share of a dodge's ground, which leaves them close enough to counter. */
+const SLIP_SPEED = 0.42;
+/** Share of a punch's lift that is left in boxing, where fighters stay on the floor. */
+const BOXING_LIFT = 0.5;
+
 const BACKFLIP_VY = -600;
 const BACKFLIP_VX = 355;
 export const BACKFLIP_DURATION_MS = 460;
@@ -142,13 +150,12 @@ const FOLLOW_UP_WINDOW_MS = 270;
 const RAISED_LEG_MS = 380;
 /** Kicks in a row before the foot has to come down. */
 export const MAX_RAISED_KICKS = 4;
-/** A rooted fighter hits this much harder and is pushed back this much less. */
-const ROOTED_DAMAGE = 1.15;
+/** A rooted fighter is pushed back this much less. */
 const ROOTED_KNOCKBACK = 0.5;
 /** Hits weaker than this can't interrupt a rooted fighter's strike. */
 const ROOTED_BREAK_DAMAGE = 8;
 const MAX_MOMENTUM = 3;
-/** How long after a spin a different one still builds on it. */
+/** How long after a flowing move a different one still builds on it. */
 const MOMENTUM_WINDOW_MS = 650;
 /** Each step of momentum skips this much of the startup and adds this share of damage. */
 const MOMENTUM_HEAD_START_MS = 12;
@@ -166,6 +173,8 @@ export const COMBO_LEAD_IN_MS = 110;
 const COMBO_STEP_IN_SPEED = 430;
 /** Fast enough to stay with an opponent who is being knocked back. */
 const COMBO_CHASE_SPEED = 620;
+/** How long a guard keeps its shape after the attack it met. */
+const GUARD_POSE_HOLD_MS = 240;
 /** Extra time spent open after an auto combo is blocked or misses. */
 const COMBO_FAIL_MS = 240;
 /** What every hit but the last does to the opponent, so the next one can still reach. */
@@ -253,17 +262,20 @@ export class Fighter {
   /** Quick kicks since the front foot last touched the ground, and the spot last pressed for one. */
   private raisedKicks = 0;
   private raisedPress: AttackKind | null = null;
-  /** Different spins in a row so far, up to MAX_MOMENTUM, for styles that build on them. */
+  /** Different flowing moves in a row so far, up to MAX_MOMENTUM, for styles that build on them. */
   public momentum = 0;
-  private lastSpin: AttackKind | null = null;
+  private lastFlowMove: AttackKind | null = null;
   private momentumMs = 0;
-  /** How long this fighter has stood its ground, for styles with a rooted stance. */
-  private plantedMs = 0;
   private crouchRiseTimerMs = 0;
 
   private stumbleKind: Stumble | null = null;
   public hitFlashMs = 0;
   public blockFlashMs = 0;
+  /** What is left of the guard. Only blocked hits wear it down. See GUARD. */
+  public guard: number = GUARD.max;
+  private guardRecoverDelayMs = 0;
+  /** The attack a block is shaped to meet. Only affects how the fighter is drawn. */
+  public guardAgainst: { kind: AttackKind; ageMs: number; leftMs: number } | null = null;
   private blockStunMs = 0;
   private pendingGrab = false;
   private pendingHoldPress: AimSpot | null = null;
@@ -287,8 +299,13 @@ export class Fighter {
     elapsedMs: 0,
   };
   private readonly canPerfectBlock: boolean;
-  private perfectBlockMs = 0;
-  private perfectBlockRetryMs = 0;
+  /** How long the current strike has been going. Unlike its elapsedMs, this never waits in the air. */
+  public strikeMs = 0;
+  private timedStrike: ActiveAttackState | null = null;
+  private wasBlockHeld = false;
+  private sinceBlockPressMs = Infinity;
+  /** The latest block press came long enough after the one before it. */
+  private canPressBePerfect = false;
   private bufferedInput: InputState | null = null;
   private bufferedInputMs = 0;
   private staminaRegenDelayMs = 0;
@@ -391,31 +408,21 @@ export class Fighter {
     return passSpeed !== undefined && this.currentAttack.elapsedMs < startupMs + activeMs;
   }
 
-  /** Counts a spin that follows a different one. Any other strike leaves the momentum to run out. */
+  /** Counts a flowing move that follows a different one. Any other strike leaves the momentum to run out. */
   private buildMomentum(kind: AttackKind): void {
-    if (!this.styleSpec.spins?.includes(kind)) {
+    if (!this.styleSpec.flowMoves?.includes(kind)) {
       return;
     }
-    const flows = this.lastSpin !== null && this.lastSpin !== kind;
+    const flows = this.lastFlowMove !== null && this.lastFlowMove !== kind;
     this.momentum = flows ? Math.min(MAX_MOMENTUM, this.momentum + 1) : 0;
-    this.lastSpin = kind;
+    this.lastFlowMove = kind;
     this.momentumMs = MOMENTUM_WINDOW_MS;
   }
 
   /** Sunk into a stance that is hard to move or interrupt. */
   public get isRooted(): boolean {
-    const { rootsAfterMs } = this.styleSpec;
-    return rootsAfterMs !== undefined && this.plantedMs >= rootsAfterMs;
-  }
-
-  /** Standing still, blocking or crouching sinks the stance, and strikes and holds keep it. */
-  private updateRoot(dtMs: number): void {
-    const { action } = this;
-    if (action === 'idle' || action === 'block' || action === 'crouch') {
-      this.plantedMs += dtMs;
-    } else if (!this.isGrounded || (action !== 'attack' && action !== 'special' && action !== 'grapple')) {
-      this.plantedMs = 0;
-    }
+    const { rootsAtMomentum } = this.styleSpec;
+    return rootsAtMomentum !== undefined && this.momentum >= rootsAtMomentum;
   }
 
   /** Hurts the arm this fighter just punched with. */
@@ -425,12 +432,12 @@ export class Fighter {
 
   private loseMomentum(): void {
     this.momentum = 0;
-    this.lastSpin = null;
+    this.lastFlowMove = null;
     this.momentumMs = 0;
   }
 
   private momentumFor(kind: AttackKind): number {
-    return this.styleSpec.spins?.includes(kind) ? this.momentum : 0;
+    return this.styleSpec.flowMoves?.includes(kind) ? this.momentum : 0;
   }
 
   private isRaisedLegKick(kind: AttackKind): boolean {
@@ -462,11 +469,27 @@ export class Fighter {
    * Also called by the scene during hitstop, when update() is paused.
    */
   public rememberAttackInput(input: InputState): void {
+    input = this.applyStyleLimits(input);
     if (!hasAttackIntent(input)) {
       return;
     }
     this.bufferedInput = { ...input };
     this.bufferedInputMs = INPUT_BUFFER_MS;
+  }
+
+  /** Turns presses a boxer has no use for into slips, or into nothing. */
+  private applyStyleLimits(input: InputState): InputState {
+    if (!this.styleSpec.fistsOnly) {
+      return input;
+    }
+    return {
+      ...input,
+      dodgeJustPressed:
+        input.dodgeJustPressed || input.jumpJustPressed || input.downDiagonalJustPressed === true,
+      jumpJustPressed: false,
+      downDiagonalJustPressed: false,
+      grabJustPressed: false,
+    };
   }
 
   /** True while lying stunned on the ground, before starting to get up. */
@@ -522,8 +545,10 @@ export class Fighter {
     const dtMs = dt * 1000;
     this.currentTimeMs = timeMs;
     this.opponentX = opponentX;
+    input = this.applyStyleLimits(input);
 
     this.tickTimers(dtMs);
+    this.timeBlockPress(input.blockHeld, dtMs);
 
     // Dynamic 2D platform edge walk-off check
     const floorY = this.getEffectiveFloorY();
@@ -685,15 +710,12 @@ export class Fighter {
       return;
     }
 
-    // 6. Tight cross-arm block (standing or crouching)
-    if (this.isGrounded && input.blockHeld && this.stamina >= 4) {
-      if (this.action !== 'block') {
-        this.perfectBlockMs =
-          this.canPerfectBlock && this.perfectBlockRetryMs <= 0 ? PERFECT_BLOCK.windowMs : 0;
-        this.perfectBlockRetryMs = PERFECT_BLOCK.retryMs;
-      }
+    // 6. Block (standing or crouching)
+    if (this.isGrounded && input.blockHeld) {
       this.isBlocking = true;
-      this.loseMomentum();
+      if (!this.styleSpec.hasIronArms) {
+        this.loseMomentum();
+      }
       this.isCrouching = input.crouchHeld || input.aimY > 0.5;
       this.action = 'block';
       this.applyGroundFriction(dt, GROUND_FRICTION);
@@ -761,7 +783,7 @@ export class Fighter {
     const isLastHit = hitIndex >= (spec.laterHitsAtMs?.length ?? 0);
     const isFinisher = combo !== undefined && isLastHit && this.autoCombo?.isFinisher === true;
     const isPunch = spec.limb === 'arm';
-    const { autoCombo, punchStun, limpMs } = this.styleSpec;
+    const { autoCombo, punchStun, limpMs, fistsOnly } = this.styleSpec;
 
     const box: AttackBox = {
       x: this.facing === 1 ? this.x + spec.startOffset : this.x - spec.reach,
@@ -775,7 +797,7 @@ export class Fighter {
           : spec.damage * (1 + this.momentumFor(kind) * MOMENTUM_DAMAGE),
       ),
       knockbackX: (isLastHit ? spec.knockbackX : EARLY_HIT_KNOCKBACK_X) * this.facing,
-      knockbackY: isLastHit ? spec.knockbackY : 0,
+      knockbackY: isLastHit ? spec.knockbackY * (fistsOnly ? BOXING_LIFT : 1) : 0,
       hitstunMs: spec.hitstunMs,
       aimZone: spec.aimZone,
       kind,
@@ -908,26 +930,14 @@ export class Fighter {
       this.facing = attackerX > this.x ? 1 : -1;
     }
 
-    // 1. Manual guard check
-    const canGuard = this.canGuardAttack(attack.aimZone);
-    if (canGuard && this.action === 'block' && this.perfectBlockMs > 0) {
-      this.blockFlashMs = 220;
-      this.gainXp(15);
-      return {
-        landed: false,
-        blocked: true,
-        autoBlocked: false,
-        perfectBlock: true,
-        stunned: false,
-        hobbleApplied: null,
-        damageDealt: 0,
-      };
-    }
+    // 1. Manual guard check. It stops every strike, whatever its height
+    const canGuard = this.isGuarding;
     if (canGuard) {
-      const chipDamage = Math.max(1, Math.round(attack.damage * resistMult * (attack.guardDamage ?? BLOCK_DAMAGE_TAKEN.manual)));
+      const chipDamage = Math.max(1, Math.round(attack.damage * resistMult * this.guardDamageTaken(attack.guardDamage)));
       this.hp = Math.max(0, this.hp - chipDamage);
-      this.stamina = Math.max(0, this.stamina - 12);
-      this.staminaRegenDelayMs = 450;
+      this.guard = Math.max(0, this.guard - GUARD.hitCost - attack.damage);
+      this.guardRecoverDelayMs = GUARD.recoverDelayMs;
+      const guardBroken = this.guard <= 0 && this.hp > 0;
       this.vx = awayDir * Math.max(120, Math.abs(attack.knockbackX) * (attack.pushesGuard ? 1 : this.isRooted ? 0.45 * ROOTED_KNOCKBACK : 0.45));
       this.blockFlashMs = 150;
       this.blockStunMs = 130;
@@ -936,6 +946,8 @@ export class Fighter {
       if (this.hp <= 0) {
         this.hp = 0;
         this.enterKo(awayDir, Math.abs(attack.knockbackX));
+      } else if (guardBroken) {
+        this.breakGuard();
       } else {
         this.action = 'block';
         this.isBlocking = true;
@@ -945,6 +957,7 @@ export class Fighter {
         landed: false,
         blocked: true,
         autoBlocked: false,
+        guardBroken,
         stunned: false,
         hobbleApplied: null,
         damageDealt: chipDamage,
@@ -1184,13 +1197,20 @@ export class Fighter {
     return struggles;
   }
 
-  /** Answers a perfect block with the style's counter, if it has one. */
-  public counterAttack(): void {
-    const { counter } = this.styleSpec;
-    if (counter && this.action === 'block' && this.isGrounded) {
-      this.blockStunMs = 0;
-      this.startAttack(counter);
-    }
+  /**
+   * True when the block now up was pressed in time to take down whoever is throwing a strike.
+   *
+   * @param strikeMs How long ago the strike began.
+   */
+  public isPerfectBlock(strikeMs: number): boolean {
+    const windowMs = clamp(strikeMs, PERFECT_BLOCK.windowMs, PERFECT_BLOCK.maxWindowMs);
+    return (
+      this.canPerfectBlock &&
+      this.action === 'block' &&
+      this.isGrounded &&
+      this.canPressBePerfect &&
+      this.sinceBlockPressMs <= windowMs
+    );
   }
 
   /** Comes out of a broken hold, sliding back and open for a moment. */
@@ -1203,12 +1223,25 @@ export class Fighter {
     }
   }
 
+  /** Pulled off balance by a boxer's perfect block: still standing, but open to a counter. */
+  public loseBalance(openMs: number): void {
+    this.loseMomentum();
+    this.currentAttack = null;
+    this.isBlocking = false;
+    this.isCrouching = false;
+    this.vx = this.facing * PARRY_PULL_SPEED;
+    this.action = 'hitstun';
+    this.stateTimerMs = openMs;
+    this.stumbleKind = 'pulled';
+  }
+
   public preventGrabs(durationMs: number): void {
     this.grabImmuneMs = durationMs;
   }
 
   public canStartGrapple(): boolean {
     return (
+      !this.styleSpec.fistsOnly &&
       this.isGrounded &&
       this.blockStunMs <= 0 &&
       (this.action === 'idle' ||
@@ -1240,13 +1273,13 @@ export class Fighter {
     );
   }
 
-  /** True when this fighter is blocking at the right height to grab an incoming kick. */
+  /** True when this fighter is blocking and might catch a kick by luck. Players time it instead. */
   public canCatchKick(kind: AttackKind): boolean {
     return (
+      !this.canPerfectBlock &&
       ATTACK_SPECS[kind].catchable === true &&
       this.isGrounded &&
-      this.action === 'block' &&
-      this.canGuardAttack(ATTACK_SPECS[kind].aimZone)
+      this.action === 'block'
     );
   }
 
@@ -1297,19 +1330,6 @@ export class Fighter {
     return Math.max(1, Math.round(spec.damage * strengthMult * (isLimbHurt ? HURT_LIMB_DAMAGE : 1)));
   }
 
-  /** Knocked off balance after a strike meets a perfect block. */
-  public stagger(durationMs: number, awayDir: 1 | -1): void {
-    if ((this.action !== 'attack' && this.action !== 'special') || !this.isGrounded) {
-      return;
-    }
-    this.action = 'hitstun';
-    this.currentAttack = null;
-    this.isCrouching = false;
-    this.stateTimerMs = durationMs;
-    this.vx = awayDir * 90;
-    this.clearBufferedInput();
-  }
-
   public reset(x: number, facing: 1 | -1): void {
     this.clearRoundTransientState();
 
@@ -1343,16 +1363,19 @@ export class Fighter {
     this.followUpFrom = null;
     this.followUpMs = 0;
     this.raisedKicks = 0;
-    this.plantedMs = 0;
     this.loseMomentum();
     this.raisedPress = null;
     this.stumbleKind = null;
     this.crouchRiseTimerMs = 0;
     this.hitFlashMs = 0;
     this.blockFlashMs = 0;
+    this.guard = GUARD.max;
+    this.guardRecoverDelayMs = 0;
+    this.guardAgainst = null;
     this.blockStunMs = 0;
-    this.perfectBlockMs = 0;
-    this.perfectBlockRetryMs = 0;
+    this.wasBlockHeld = false;
+    this.sinceBlockPressMs = Infinity;
+    this.canPressBePerfect = false;
     this.grabImmuneMs = 0;
     this.pendingGrab = false;
     this.bufferedJump = null;
@@ -1389,7 +1412,7 @@ export class Fighter {
 
   private getEffectiveDodgeSpeed(): number {
     const speedStatMult = 1 + this.stats.speed * STAT_EFFECTS.speed.moveMultPerPt;
-    return DODGE_SPEED * speedStatMult;
+    return DODGE_SPEED * speedStatMult * (this.styleSpec.fistsOnly ? SLIP_SPEED : 1);
   }
 
   private getEffectiveJumpVy(): number {
@@ -1413,8 +1436,7 @@ export class Fighter {
     const strengthMult = 1 + this.stats.strength * STAT_EFFECTS.strength.damageMultPerPt;
     const isLimbHurt = isPunch ? this.hobbles.armHurtMs > 0 : this.hobbles.limpMs > 0;
     const limbMult = isLimbHurt ? HURT_LIMB_DAMAGE : 1;
-    const rootMult = this.isRooted ? ROOTED_DAMAGE : 1;
-    return Math.max(1, Math.round(baseDamage * styleMult * strengthMult * limbMult * rootMult));
+    return Math.max(1, Math.round(baseDamage * styleMult * strengthMult * limbMult));
   }
 
   private applyHobble(kind: HobbleKind, limpMs = LIMP_DURATION_MS): HobbleKind {
@@ -1434,8 +1456,16 @@ export class Fighter {
   private tickTimers(dtMs: number): void {
     this.airAttackWaitMs = Math.max(0, this.airAttackWaitMs - dtMs);
     this.grabImmuneMs = Math.max(0, this.grabImmuneMs - dtMs);
-    this.perfectBlockMs = Math.max(0, this.perfectBlockMs - dtMs);
-    this.perfectBlockRetryMs = Math.max(0, this.perfectBlockRetryMs - dtMs);
+    this.recoverGuard(dtMs);
+    this.strikeMs = this.timedStrike === this.currentAttack ? this.strikeMs + dtMs : dtMs;
+    this.timedStrike = this.currentAttack;
+    if (this.guardAgainst !== null) {
+      this.guardAgainst.ageMs += dtMs;
+      this.guardAgainst.leftMs -= dtMs;
+      if (this.guardAgainst.leftMs <= 0) {
+        this.guardAgainst = null;
+      }
+    }
     if (this.hitFlashMs > 0) {
       this.hitFlashMs = Math.max(0, this.hitFlashMs - dtMs);
     }
@@ -1460,7 +1490,6 @@ export class Fighter {
         this.followUpFrom = null;
       }
     }
-    this.updateRoot(dtMs);
     if (this.momentumMs > 0 && this.action !== 'attack') {
       this.momentumMs -= dtMs;
       if (this.momentumMs <= 0) {
@@ -1519,14 +1548,51 @@ export class Fighter {
     this.stamina = Math.min(this.maxStamina, this.stamina + ratePerSec * enduranceMult * dt);
   }
 
-  private canGuardAttack(aimZone: AimZone): boolean {
-    if ((this.action !== 'block' && !this.isBlocking) || this.stamina < 4) {
-      return false;
+  /** Only a fresh press can be perfect, so a block held from before the attack never is. */
+  private timeBlockPress(isHeld: boolean, dtMs: number): void {
+    this.sinceBlockPressMs += dtMs;
+    if (isHeld && !this.wasBlockHeld) {
+      this.canPressBePerfect = this.sinceBlockPressMs >= PERFECT_BLOCK.retryMs;
+      this.sinceBlockPressMs = 0;
     }
-    if (this.isCrouching) {
-      return aimZone === 'low' || aimZone === 'mid';
+    this.wasBlockHeld = isHeld;
+  }
+
+  private get isGuarding(): boolean {
+    return this.action === 'block' || this.isBlocking;
+  }
+
+  /** Shapes the block to meet an attack that is on its way. */
+  public readyGuard(kind: AttackKind): void {
+    this.guardAgainst = { kind, ageMs: this.guardAgainst?.ageMs ?? 0, leftMs: GUARD_POSE_HOLD_MS };
+  }
+
+  /** Share of a blocked hit's damage that gets through, which grows as the guard wears down. */
+  private guardDamageTaken(attackShare: number = BLOCK_DAMAGE_TAKEN.manual): number {
+    const weakness = clamp(1 - this.guard / GUARD.weakBelow, 0, 1);
+    return Math.max(attackShare, lerp(BLOCK_DAMAGE_TAKEN.manual, GUARD.weakDamageTaken, weakness));
+  }
+
+  private breakGuard(): void {
+    this.guard = GUARD.afterBreak;
+    this.guardAgainst = null;
+    this.blockFlashMs = 0;
+    this.blockStunMs = 0;
+    this.isBlocking = false;
+    this.isCrouching = false;
+    this.stumbleKind = null;
+    this.action = 'hitstun';
+    this.stateTimerMs = GUARD.breakOpenMs;
+  }
+
+  private recoverGuard(dtMs: number): void {
+    if (this.guardRecoverDelayMs > 0) {
+      this.guardRecoverDelayMs -= dtMs;
+      return;
     }
-    return aimZone === 'high' || aimZone === 'mid';
+    const rate = this.action === 'block' ? GUARD.recoverPerSecBlocking : GUARD.recoverPerSec;
+    const enduranceMult = 1 + this.stats.endurance * STAT_EFFECTS.endurance.staminaRegenMultPerPt;
+    this.guard = Math.min(GUARD.max, this.guard + (rate * enduranceMult * dtMs) / 1000);
   }
 
   private enterKo(awayDir: 1 | -1, knockbackMag: number): void {
@@ -1590,7 +1656,7 @@ export class Fighter {
 
     const canStart =
       this.isGrounded ||
-      (!this.airAttackUsed && this.airAttackWaitMs <= 0 && !buffered.specialJustPressed);
+      (!this.styleSpec.fistsOnly && !this.airAttackUsed && this.airAttackWaitMs <= 0 && !buffered.specialJustPressed);
     if (!canStart) {
       return input;
     }
@@ -1637,10 +1703,16 @@ export class Fighter {
     const sector: RightStickSector | null = input.rightStickAttack ?? null;
 
     if (!this.isGrounded) {
+      if (this.styleSpec.fistsOnly) {
+        return null;
+      }
       const spot = this.airAttackUsed || this.airAttackWaitMs > 0 ? null : aimSpotOf(input);
       return spot && `air_${spot}`;
     }
 
+    if (sector === 'low_kick') {
+      return this.styleSpec.strikes.leg_kick === BASIC_STRIKES.leg_kick ? 'low_sweep' : 'leg_kick';
+    }
     if (sector !== null) {
       if (crouching && sector === 'straight_punch') {
         return 'low_punch';

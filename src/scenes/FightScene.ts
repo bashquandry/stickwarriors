@@ -49,6 +49,7 @@ export const OPEN_ONLINE_EVENT = 'open-online';
 /** Scene keys by play mode. */
 export const MODE_SCENES: Readonly<Record<GameMode, string>> = {
   arena: 'ArenaScene',
+  boxing: 'BoxingScene',
   horde: 'HordeScene',
   online: 'OnlineScene',
 };
@@ -135,7 +136,7 @@ export abstract class FightScene extends Phaser.Scene {
       onChangeStyle: (style: FightingStyle) => {
         this.profile.setStyle(style);
         if (this.canChangeFighter) {
-          this.p1.style = style;
+          this.p1.style = this.playerStyle;
         }
       },
       drawFighter: (canvas) =>
@@ -192,6 +193,11 @@ export abstract class FightScene extends Phaser.Scene {
     return new FightSim(this.stageConfig);
   }
 
+  /** How the player fights in this mode. */
+  protected get playerStyle(): FightingStyle {
+    return this.profile.style;
+  }
+
   /** Adds the fighter controlled on this device, with their saved progress. */
   protected createPlayer(): Fighter {
     const player = this.sim.addFighter({
@@ -200,7 +206,7 @@ export abstract class FightScene extends Phaser.Scene {
       team: PLAYER_TEAM,
       startX: -180,
       facing: 1,
-      style: this.profile.style,
+      style: this.playerStyle,
       stats: this.profile.stats,
       canPerfectBlock: true,
     });
@@ -299,8 +305,11 @@ export abstract class FightScene extends Phaser.Scene {
       case 'hold':
         this.showHold(event);
         break;
-      case 'kick_caught':
-        this.showKickCaught(event);
+      case 'caught':
+        this.showCaught(event.catcher, event.x, event.y, 'CAUGHT!');
+        break;
+      case 'parried':
+        this.showCaught(event.defender, event.x, event.y, 'OFF BALANCE!');
         break;
       case 'crate':
         this.showCrateHit(event);
@@ -342,7 +351,7 @@ export abstract class FightScene extends Phaser.Scene {
   /** Gives the player's fighter its saved look, style, Skills and stored specials. */
   protected applyProfile(): void {
     this.views.get(this.p1)?.setAppearance(this.profile.appearance);
-    this.p1.style = this.profile.style;
+    this.p1.style = this.playerStyle;
     this.p1.applySkillStats(this.profile.stats);
     this.p1.storedSpecials = this.profile.storedSpecials;
   }
@@ -415,10 +424,10 @@ export abstract class FightScene extends Phaser.Scene {
     this.spawnCallout(x, victim.y - 158, text, this.hexToCss(accentColor), true, victim === this.p1 ? 1.3 : 0.6);
   }
 
-  private showKickCaught({ catcher, x, y }: EventOf<'kick_caught'>): void {
+  private showCaught(catcher: Fighter, x: number, y: number, callout: string): void {
     const { accentColor, inkColor } = this.appearanceOf(catcher);
     this.spawnImpactBurst(x, y, 32, 8, accentColor, inkColor, false);
-    this.spawnCallout(x, y - 40, 'CAUGHT!', this.hexToCss(accentColor), true);
+    this.spawnCallout(x, y - 40, callout, this.hexToCss(accentColor), true);
     this.cameraController.addShake(3.5);
   }
 
@@ -426,17 +435,17 @@ export abstract class FightScene extends Phaser.Scene {
     const { attacker, defender, attack, result, heavy, x, y } = event;
     const defenderInk = this.appearanceOf(defender).inkColor;
 
-    if (result.perfectBlock) {
-      this.spawnImpactBurst(x, y, 44, 12, 0xfacc15, defenderInk, false);
-      this.cameraController.addShake(4.5);
-      return;
-    }
     if (result.blocked) {
       const burstColor = result.autoBlocked ? 0x0f766e : 0x334155;
       this.spawnImpactBurst(x, y, 26, 7, burstColor, defenderInk, true);
       this.cameraController.addShake(result.autoBlocked ? 2.8 : 2.2);
       if (result.numbedAttacker) {
         this.spawnCallout(x, y - 30, 'IRON ARMS!', '#b45309', false);
+      }
+      if (result.guardBroken) {
+        this.spawnImpactBurst(x, y, 46, 12, 0xdc2626, defenderInk, false);
+        this.spawnCallout(x, y - 46, 'GUARD BROKEN!', '#dc2626', true);
+        this.cameraController.addShake(6);
       }
       return;
     }
@@ -566,6 +575,22 @@ export abstract class FightScene extends Phaser.Scene {
         return 'NO SHADOW!';
       case 'tiger_tail':
         return 'TIGER TAIL!';
+      case 'lead_hook':
+        return 'HOOK!';
+      case 'overhand':
+        return 'OVERHAND!';
+      case 'body_jab':
+        return 'OOF!';
+      case 'liver_shot':
+        return 'LIVER SHOT!';
+      case 'crane_wing':
+        return 'CRANE WING!';
+      case 'windmill_fist':
+        return 'WINDMILL!';
+      case 'iron_broom':
+        return 'IRON BROOM!';
+      case 'butterfly_kick':
+        return 'BUTTERFLY!';
       case 'flying_knee':
         return 'FLYING KNEE!';
       case 'double_round_kick':
@@ -796,9 +821,18 @@ export abstract class FightScene extends Phaser.Scene {
     return this.bannerText;
   }
 
+  /** The rank shown beside a fighter's gauge. */
+  protected rankOf(fighter: Fighter): string {
+    return `Level ${fighter.skillLevel}`;
+  }
+
   protected pushHudSnapshot(): void {
     const rival = this.shownOpponent;
     this.inputController.updateHud({
+      p1Style: STYLES[this.p1.style].label,
+      p1Rank: this.rankOf(this.p1),
+      p2Style: rival ? STYLES[rival.style].label : '',
+      p2Rank: rival ? this.rankOf(rival) : '',
       p1Hp: Math.max(0, Math.ceil(this.p1.hp)),
       p1MaxHp: this.p1.maxHp,
       p1Stamina: Math.max(0, Math.round(this.p1.stamina)),

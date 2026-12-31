@@ -26,14 +26,16 @@ Every round asks the player to balance immediate tactical power against permanen
   - **In the air, and while holding an opponent**, each side has just three choices: high, middle and low.
   - **Tap or hold the center** up close to grab (`G` on a keyboard). The thumb can slide straight from there to a choice. The center lights up when the opponent is in range.
   - The sticks show icons only: fist, foot, explosion, shield and grabbing hand. The full move list is in `docs/FIGHT_MOVES.md`.
+- **Style and rank**: each fighter's style and rank are written beside their health gauge. The rank is their level, or in Horde the enemy's rank (Grunt, Minion, Warrior or Elite). Online, each player's game sends its level for show only.
 - **USB Controllers** (`src/input/gamepad.ts`, tuned by `GAMEPAD` in `src/input/stickConfig.ts`): the two sticks push the same on-screen sticks, with the same zones. The first button press only wakes the controller.
-  - **Buttons**, by their Xbox names: clicking the left stick in, `LT` or `A` jumps; clicking the right stick in, `RT` or `Y` grabs; `X` hit, `B` kick, `LB` dodge, `Menu` opens the menu. Block and auto combo have no button by default, as they are down and up on the right stick. The D-pad moves too. Holding the left stick up or down aims `X` and `B` high or low.
-  - **An attack waits until the right stick is nearly at the rim**, so a flick lands on the angle that was meant.
+  - **Buttons**, by their Xbox names: clicking the left stick in, `LT` or `A` jumps; clicking the right stick in, `RT` or `Y` grabs; `X` hit, `B` kick, `LB` dodge, `Menu` opens the menu. Block and auto combo have no button by default, as they are down and up on the right stick. The D-pad moves too. Tilting the left stick up or down aims `X` and `B` high or low. Down and `B` is the style's own low kick, or a sweep in Street Fighting.
+  - **Right stick pushes** (`src/input/stickPush.ts`): a full push attacks at once. A lighter one attacks when it stops going outward, so it lands on the angle that was meant. Letting the stick partly back and pushing again is another attack, so fast repeats don't have to reach the middle.
+  - **The left stick needs a clearer tilt to duck, slide or jump** than on the screen, so a thumb resting on it doesn't turn kicks into sweeps.
   - **While holding an opponent**, the right stick has six wide zones and needs a shorter push. Straight down is the low hit, which flips or throws in every style.
   - **Menus** (`src/ui/GamepadMenu.ts`): left stick or D-pad to move, `A` to pick, `B` to go back, `LB` and `RB` to change tab. An online join code still has to be typed.
   - 8BitDo controllers work in any mode. Their other modes number the buttons differently from Xbox mode, so they have their own layout, by the letters printed on them.
   - Other controllers the browser doesn't recognize get the most common USB layout. **Settings > Change buttons** sets what each button does, except the menu button. The defaults are in `src/data/padButtons.ts`.
-- **Special-Ready Flames**: hand-drawn flames surround any fighter with an auto combo ready.
+- **Special-Ready Highlight**: the top slice of the right stick is colored in and pulses while the player has an auto combo ready. The ring around each health gauge also turns amber. Nothing is drawn on the fighters.
 - **Menu** (`src/ui/MainMenu.ts`): four short pages behind tabs, each fitting a phone without scrolling. It opens by itself until a player has started a fight from it.
   - **Fighter**: ink, headgear, head and armor, with a live drawing of the fighter.
   - **Fight**: play mode and fighting style.
@@ -56,8 +58,8 @@ Implemented in `src/progression/CombatPoints.ts` and `src/sim/Fighter.ts`:
 - **Earning & Losing CP**:
   - Clean physical strikes award base move points (`jab: 6`, `cross: 8`, `front_kick: 9`, `low_sweep: 9`, `air_kick: 10`, `uppercut: 11`, `high_kick: 11`) plus `+3 × (comboCount - 1)` combo momentum.
   - **Input memory**: one attack press made during another move (or during hitstop) is remembered and plays as soon as that move allows. Light strikes chain early; heavier strikes play the next move when they finish.
-  - **Blocking**: a manual block stops 90% of hit damage and an Intuition Auto-Guard stops 70%, so timing a block yourself is always at least as good. Blocks show no text.
-  - **Perfect block**: a manual block raised within `150ms` of a hit landing takes no damage, staggers the attacker for `420ms`, and earns `+8 CP`. The AI rival cannot perfect block.
+  - **Blocking**: a manual block stops 90% of hit damage and an Intuition Auto-Guard stops 70%, so timing a block yourself is always at least as good. It works against every strike, high or low, until the guard wears out. Then it breaks and leaves the fighter open for `700ms` (`GUARD` in `src/data/gameDesign.ts`). Blocks show no text until then.
+  - **Perfect block**: a manual block pressed as the attack is being thrown takes no damage, grabs the leg or arm, takes the attacker to the ground and earns `+8 CP`. A block that was already up is an ordinary block. The AI rival cannot perfect block.
   - Attacking into a block still awards `+1 CP` chip pressure; executing a clean block awards the defender `+3 CP`.
   - Taking unblocked damage deducts `round(damage × 1.2)` CP, rewarding clean defense when banking for Skill Points.
   - Auto combos spend meter or a stored charge, and earn `0 CP`.
@@ -76,11 +78,11 @@ A style decides which move each press gives, how strong it is, and how the fight
 | **Street Fighting** | Rough punches up close that fill the stun meter | Long-range kicks |
 | **Muay Thai** | A clinch it stays in for knees and elbows, and shin kicks that hurt through a block | Slow feet and slow kicks, so quick opponents |
 | **Taekwondo** | Pushes and pulls that set up kicks, and a front leg that stays up between them | Little damage up close, so anyone who gets past the pushes |
-| **Karate** | A lunge from far away that lands one clean punch and slides back out, and a block that hits back | Anyone who stays close, since a missed lunge leaves it open |
+| **Karate** | A lunge from far away that lands one clean punch and slides back out, and a timed block that leaves them stunned on the ground | Anyone who stays close, since a missed lunge leaves it open |
 | **Capoeira** | Going from one spin into a different one to build momentum, and cartwheeling past attacks | Weak single kicks, and losing its momentum when it blocks or gets hit |
-| **Kung Fu** (Hung Gar) | Standing its ground in a deep stance and trading light hits for heavy ones | Slow feet and slow strikes, and shoves that uproot it |
+| **Kung Fu** (Hung Gar) | Pouring one strike into the next, with a stance that sinks until light hits can't stop it | Light single strikes, and losing its flow to a heavy hit, a shove or a pause |
 
-- **Stance**: street fighters hunch forward, Muay Thai fighters stand tall with a high guard and a tapping front foot, taekwondo fighters hop side-on with low hands, karate fighters stand still in a long, low stance, capoeira fighters sway from foot to foot without stopping, and kung fu fighters stand wide and sink into a horse stance.
+- **Stance**: street fighters hunch forward, Muay Thai fighters stand tall with a high guard and a tapping front foot, taekwondo fighters hop side-on with low hands, karate fighters stand still in a long, low stance, capoeira fighters sway from foot to foot without stopping, and kung fu fighters circle both hands without stopping and sink lower as their moves flow.
 - **Auto combos**: each style has one for now. The camera moves in while it lands, and the last hit gets a big drawing. Up to three more per style will come with ranks.
 - **Computer opponents** follow their style's plan: how far away they like to be, and how often they use each move. The Arena rival gets a random style each match, and so does every Horde enemy.
 - **Balance**: `src/sim/styles.test.ts` plays 120 fights between computer opponents for each pair of styles, and fails if one wins more than 65% of them. It catches big problems only. Only real play shows what is fun.
@@ -110,9 +112,10 @@ A tap or a hold on the center grabs at once, and the fighter keeps hold. While h
 
 - Light hits keep the hold, so they can be repeated. Throws, trips and big hits end it.
 - A hold lasts `1.1s` to `1.7s`, longest for Muay Thai. The held fighter presses anything to break free sooner. Values live in `HOLD` in `src/data/gameDesign.ts`.
-- Throws leave the opponent stunned on the ground for up to `2s`, and trips for `1.3s`. Ordinary strikes miss them there. A grab next to them starts a ground and pound, or karate's punch down.
+- Throws leave the opponent stunned on the ground for up to `2s`, and trips for `1.3s`. Ordinary strikes miss them there. A grab next to them picks one of three moves at random: a head smash, a stomp, or the style's own, which is a ground and pound or a punch down.
 - While holding, tapping the center again does nothing.
-- With no room behind, a flip or roll throw lands the opponent in front instead.
+- Each style has its own flip. Only a throw where the attacker also lands on their back takes the opponent over their head.
+- With no room behind for a throw, the attacker pushes forward to make some.
 - Grabs beat blocking. They miss an opponent who is jumping, dodging, knocked down, in the middle of an auto combo, or already striking.
 - After a grapple lands, that fighter can't be grabbed again for `1.1s`.
 - Computer opponents use every grapple, and break out of holds.
@@ -124,7 +127,7 @@ The rules live in `src/sim` and never touch Phaser or drawing. `npm test` runs t
 - Any number of fighters can join with `addFighter()`. Each has a `team`; teammates can't hurt each other. One strike hits only the closest opponent it reaches.
 - Each step reports events, such as strikes and pickups. `FightScene` turns them into effects.
 - `ArenaMatch` adds Arena's rounds on top, and `HordeMatch` adds Horde's waves.
-- `FightScene` holds what every mode's screen shares. `ArenaScene` and `HordeScene` add the rest.
+- `FightScene` holds what every mode's screen shares. `ArenaScene`, `BoxingScene` and `HordeScene` add the rest.
 - The same inputs and the same seeded `random` give the same fight, which online play and replays can rely on.
 
 ### 1.11 Horde Mode
@@ -136,7 +139,15 @@ Endless waves until the player falls, then an end screen with the wave reached, 
 - **Between waves**: the player heals 30%. Every third wave is a break: 60% healing, a new crate, and unused Combat Points become Skill Points.
 - Falling ends the run without turning unused Combat Points into Skill Points.
 
-### 1.12 Online 1v1
+### 1.12 Boxing
+A best of three where both fighters can only punch. It uses Arena's rounds, Skills and computer opponent (`BoxingScene` extends `ArenaScene`).
+
+- **Rules**: the `boxing` entry in `src/data/styles.ts`, marked `fistsOnly`. Kick presses throw power punches, jumps and rolls become slips, and grabs do nothing. Blocks follow the usual rules, but a perfect block only pulls the puncher off balance. The punches are listed in `docs/FIGHT_MOVES.md`.
+- **Ring**: ropes and corner posts (`BoxingRing`) close to the fighters, with no bench, crate or items.
+- **Record**: wins count under Boxing on the Stats page. The chosen fighting style isn't used or changed.
+- The numbers are first guesses. It can't be played online yet.
+
+### 1.13 Online 1v1
 Two players join the same best of three with a four-letter code. The code lives in `src/net`, `src/scenes/OnlineScene.ts`, `src/ui/OnlineLobby.ts` and `server/relay.ts`.
 
 - **How it stays in step**: each device runs the whole fight itself, and only controls are sent. A step runs once both players' controls for it have arrived (`LockstepSession`). The host picks one random seed for both, so chance-based moves match.
@@ -148,10 +159,10 @@ Two players join the same best of three with a four-letter code. The code lives 
 - Raise `GAME_VERSION` in `MatchConnection.ts` whenever fight rules or messages change, so old and new versions refuse to play each other.
 - Rules in `src/sim` must not use `Math.random`, or `Math.sin` and other functions that browsers may round differently. Use the fight's own `random` and the versions in `src/sim/math.ts`.
 
-### 1.13 Known Balance Work
+### 1.14 Known Balance Work
 - Every fighter now starts with `200` HP, doubled from `100` so rounds last long enough to earn and use auto combos. Longer rounds also leave more unspent Combat Points, so skill gains may need slowing.
 
-### 1.14 Four-Tier Enemy Rank Hierarchy (`ENEMY_RANKS`)
+### 1.15 Four-Tier Enemy Rank Hierarchy (`ENEMY_RANKS`)
 - **Grunt (`0.65×` HP, `0.35×` skill scale)**: Swarm fodder with telegraphed single strikes and low block frequency.
 - **Minion (`0.85×` HP, `0.60×` skill scale)**: Pack flankers using 2-hit chains and mid-zone blocks.
 - **Warrior (`1.00×` HP, `0.90×` skill scale)**: Combatants matching baseline Arena duelists.
@@ -161,6 +172,7 @@ Two players join the same best of three with a four-letter code. The code lives 
 
 ## 2. Later
 
+- **Story mode (coming soon)**: the planned main mode, with levels, a rival, a Skill stat for each style, styles to unlock, and MMA. The plan is in [Story mode](STORY_MODE.md).
 - **Widening arenas**: later Horde waves open up more of the notebook.
 - **Fuller Horde breaks**: several items to choose from, and changing style before the next waves.
 - **Ordinary weapons**, such as a staff, as an upgrade.

@@ -1,6 +1,6 @@
 import { GRAPPLE_MOVES } from '../data/gameDesign';
 import type { AimSpot, InputState, RightStickSector } from '../types';
-import { STYLES, type AiOption, type AiPlan } from '../data/styles';
+import { STYLES, type AiOption, type AiPlan, type GroundSlot } from '../data/styles';
 import type { Fighter } from '../sim/Fighter';
 import { ATTACK_SPECS } from '../sim/attackSpecs';
 import { neutralInput } from '../sim/input';
@@ -40,7 +40,7 @@ export class SparringAI {
   private specialDecisionTimerMs = 380;
   private comboFollowupMs = 0;
   /** Strikes still to come after the one just thrown. */
-  private followUps: readonly RightStickSector[] = [];
+  private followUps: readonly GroundSlot[] = [];
   private plan: AiPlan = STYLES.street.ai;
 
   private guardHoldMs = 0;
@@ -141,7 +141,7 @@ export class SparringAI {
     const dist = Math.abs(dx);
     const dirToOpponent = dx >= 0 ? 1 : -1;
 
-    // Hold standing block whenever opponent approaches or attacks so player can test high/mid guard & low sweep guard-break
+    // Holds a block whenever the opponent comes close, so the player can practice grabbing it or wearing it down
     if (
       dist <= 155 ||
       ((opponent.action === 'attack' || opponent.action === 'special') && dist <= 210)
@@ -379,7 +379,7 @@ export class SparringAI {
       this.phase !== 'retreat'
     ) {
       const opponentAirborne = !opponent.isGrounded && opponent.y < self.y - 45;
-      const opponentStandingGuard = opponent.action === 'block';
+      const isOpponentBlocking = opponent.action === 'block';
 
       if (opponentAirborne && dist <= 96 && this.random() < 0.5) {
         input.rightStickAttack = this.plan.antiAir;
@@ -389,10 +389,9 @@ export class SparringAI {
 
       const { close, closeRangePx, mid, midRangePx, midChance } = this.plan;
       if (dist <= closeRangePx) {
-        if (opponentStandingGuard && this.random() < 0.52) {
-          // A low sweep gets under a standing guard
-          input.crouchHeld = true;
-          input.rightStickAttack = 'low_sweep';
+        if (isOpponentBlocking && !self.styleSpec.fistsOnly && this.random() < 0.52) {
+          // Only a grab gets past a block
+          input.grabJustPressed = true;
           this.attackCooldownMs = 680 + this.random() * 320;
         } else {
           this.useOption(input, this.pick(close), self);
@@ -446,8 +445,8 @@ export class SparringAI {
   }
 
   private planFollowUps(
-    strikes: readonly RightStickSector[],
-    current: RightStickSector,
+    strikes: readonly GroundSlot[],
+    current: GroundSlot,
     self: Fighter,
   ): void {
     this.followUps = strikes;

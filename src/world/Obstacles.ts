@@ -220,6 +220,9 @@ export class ObstacleField {
   private render(timeMs: number): void {
     const g = this.graphics;
     g.clear();
+    if (this.state.isBare) {
+      return;
+    }
 
     this.drawPassThroughBench(g, 31);
 

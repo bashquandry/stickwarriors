@@ -25,10 +25,14 @@ export class Obstacles {
   public crateHp = CRATE_MAX_HP;
   public lastCrateHitMs = -1000;
 
+  /** True on a stage with no bench or crate. */
+  public readonly isBare: boolean;
+
   private readonly groundY: number;
   private dropCycleIndex = 0;
 
-  public constructor(config: StageConfig) {
+  public constructor(config: StageConfig, isBare = false) {
+    this.isBare = isBare;
     this.groundY = config.groundY;
   }
 
@@ -43,6 +47,9 @@ export class Obstacles {
     prevFeetY: number,
     feetY: number,
   ): number | null {
+    if (this.isBare) {
+      return null;
+    }
     const margin = halfWidth * 0.6;
     let bestTopY: number | null = null;
 
@@ -89,7 +96,7 @@ export class Obstacles {
     feetY: number,
     halfWidth: number,
   ): number {
-    if (this.crateHp <= 0) {
+    if (this.isBare || this.crateHp <= 0) {
       return nextX;
     }
 
@@ -111,7 +118,7 @@ export class Obstacles {
 
   /** Applies a strike to the crate, with a cooldown so one swing can't hit it on every step. */
   public hitTest(box: AttackBox, timeMs: number): CrateHit | null {
-    if (this.crateHp <= 0) {
+    if (this.isBare || this.crateHp <= 0) {
       return null;
     }
 

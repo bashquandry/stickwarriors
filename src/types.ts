@@ -74,7 +74,15 @@ export type AttackKind =
   | 'low_hammer'
   | 'long_hammer'
   | 'shadow_kick'
-  | 'tiger_tail';
+  | 'tiger_tail'
+  | 'lead_hook'
+  | 'overhand'
+  | 'body_jab'
+  | 'liver_shot'
+  | 'crane_wing'
+  | 'windmill_fist'
+  | 'iron_broom'
+  | 'butterfly_kick';
 
 /**
  * How a push or pull leaves its target off balance: dragged forward, or turned half around. They
@@ -104,7 +112,7 @@ export type FighterAction =
 
 /**
  * Close-range moves. Most are chosen while holding an opponent, depending on the style. The last
- * three start in other ways: next to an opponent stunned on the ground, or from a block.
+ * four start in other ways: next to an opponent stunned on the ground, or from a block.
  */
 export type GrappleMove =
   | 'headbutt'
@@ -119,12 +127,25 @@ export type GrappleMove =
   | 'shove'
   | 'spin_pull'
   | 'trip'
-  | 'flip'
+  | 'suplex'
+  | 'hip_throw'
+  | 'pull_trip'
+  | 'leg_throw'
+  | 'wrist_throw'
   | 'clinch_dump'
   | 'roll_throw'
   | 'ground_pound'
   | 'down_punch'
-  | 'catch_throw';
+  | 'head_smash'
+  | 'ground_stomp'
+  | 'catch_throw'
+  | 'arm_drag';
+
+/** Moves done to an opponent lying stunned on the ground. */
+export type GroundMove = Extract<
+  GrappleMove,
+  'ground_pound' | 'down_punch' | 'head_smash' | 'ground_stomp'
+>;
 
 /** The six choices in a hold, and in the air: high, middle or low, on the hit side or kick side. */
 export type AimSpot = 'hit_high' | 'hit_mid' | 'hit_low' | 'kick_high' | 'kick_mid' | 'kick_low';
@@ -142,10 +163,12 @@ export type RightStickSector =
   | 'lower_kick'
   | 'leg_kick'
   | 'low_sweep'
-  | 'stomp';
+  | 'stomp'
+  /** The style's own low kick, even while ducking, or a sweep in a style without one. */
+  | 'low_kick';
 
-export type FightingStyle = 'street' | 'muay_thai' | 'taekwondo' | 'karate' | 'capoeira' | 'kung_fu';
-export type GameMode = 'arena' | 'horde' | 'online';
+export type FightingStyle = 'street' | 'muay_thai' | 'taekwondo' | 'karate' | 'capoeira' | 'kung_fu' | 'boxing';
+export type GameMode = 'arena' | 'boxing' | 'horde' | 'online';
 export type SkillStat = 'speed' | 'strength' | 'endurance' | 'intuition';
 
 export interface SkillStats {

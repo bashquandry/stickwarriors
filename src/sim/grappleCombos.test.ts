@@ -3,6 +3,7 @@ import { BASE_MAX_HP, GRAPPLE_MOVES } from '../data/gameDesign';
 import { STYLE_IDS, STYLES } from '../data/styles';
 import type { AimSpot, FightingStyle, RightStickSector } from '../types';
 import { FightSim, type FightEvent } from './FightSim';
+import { seededRandom } from './random';
 import { addFighter, noLuck, press, run, STAGE } from './testHelpers';
 
 const GRAB = press({ grabJustPressed: true });
@@ -19,8 +20,8 @@ const landed = (events: FightEvent[]): string[] =>
   events.map((event) => (event.type === 'grapple' ? event.move : event.type));
 
 /** Two opponents close enough to grab each other. */
-function duel(style: FightingStyle = 'street') {
-  const sim = new FightSim(STAGE, { random: noLuck });
+function duel(style: FightingStyle = 'street', random = noLuck) {
+  const sim = new FightSim(STAGE, { random });
   const a = addFighter(sim, 'a', 1, -30, { style });
   return { sim, a, b: addFighter(sim, 'b', 2, 30) };
 }
@@ -39,7 +40,7 @@ describe('a hold', () => {
 
   it.each(choices)('$style does a $move from $spot', ({ style, sector, move }) => {
     const { sim, a, b } = holding(style);
-    const events = run(sim, move === 'flip' ? 34 : 36, { a: at(sector) });
+    const events = run(sim, 36, { a: at(sector) });
     expect(landed(events)).toEqual([move]);
     const { damage, keepsHold, isThrow } = GRAPPLE_MOVES[move];
     expect(b.hp).toBe(BASE_MAX_HP - damage);
@@ -63,7 +64,7 @@ describe('a hold', () => {
     const { sim, b } = holding();
     run(sim, 4, { a: at('straight_punch') });
     const events = run(sim, 60, { a: at('body_shot') });
-    expect(landed(events)).toEqual(['gut_punch', 'flip']);
+    expect(landed(events)).toEqual(['gut_punch', 'suplex']);
     expect(b.isFloored).toBe(true);
   });
 
@@ -100,13 +101,35 @@ describe('a hold', () => {
     expect(b.stumble).toBe('turned');
   });
 
-  it('throws in front when there is a wall behind', () => {
-    const { sim, a, b } = duel('taekwondo');
+  it('gives each style its own flip', () => {
+    const flips = STYLE_IDS.map((style) => STYLES[style].grapples.hit_low);
+    expect(new Set(flips).size).toBe(STYLE_IDS.length);
+  });
+
+  it.each(STYLE_IDS)('leaves the opponent in reach of a ground move after a %s flip', (style) => {
+    const { sim, a, b } = holding(style);
+    run(sim, 60, { a: at('low_punch') });
+    expect(b.isFloored).toBe(true);
+    expect(sim.canGrab(a)).toBe(true);
+  });
+
+  it.each(['suplex', 'roll_throw'] as const)('makes room for a %s with a wall behind', (move) => {
+    const { sim, a, b } = duel(move === 'suplex' ? 'street' : 'taekwondo');
     a.x = STAGE.worldLeft + 55;
     b.x = a.x + 60;
     run(sim, 18, { a: GRAB });
-    run(sim, 60, { a: at('stomp') });
-    expect(b.x).toBeGreaterThan(a.x + 60);
+    run(sim, 60, { a: at(move === 'suplex' ? 'low_punch' : 'stomp') });
+    expect(b.isFloored).toBe(true);
+    expect(b.x).toBeGreaterThanOrEqual(STAGE.worldLeft + 24);
+    expect(a.x - b.x).toBeGreaterThan(60);
+  });
+
+  it('leaves a tripped opponent lying with their head away from the attacker', () => {
+    const { sim, a, b } = holding('taekwondo');
+    run(sim, 60, { a: at('low_punch') });
+    expect(b.isFloored).toBe(true);
+    expect(b.x).toBeLessThan(a.x);
+    expect(b.facing).toBe(1);
   });
 });
 
@@ -155,7 +178,7 @@ describe('an opponent stunned on the ground', () => {
     run(sim, 32, { a: at('low_punch') });
     const events = run(sim, 70, { a: GRAB });
     expect(landed(events)).toEqual(['down_punch']);
-    expect(b.hp).toBe(BASE_MAX_HP - GRAPPLE_MOVES.flip.damage - GRAPPLE_MOVES.down_punch.damage);
+    expect(b.hp).toBe(BASE_MAX_HP - GRAPPLE_MOVES.hip_throw.damage - GRAPPLE_MOVES.down_punch.damage);
   });
 
   it('is let go at a knockout', () => {
@@ -164,5 +187,50 @@ describe('an opponent stunned on the ground', () => {
     expect(run(sim, 100, { a: GRAB })).toHaveLength(2);
     expect(b.action).toBe('ko');
     expect(a.action).toBe('idle');
+  });
+
+  /** Puts `b` on the ground, then grabs next to them from `offsetX` away. */
+  function finishFrom(offsetX: number, style: FightingStyle, pick: () => number) {
+    let random = noLuck;
+    const { sim, a, b } = duel(style, () => random());
+    run(sim, 18, { a: GRAB });
+    run(sim, 70, { a: at('stomp') });
+    expect(b.isFloored).toBe(true);
+    a.x = b.x + offsetX;
+    random = pick;
+    const before = b.hp;
+    const events = run(sim, 110, { a: GRAB });
+    return { a, b, events, damage: before - b.hp };
+  }
+
+  it.each(STYLE_IDS)('gets one of three moves at random in %s', (style) => {
+    const own = STYLES[style].groundMove;
+    const picked = [0, 0.4, 0.8].map((chance) => landed(finishFrom(40, style, () => chance).events));
+    expect(picked).toEqual([
+      ['head_smash', 'head_smash', 'head_smash'],
+      ['ground_stomp'],
+      own === 'ground_pound' ? [own, own, own, own] : [own],
+    ]);
+  });
+
+  it.each([-90, -30, 0, 30, 90])('is smashed or stomped from %d px away', (offsetX) => {
+    for (const [chance, damage] of [
+      [0, 3 * GRAPPLE_MOVES.head_smash.damage],
+      [0.4, GRAPPLE_MOVES.ground_stomp.damage],
+    ]) {
+      const result = finishFrom(offsetX, 'street', () => chance);
+      expect(result.damage).toBe(damage);
+      expect(result.a.action).toBe('idle');
+      expect(result.b.isFloored).toBe(false);
+    }
+  });
+
+  it('gets the same moves on both devices of an online match', () => {
+    const picks = (seed: number): string[] => {
+      const random = seededRandom(seed);
+      return Array.from({ length: 12 }, () => landed(finishFrom(40, 'street', random).events)[0]);
+    };
+    expect(picks(5)).toEqual(picks(5));
+    expect(new Set(picks(5)).size).toBe(3);
   });
 });
