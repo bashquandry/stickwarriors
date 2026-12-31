@@ -103,7 +103,7 @@ A tap or a hold on the center grabs at once, and the fighter keeps hold. While h
 
 - Light hits keep the hold, so they can be repeated. Throws, trips and big hits end it.
 - A hold lasts `1.1s` to `1.7s`, longest for Muay Thai. The held fighter presses anything to break free sooner. Values live in `HOLD` in `src/data/gameDesign.ts`.
-- Throws leave the opponent stunned on the ground for up to `2s`, and trips for `1.3s`. Ordinary strikes miss them there. A grab next to them starts a ground and pound, or karate's punch down.
+- Throws leave the opponent stunned on the ground for up to `2s`, and trips for `1.3s`. Ordinary strikes miss them there. A grab next to them picks one of three moves at random: a head smash, a stomp, or the style's own, which is a ground and pound or a punch down.
 - While holding, tapping the center again does nothing.
 - With no room behind, a flip or roll throw lands the opponent in front instead.
 - Grabs beat blocking. They miss an opponent who is jumping, dodging, knocked down, in the middle of an auto combo, or already striking.

@@ -77,7 +77,7 @@ export interface StyleSpec {
   grapples: Readonly<Record<AimSpot, GrappleMove>>;
   /** How long a hold lasts, if the opponent does nothing to break it. */
   gripMs: number;
-  /** What a grab does next to an opponent lying stunned on the ground. */
+  /** The style's own move on an opponent lying stunned, picked as often as each shared one. */
   groundMove: 'ground_pound' | 'down_punch';
   /** Strike that answers a perfect block by itself. */
   counter?: AttackKind;
@@ -204,6 +204,8 @@ export const GRAPPLE_NAMES: Readonly<Record<GrappleMove, string>> = {
   roll_throw: 'Roll throw',
   ground_pound: 'Ground and pound',
   down_punch: 'Punch down',
+  head_smash: 'Head smash',
+  ground_stomp: 'Stomp on them',
   catch_throw: 'Catch and throw',
 };
 

@@ -1,4 +1,4 @@
-import { GRAPPLE_MOVES, PERFECT_BLOCK } from '../data/gameDesign';
+import { GRAPPLE_MOVES, isGroundMove, PERFECT_BLOCK } from '../data/gameDesign';
 import {
   penaltyForDamage,
   pointsForHit,
@@ -8,7 +8,7 @@ import type { AttackBox, GrappleMove, InputState, ItemSpawn, StageConfig } from 
 import { ATTACK_SPECS } from './attackSpecs';
 import { Fighter, type FighterOptions, type HitResult } from './Fighter';
 import { STEPS_PER_SEC, STEP_SEC } from './FixedStepper';
-import { GrappleSystem } from './GrappleSystem';
+import { chestOfFallen, GrappleSystem } from './GrappleSystem';
 import { neutralInput } from './input';
 import { clamp } from './math';
 import { Obstacles, type CrateHit } from './Obstacles';
@@ -91,6 +91,7 @@ export class FightSim {
     this.maxSeparation = options.maxSeparation ?? MAX_SEPARATION;
     this.obstacles = new Obstacles(stage);
     this.grapples = new GrappleSystem({
+      random: this.random,
       clampX: (fromX, toX, feetY) =>
         clamp(
           this.obstacles.clampHorizontal(fromX, toX, feetY, FIGHTER_COLLISION_HALF_WIDTH),
@@ -413,7 +414,7 @@ export class FightSim {
         pinned: !isLastHit,
       },
       // From the feet, so the body stays lying the same way when the attacker is right on top
-      move === 'ground_pound' || move === 'down_punch' ? victim.x + victim.facing * 10 : attacker.x,
+      isGroundMove(move) ? victim.x + victim.facing * 10 : attacker.x,
     );
     attacker.addCombatPoints(spec.combatPoints);
     victim.addCombatPoints(-penaltyForDamage(result.damageDealt));
@@ -531,8 +532,11 @@ function grappleHitPoint(
       return { x: victim.x, y: victim.y - 12 };
     case 'ground_pound':
     case 'down_punch':
+    case 'head_smash':
       // The head of someone lying down
       return { x: victim.x - victim.facing * 47, y: victim.y - 28 };
+    case 'ground_stomp':
+      return { x: chestOfFallen(victim), y: victim.y - 24 };
     case 'headbutt':
     case 'palm_strike':
     case 'face_knee':

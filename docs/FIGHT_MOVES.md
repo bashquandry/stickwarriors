@@ -69,6 +69,7 @@ Tap or hold the right stick's center up close to grab. The fighter then keeps ho
 | Grab next to an opponent lying stunned | Ground and pound | Ground and pound | Ground and pound | **Punch down** | Ground and pound | **Punch down** |
 | Longest hold | 1.3 s | 1.7 s | 1.2 s | 1.2 s | 1.1 s | 1.5 s |
 
+- Next to an opponent lying stunned, each grab picks at random from the move above, a [head smash and a stomp](#grapples).
 - The moves in bold end the hold. After the others, the fighter keeps hold and can pick again.
 - The arc over both heads shows how much grip is left. Each press by the held fighter takes `0.13` seconds off.
 - When the grip runs out, the two are pushed apart. The fighter who was holding is open for `0.22` seconds.
@@ -195,7 +196,7 @@ These are taekwondo's hit side. They do little damage, and make room or an openi
 | Snap kick | `snap_kick` | Karate: kick side, straight | `K` | Mid | 9 | 58 ms | Quick, and back on the ground fast. Chains early. |
 | Side kick | `side_kick` | Karate: kick side, below straight | None | Mid | 13 | 92 ms | Long, and pushes well back. |
 | Cut kick | `cut_kick` | Taekwondo: kick side, near the bottom, or hit side, bottom | `M`, `N` or `Ctrl`+`J` | Low | 6 | 50 ms | Stops someone stepping in. The front foot stays up afterwards. Chains early. |
-| Foot sweep | `foot_sweep` | Karate: kick side, near the bottom | `M` or `N` | Low | 7 | 98 ms | Knocks them down, stunned for up to `1` second. Grab next to them to punch down. |
+| Foot sweep | `foot_sweep` | Karate: kick side, near the bottom | `M` or `N` | Low | 7 | 98 ms | Knocks them down, stunned for up to `1` second. Grab next to them to finish them on the ground. |
 | Handstand kick | `handstand_kick` | Capoeira: kick side, straight | `K` | Mid | 10 | 78 ms | Upside down on one hand. Chains early. |
 | Crescent kick | `crescent_kick` | Capoeira: kick side, top | `W`+`K` | High | 12 | 96 ms | A full turn on one foot. Chains early. |
 | Compass kick | `compass_kick` | Capoeira: kick side, between high and straight | `O` | High | 14 | 132 ms | Hands on the floor while the heel wheels over the top. Ducks under high attacks. |
@@ -260,12 +261,14 @@ Tap or hold the right stick's center to grab, or press `G`. While holding, use t
 | Trip | `trip` | Kick side, low | 10 | Puts them down, stunned for up to `1.3` seconds. |
 | Roll throw | `roll_throw` | Kick side, low | 18 | Throws them behind you, then they lie stunned for up to `2` seconds. |
 
-These come from a grab next to an opponent who is lying stunned:
+These come from a grab next to an opponent who is lying stunned. Each grab picks one of three at random: the head smash, the stomp, or the style's own move.
 
 | Move | Code name | Style | Damage | Effect |
 | :--- | :--- | :--- | ---: | :--- |
 | Ground and pound | `ground_pound` | Every style except Karate and Kung Fu | 4 × 5 | Four punches from on top. |
 | Punch down | `down_punch` | Karate and Kung Fu | 17 | One big punch. |
+| Head smash | `head_smash` | Every style | 3 × 7 | Lifts their head and slams it into the ground three times. |
+| Stomp on them | `ground_stomp` | Every style | 18 | Walks up and stomps on their chest, from either side. |
 
 Computer opponents use all of these, and break out of holds.
 
