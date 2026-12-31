@@ -30,7 +30,8 @@ Every round asks the player to balance immediate tactical power against permanen
   - **Buttons**, by their Xbox names: clicking the left stick in, `LT` or `A` jumps; clicking the right stick in, `RT` or `Y` grabs; `X` hit, `B` kick, `LB` dodge, `Menu` opens the menu. Block and auto combo have no button by default, as they are down and up on the right stick. The D-pad moves too. Holding the left stick up or down aims `X` and `B` high or low.
   - **An attack waits until the right stick is nearly at the rim**, so a flick lands on the angle that was meant.
   - **Menus** (`src/ui/GamepadMenu.ts`): left stick or D-pad to move, `A` to pick, `B` to go back, `LB` and `RB` to change tab. An online join code still has to be typed.
-  - Controllers the browser doesn't recognize get the most common USB layout. **Settings > Change buttons** sets what each button does, except the menu button. The defaults are in `src/data/padButtons.ts`.
+  - 8BitDo controllers work in any mode. Their other modes number the buttons differently from Xbox mode, so they have their own layout, by the letters printed on them.
+  - Other controllers the browser doesn't recognize get the most common USB layout. **Settings > Change buttons** sets what each button does, except the menu button. The defaults are in `src/data/padButtons.ts`.
 - **Special-Ready Flames**: hand-drawn flames surround any fighter with an auto combo ready.
 - **Menu** (`src/ui/MainMenu.ts`): four short pages behind tabs, each fitting a phone without scrolling. It opens by itself until a player has started a fight from it.
   - **Fighter**: ink, headgear, head and armor, with a live drawing of the fighter.

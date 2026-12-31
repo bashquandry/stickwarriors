@@ -55,6 +55,25 @@ const GENERIC_BUTTONS: ButtonMap = { ...STANDARD_BUTTONS, west: 0, south: 1, eas
 
 const STICK_NAMES = { l3: 'Left stick click', r3: 'Right stick click' } as const;
 
+/**
+ * The order 8BitDo controllers use outside their Xbox mode, shared by others with 15 or more
+ * buttons. It leaves gaps at 2, 5 and 12. The letters are printed in different places on different
+ * models, so this goes by letter: south is A, east is B, west is X and north is Y.
+ */
+const LETTER_BUTTONS: ButtonMap = {
+  south: 0,
+  east: 1,
+  west: 3,
+  north: 4,
+  l1: 6,
+  r1: 7,
+  l2: 8,
+  r2: 9,
+  start: 11,
+  l3: 13,
+  r3: 14,
+};
+
 export const XBOX_NAMES: ButtonNames = {
   south: 'A',
   east: 'B',
@@ -79,6 +98,15 @@ const PLAYSTATION_NAMES: ButtonNames = {
   r2: 'R2',
   start: 'Options',
   ...STICK_NAMES,
+};
+
+const LETTER_NAMES: ButtonNames = {
+  ...PLAYSTATION_NAMES,
+  south: 'A',
+  east: 'B',
+  west: 'X',
+  north: 'Y',
+  start: 'Start',
 };
 
 /** Generic controllers have numbers printed on them, counted from 1. */
@@ -107,22 +135,66 @@ function isDown(pad: PadSource, index: number): boolean {
   return (pad.buttons[index]?.value ?? 0) > GAMEPAD.pressedAt;
 }
 
-function readLeftStick(pad: PadSource): StickPosition {
+/** Which buttons a controller has where, and what is printed on them. */
+function describe(pad: PadSource): { map: ButtonMap; names: ButtonNames } {
   if (pad.mapping === 'standard') {
-    const x = Number(isDown(pad, D_PAD.right)) - Number(isDown(pad, D_PAD.left));
-    const y = Number(isDown(pad, D_PAD.down)) - Number(isDown(pad, D_PAD.up));
-    if (x !== 0 || y !== 0) {
-      const length = Math.hypot(x, y);
-      return { x: x / length, y: y / length };
-    }
+    return { map: STANDARD_BUTTONS, names: isPlayStation(pad.id) ? PLAYSTATION_NAMES : XBOX_NAMES };
   }
-  return cleanStick(pad.axes[0] ?? 0, pad.axes[1] ?? 0);
+  if (/2dc8|8bitdo/i.test(pad.id) || pad.buttons.length >= 15) {
+    return { map: LETTER_BUTTONS, names: LETTER_NAMES };
+  }
+  return { map: GENERIC_BUTTONS, names: NUMBER_NAMES };
 }
 
-function readRightStick(pad: PadSource): StickPosition {
-  // Unrecognized controllers with six or more axes report the right stick on Z and Rz
-  const isSpread = pad.mapping !== 'standard' && pad.axes.length >= 6;
-  return cleanStick(pad.axes[2] ?? 0, pad.axes[isSpread ? 5 : 3] ?? 0);
+/** The D-pad of an unrecognized controller is one axis: eighths of a turn clockwise from up. */
+const HAT_AXIS = 9;
+
+function readDPad(pad: PadSource): StickPosition | null {
+  if (pad.mapping !== 'standard') {
+    const eighths = ((pad.axes[HAT_AXIS] ?? 0) + 1) * 3.5;
+    const isPressed = eighths > -0.1 && eighths < 7.1 && Math.abs(eighths - Math.round(eighths)) < 0.1;
+    const angle = (Math.round(eighths) * Math.PI) / 4;
+    return isPressed ? { x: Math.sin(angle), y: -Math.cos(angle) } : null;
+  }
+  const x = Number(isDown(pad, D_PAD.right)) - Number(isDown(pad, D_PAD.left));
+  const y = Number(isDown(pad, D_PAD.down)) - Number(isDown(pad, D_PAD.up));
+  const length = Math.hypot(x, y);
+  return length > 0 ? { x: x / length, y: y / length } : null;
+}
+
+/**
+ * Finds the right stick. Unrecognized controllers put it on one of three pairs of axes, and may
+ * have triggers on the others. A trigger rests at one end, and a stick in the middle.
+ */
+class RightStickFinder {
+  private static readonly PAIRS = [
+    [2, 5],
+    [3, 4],
+    [2, 3],
+  ] as const;
+
+  private readonly pairs: ReadonlyArray<readonly [number, number]>;
+  private readonly hasMoved = new Set<number>();
+
+  /** @param pad The controller when it was first used, with its sticks most likely at rest. */
+  public constructor(pad: PadSource) {
+    const isStick = (axis: number): boolean => Math.abs(pad.axes[axis] ?? 1) < 0.5;
+    const possible = RightStickFinder.PAIRS.filter(([x, y]) => isStick(x) && isStick(y));
+    this.pairs = pad.mapping === 'standard' || possible.length === 0 ? [[2, 3]] : possible;
+  }
+
+  public read(pad: PadSource): StickPosition {
+    for (const axis of [2, 3, 4, 5]) {
+      if (Math.abs(pad.axes[axis] ?? 0) > 0.5) {
+        this.hasMoved.add(axis);
+      }
+    }
+    // Axes a controller doesn't have never move, so the pair that moved most is the stick
+    const moved = ([x, y]: readonly [number, number]): number =>
+      Number(this.hasMoved.has(x)) + Number(this.hasMoved.has(y));
+    const [x, y] = this.pairs.reduce((best, pair) => (moved(pair) > moved(best) ? pair : best));
+    return cleanStick(pad.axes[x] ?? 0, pad.axes[y] ?? 0);
+  }
 }
 
 /**
@@ -134,6 +206,8 @@ export class GamepadReader {
   private index: number | null = null;
   private held: ReadonlySet<PadButton> = new Set();
   private notice: string | null = null;
+  private map: ButtonMap = STANDARD_BUTTONS;
+  private rightStick: RightStickFinder | null = null;
 
   /** The names printed on the buttons of the controller in use, or null without one. */
   public buttonNames: ButtonNames | null = null;
@@ -159,12 +233,10 @@ export class GamepadReader {
     if (isNew) {
       pad = other;
       this.index = other.index;
-      this.buttonNames =
-        other.mapping !== 'standard'
-          ? NUMBER_NAMES
-          : isPlayStation(other.id)
-            ? PLAYSTATION_NAMES
-            : XBOX_NAMES;
+      const { map, names } = describe(other);
+      this.map = map;
+      this.buttonNames = names;
+      this.rightStick = new RightStickFinder(other);
       this.notice = 'Controller ready';
     }
 
@@ -178,16 +250,20 @@ export class GamepadReader {
       return null;
     }
 
-    const map = pad.mapping === 'standard' ? STANDARD_BUTTONS : GENERIC_BUTTONS;
     const held = new Set<PadButton>();
-    for (const [button, index] of Object.entries(map) as [PadButton, number][]) {
+    for (const [button, index] of Object.entries(this.map) as [PadButton, number][]) {
       if (isDown(pad, index)) {
         held.add(button);
       }
     }
     const pressed = new Set(isNew ? [] : [...held].filter((button) => !this.held.has(button)));
     this.held = held;
-    return { left: readLeftStick(pad), right: readRightStick(pad), held, pressed };
+    return {
+      left: readDPad(pad) ?? cleanStick(pad.axes[0] ?? 0, pad.axes[1] ?? 0),
+      right: this.rightStick?.read(pad) ?? { x: 0, y: 0 },
+      held,
+      pressed,
+    };
   }
 
   /** Returns news for the player once, such as a controller being unplugged. */

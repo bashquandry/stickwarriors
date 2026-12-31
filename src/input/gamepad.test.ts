@@ -55,13 +55,57 @@ describe('GamepadReader', () => {
 
   it('finds the sticks and buttons of a generic USB controller', () => {
     const { show, reader } = setUp();
-    const generic = { mapping: '' as const, id: 'USB Joystick', axes: [0, 0, -1, 0, 0, 0] };
-    show(pad({ ...generic, down: [0] }));
-    show(pad(generic));
-    const frame = show(pad({ ...generic, down: [1] }));
+    const showGeneric = (axes: number[], down: number[]) => {
+      const { buttons, ...rest } = pad({ mapping: '', id: 'USB Joystick', axes, down });
+      return show({ ...rest, buttons: buttons.slice(0, 12) });
+    };
+    showGeneric([0, 0, 0, 0, 0, 0], [0]);
+    showGeneric([0, 0, 0, 0, 0, 0], []);
+    const frame = showGeneric([0, 0, -1, 0, 0, 0], [1]);
     expect(frame?.right).toEqual({ x: -1, y: 0 });
     expect(frame?.pressed.has('south')).toBe(true);
     expect(reader.buttonNames?.south).toBe('2');
+  });
+
+  describe('an 8BitDo controller outside its Xbox mode', () => {
+    const REST = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1.29];
+    const bitdo = { mapping: '' as const, id: '8BitDo Pro 2 (Vendor: 2dc8 Product: 6003)', axes: REST };
+
+    it.each([
+      [9, 'r2'],
+      [8, 'l2'],
+      [13, 'l3'],
+      [14, 'r3'],
+      [11, 'start'],
+      [0, 'south'],
+      [4, 'north'],
+    ] as const)('reads button %i as %s', (index, button) => {
+      const { show } = setUp();
+      show(pad({ ...bitdo, down: [6] }));
+      show(pad(bitdo));
+      expect([...(show(pad({ ...bitdo, down: [index] }))?.pressed ?? [])]).toEqual([button]);
+    });
+
+    it('reads its D-pad', () => {
+      const { show } = setUp();
+      expect(show(pad({ ...bitdo, down: [0] }))?.left).toEqual({ x: 0, y: 0 });
+      const left = show(pad({ ...bitdo, axes: REST.with(9, 5 / 7) }))?.left;
+      expect(left?.x).toBeCloseTo(-1);
+      expect(left?.y).toBeCloseTo(0);
+    });
+
+    it.each([
+      ['Z and Rz', [2, 5], []],
+      ['Rx and Ry, with triggers on Z and Rz', [3, 4], [2, 5]],
+      ['Rx and Ry, with no triggers', [3, 4], []],
+      ['the third and fourth axis, with triggers after them', [2, 3], [4, 5]],
+    ] as const)('finds the right stick on %s', (_, [x, y], triggers) => {
+      const { show } = setUp();
+      const rest = triggers.reduce<number[]>((axes, axis) => axes.with(axis, -1), REST);
+      expect(show(pad({ ...bitdo, axes: rest, down: [0] }))?.right).toEqual({ x: 0, y: 0 });
+      expect(show(pad({ ...bitdo, axes: rest.with(y, -1) }))?.right).toEqual({ x: 0, y: -1 });
+      expect(show(pad({ ...bitdo, axes: rest.with(x, 1) }))?.right).toEqual({ x: 1, y: 0 });
+    });
   });
 
   it('notices when the controller is unplugged', () => {
