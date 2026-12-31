@@ -49,8 +49,8 @@ Implemented in `src/progression/CombatPoints.ts` and `src/sim/Fighter.ts`:
 - **Earning & Losing CP**:
   - Clean physical strikes award base move points (`jab: 6`, `cross: 8`, `front_kick: 9`, `low_sweep: 9`, `air_kick: 10`, `uppercut: 11`, `high_kick: 11`) plus `+3 × (comboCount - 1)` combo momentum.
   - **Input memory**: one attack press made during another move (or during hitstop) is remembered and plays as soon as that move allows. Light strikes chain early; heavier strikes play the next move when they finish.
-  - **Blocking**: a manual block stops 90% of hit damage and an Intuition Auto-Guard stops 70%, so timing a block yourself is always at least as good. Blocks show no text.
-  - **Perfect block**: a manual block raised within `150ms` of a hit landing takes no damage, staggers the attacker for `420ms`, and earns `+8 CP`. The AI rival cannot perfect block.
+  - **Blocking**: a manual block stops 90% of hit damage and an Intuition Auto-Guard stops 70%, so timing a block yourself is always at least as good. It works against every strike, high or low, until the guard wears out. Then it breaks and leaves the fighter open for `700ms` (`GUARD` in `src/data/gameDesign.ts`). Blocks show no text until then.
+  - **Perfect block**: a manual block pressed as the attack is being thrown takes no damage, grabs the leg or arm, takes the attacker to the ground and earns `+8 CP`. A block that was already up is an ordinary block. The AI rival cannot perfect block.
   - Attacking into a block still awards `+1 CP` chip pressure; executing a clean block awards the defender `+3 CP`.
   - Taking unblocked damage deducts `round(damage × 1.2)` CP, rewarding clean defense when banking for Skill Points.
   - Auto combos spend meter or a stored charge, and earn `0 CP`.

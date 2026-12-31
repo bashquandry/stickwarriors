@@ -141,7 +141,7 @@ export class SparringAI {
     const dist = Math.abs(dx);
     const dirToOpponent = dx >= 0 ? 1 : -1;
 
-    // Hold standing block whenever opponent approaches or attacks so player can test high/mid guard & low sweep guard-break
+    // Holds a block whenever the opponent comes close, so the player can practice grabbing it or wearing it down
     if (
       dist <= 155 ||
       ((opponent.action === 'attack' || opponent.action === 'special') && dist <= 210)
@@ -379,7 +379,7 @@ export class SparringAI {
       this.phase !== 'retreat'
     ) {
       const opponentAirborne = !opponent.isGrounded && opponent.y < self.y - 45;
-      const opponentStandingGuard = opponent.action === 'block';
+      const isOpponentBlocking = opponent.action === 'block';
 
       if (opponentAirborne && dist <= 96 && this.random() < 0.5) {
         input.rightStickAttack = this.plan.antiAir;
@@ -389,10 +389,9 @@ export class SparringAI {
 
       const { close, closeRangePx, mid, midRangePx, midChance } = this.plan;
       if (dist <= closeRangePx) {
-        if (opponentStandingGuard && this.random() < 0.52) {
-          // A low sweep gets under a standing guard
-          input.crouchHeld = true;
-          input.rightStickAttack = 'low_sweep';
+        if (isOpponentBlocking && this.random() < 0.52) {
+          // Only a grab gets past a block
+          input.grabJustPressed = true;
           this.attackCooldownMs = 680 + this.random() * 320;
         } else {
           this.useOption(input, this.pick(close), self);

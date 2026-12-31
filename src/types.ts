@@ -104,7 +104,7 @@ export type FighterAction =
 
 /**
  * Close-range moves. Most are chosen while holding an opponent, depending on the style. The last
- * three start in other ways: next to an opponent stunned on the ground, or from a block.
+ * four start in other ways: next to an opponent stunned on the ground, or from a block.
  */
 export type GrappleMove =
   | 'headbutt'
@@ -124,7 +124,8 @@ export type GrappleMove =
   | 'roll_throw'
   | 'ground_pound'
   | 'down_punch'
-  | 'catch_throw';
+  | 'catch_throw'
+  | 'arm_drag';
 
 /** The six choices in a hold, and in the air: high, middle or low, on the hit side or kick side. */
 export type AimSpot = 'hit_high' | 'hit_mid' | 'hit_low' | 'kick_high' | 'kick_mid' | 'kick_low';

@@ -39,21 +39,44 @@ export const BLOCK_DAMAGE_TAKEN = {
 } as const;
 
 /**
- * A perfect block is a manual block raised just before the hit lands.
- * It takes no damage and staggers the attacker long enough for a counterattack.
+ * How long a manual block holds up. Each blocked hit wears the guard down by `hitCost` plus the
+ * hit's damage, and it comes back after a pause. These numbers are first guesses.
  */
+export const GUARD = {
+  max: 100,
+  hitCost: 6,
+  /** Below this, more and more damage gets through, up to `weakDamageTaken`. */
+  weakBelow: 50,
+  /** No more than an automatic block lets through, so blocking by hand is never worse. */
+  weakDamageTaken: BLOCK_DAMAGE_TAKEN.auto,
+  /** How long a fighter is wide open once the guard breaks. */
+  breakOpenMs: 700,
+  /** What the guard restarts at after breaking, so blocking works again but doesn't last. */
+  afterBreak: 40,
+  recoverDelayMs: 900,
+  recoverPerSec: 26,
+  /** Slower while still blocking, so hiding behind a block forever doesn't work. */
+  recoverPerSecBlocking: 10,
+} as const;
+
 /** Extra damage taken by a fighter who has been pulled or turned off balance. */
 export const OFF_BALANCE_DAMAGE = 1.25;
 
+/**
+ * A perfect block is a manual block pressed while the attack is being thrown. It grabs the leg or arm
+ * and takes the attacker to the ground. A block that was already up is just a block.
+ */
 export const PERFECT_BLOCK = {
+  /** Counts this long before the hit, even if the attack hadn't started yet. Quick jabs need it. */
   windowMs: 150,
+  /** For slow or flying attacks it counts from the start of the swing, but no longer than this. */
+  maxWindowMs: 400,
   /** Minimum time between block presses that can be perfect, so tapping block isn't rewarded. */
   retryMs: 400,
-  staggerMs: 420,
   combatPoints: 8,
 } as const;
 
-/** Catching a kick while blocking, and throwing the kicker back. Each style has its own chance. */
+/** Catching a kick with a block, and throwing the kicker back. */
 export const KICK_CATCH = {
   /** Distance the kicker is held at before the throw. */
   holdGapPx: 80,
@@ -61,6 +84,14 @@ export const KICK_CATCH = {
   holdShare: 0.42,
   throwDistancePx: 190,
   throwHeightPx: 44,
+} as const;
+
+/** Catching a punching arm with a block, and pulling the puncher down over it. */
+export const ARM_DRAG = {
+  /** Share of the time before landing spent stretching the arm out. The rest is the fall. */
+  holdShare: 0.36,
+  landDistancePx: 88,
+  heightPx: 26,
 } as const;
 
 /** Attack power left while the matching limb is hurt: a limp for kicks, a numb arm for punches. */
@@ -395,6 +426,21 @@ export const GRAPPLE_MOVES: Record<GrappleMove, GrappleMoveSpec> = {
     knocksDown: true,
     isThrow: true,
     callout: 'THROWN!',
+  },
+  arm_drag: {
+    tier: 1,
+    damage: 10,
+    stunDamage: 0,
+    knockbackX: 60,
+    knockbackY: -90,
+    hitstunMs: 700,
+    strikeAtMs: 500,
+    durationMs: 700,
+    limb: 'arm',
+    combatPoints: 10,
+    knocksDown: true,
+    isThrow: true,
+    callout: 'PULLED DOWN!',
   },
 };
 

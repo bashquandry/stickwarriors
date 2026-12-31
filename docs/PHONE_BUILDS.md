@@ -50,7 +50,7 @@ Use the installed app on a real phone, and include the oldest phone you want to 
 - [ ] Slide each thumb off its stick and back. The move continues, and letting go returns to neutral.
 - [ ] Swipe in from every edge while fighting. The game doesn't close or switch apps on the first swipe.
 - [ ] A punch appears to start as soon as you tap. Film it in slow motion if you are unsure: under about 100 ms feels immediate.
-- [ ] A quick block still earns a perfect block (150 ms before the hit).
+- [ ] Pressing block as an attack is thrown grabs it and takes the attacker down.
 - [ ] On Android, back opens the menu and pauses the fight, and back again closes the menu.
 
 **Speed**

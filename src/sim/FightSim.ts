@@ -4,7 +4,7 @@ import {
   pointsForHit,
   pointsForSuccessfulBlock,
 } from '../progression/CombatPoints';
-import type { AttackBox, GrappleMove, InputState, ItemSpawn, StageConfig } from '../types';
+import type { AttackBox, AttackKind, GrappleMove, InputState, ItemSpawn, StageConfig } from '../types';
 import { ATTACK_SPECS } from './attackSpecs';
 import { Fighter, type FighterOptions, type HitResult } from './Fighter';
 import { STEPS_PER_SEC, STEP_SEC } from './FixedStepper';
@@ -21,6 +21,8 @@ const STAGE_INNER_MARGIN = 50;
 const FIGHTER_COLLISION_HALF_WIDTH = 18;
 const MIN_BODY_GAP = 38;
 const SPEED_BOOST_MS = 6500;
+/** How far past a strike's reach a blocking fighter starts shaping its guard. */
+const GUARD_READ_PX = 60;
 
 /** Things that happened during a step, for effects, sound and scoring. */
 export type FightEvent =
@@ -45,8 +47,8 @@ export type FightEvent =
       x: number;
       y: number;
     }
-  /** A blocked kick was caught. The throw that follows is a 'grapple' event. */
-  | { type: 'kick_caught'; catcher: Fighter; kicker: Fighter; x: number; y: number }
+  /** A blocked kick or punch was caught. The takedown that follows is a 'grapple' event. */
+  | { type: 'caught'; catcher: Fighter; target: Fighter; x: number; y: number }
   /** Someone was locked in a hold, or got out of one. */
   | { type: 'hold'; attacker: Fighter; victim: Fighter; change: 'start' | 'broken' }
   | { type: 'crate'; attacker: Fighter; hit: CrateHit }
@@ -243,6 +245,9 @@ export class FightSim {
       return;
     }
     this.grapples.update(STEP_SEC * 1000, turnOrder);
+    for (const fighter of this.fighters) {
+      this.shapeGuard(fighter);
+    }
     for (const fighter of turnOrder) {
       this.strikeCrate(fighter);
     }
@@ -393,6 +398,7 @@ export class FightSim {
     isLastHit: boolean,
   ): void {
     const spec = GRAPPLE_MOVES[move];
+    const isTakedown = move === 'catch_throw' || move === 'arm_drag';
     const { x, y } = grappleHitPoint(attacker, victim, move);
     const result = victim.receiveHit(
       {
@@ -407,7 +413,7 @@ export class FightSim {
         knockbackY: spec.knockbackY,
         hitstunMs: spec.hitstunMs,
         stunDamage: spec.stunDamage,
-        floorStunMs: spec.floorStunMs,
+        floorStunMs: isTakedown ? attacker.styleSpec.takedownStunMs : spec.floorStunMs,
         stumble: spec.stumble,
         knocksDown: spec.knocksDown,
         pinned: !isLastHit,
@@ -429,7 +435,7 @@ export class FightSim {
     const strikes = this.fighters
       .map((fighter) => this.findStrike(fighter))
       .filter((strike) => strike !== null)
-      .filter((strike) => !this.tryCatchKick(strike));
+      .filter((strike) => !this.tryTakeDown(strike) && !this.tryCatchKick(strike));
 
     // Each stage finishes for everyone before the next, so no fighter's turn comes first
     for (const { attacker } of strikes) {
@@ -446,10 +452,6 @@ export class FightSim {
       .filter(({ result }) => result.landed || result.blocked);
 
     for (const { attacker, defender, attack, combo, result } of landed) {
-      if (result.perfectBlock) {
-        defender.addCombatPoints(PERFECT_BLOCK.combatPoints);
-        continue;
-      }
       if (!attack.combo) {
         attacker.addCombatPoints(pointsForHit(attack.kind, combo, result.blocked));
       }
@@ -460,11 +462,14 @@ export class FightSim {
     for (const { attacker, defender, attack, result, x, y } of landed) {
       const heavy = attack.damage >= 10 || ATTACK_SPECS[attack.kind].damage >= 10;
       attacker.noteStrikeResult(!result.blocked);
-      if (result.perfectBlock) {
-        attacker.stagger(PERFECT_BLOCK.staggerMs, attacker.x < defender.x ? -1 : 1);
-        defender.counterAttack();
-        this.freeze(0.08);
-      } else if (result.blocked) {
+      if (result.blocked) {
+        // An automatic block goes up too late to have seen it coming
+        if (result.autoBlocked) {
+          defender.readyGuard(attack.kind);
+        }
+        if (result.guardBroken) {
+          this.freeze(0.08);
+        }
         if (!result.autoBlocked && defender.styleSpec.hasIronArms && ATTACK_SPECS[attack.kind].limb === 'arm') {
           attacker.numbArm();
           result.numbedAttacker = true;
@@ -474,6 +479,31 @@ export class FightSim {
         this.freeze(result.stunned ? 0.095 : attack.combo === 'finisher' ? 0.14 : heavy ? 0.052 : 0.022);
       }
       this.events.push({ type: 'strike', attacker, defender, attack, result, heavy, x, y });
+    }
+  }
+
+  /** Turns a block toward the closest strike on its way, so it is drawn meeting it. */
+  private shapeGuard(defender: Fighter): void {
+    if (defender.action !== 'block') {
+      return;
+    }
+    let closest: AttackKind | null = null;
+    let closestDistance = Infinity;
+    for (const attacker of this.fighters) {
+      const kind = attacker.team === defender.team ? undefined : attacker.currentAttack?.kind;
+      if (kind === undefined || attacker.hasConnectedCurrentAttack()) {
+        continue;
+      }
+      const { reach, startupMs, activeMs } = ATTACK_SPECS[kind];
+      const distance = Math.abs(attacker.x - defender.x);
+      const isOver = attacker.isGrounded && attacker.currentAttack!.elapsedMs > startupMs + activeMs;
+      if (!isOver && distance < reach + GUARD_READ_PX && distance < closestDistance) {
+        closest = kind;
+        closestDistance = distance;
+      }
+    }
+    if (closest) {
+      defender.readyGuard(closest);
     }
   }
 
@@ -504,6 +534,18 @@ export class FightSim {
     return closest;
   }
 
+  /** A perfect block grabs whatever it was hit with and takes the attacker to the ground. */
+  private tryTakeDown({ attacker, defender, attack, x, y }: Strike): boolean {
+    if (!defender.isPerfectBlock(attacker.strikeMs)) {
+      return false;
+    }
+    this.grapples.takeDown(defender, attacker, ATTACK_SPECS[attack.kind].limb);
+    defender.addCombatPoints(PERFECT_BLOCK.combatPoints);
+    this.freeze(0.08);
+    this.events.push({ type: 'caught', catcher: defender, target: attacker, x, y });
+    return true;
+  }
+
   private tryCatchKick({ attacker, defender, attack, x, y }: Strike): boolean {
     const isCaught =
       defender.canCatchKick(attack.kind) &&
@@ -511,7 +553,7 @@ export class FightSim {
       this.grapples.tryCatchKick(defender, attacker);
     if (isCaught) {
       this.freeze(0.07);
-      this.events.push({ type: 'kick_caught', catcher: defender, kicker: attacker, x, y });
+      this.events.push({ type: 'caught', catcher: defender, target: attacker, x, y });
     }
     return isCaught;
   }
@@ -528,6 +570,7 @@ function grappleHitPoint(
     case 'roll_throw':
     case 'trip':
     case 'catch_throw':
+    case 'arm_drag':
       return { x: victim.x, y: victim.y - 12 };
     case 'ground_pound':
     case 'down_punch':
