@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import type { AttackKind, AvatarAppearance, FightingStyle } from '../types';
-import { defaultAppearance, GRAPPLE, GRAPPLE_MOVES, KICK_CATCH } from '../data/gameDesign';
+import { defaultAppearance, GRAPPLE, GRAPPLE_MOVES, HOLD, KICK_CATCH } from '../data/gameDesign';
 import { SketchGraphics } from '../rendering/SketchGraphics';
 import { ATTACK_SPECS } from '../sim/attackSpecs';
 import {
@@ -11,6 +11,8 @@ import {
   Fighter,
 } from '../sim/Fighter';
 import { clamp, lerp } from '../sim/math';
+import { GET_UP_AT } from '../sim/GrappleSystem';
+import { THROW_PATHS, throwFlight } from '../sim/throwPaths';
 
 interface Vec2 {
   x: number;
@@ -2728,22 +2730,99 @@ export class StickFighter implements AfterimageListener {
           frontFootTarget = { x: lerp(20, 17, drive), y: lerp(0, -40, drive) };
           frontHandTarget = { x: 40, y: lerp(-106, -92, drive) };
           backHandTarget = { x: 36, y: lerp(-92, -84, drive) };
-        } else if (move === 'flip') {
-          // Hands follow the opponent up and over the shoulder
-          const sweep = -0.1 - windup * Math.PI * 0.95;
-          const reach = 40 * settle;
-          hipY = -62 + Math.sin(windup * Math.PI) * 12;
-          shoulderX = lerp(12, -16, windup) * settle;
-          shoulderY = -97 + windup * 12 * settle;
-          headOffsetX = lerp(3, -7, windup) * settle;
+        } else if (move === 'suplex') {
+          // Hugs them around the waist, arches over backward with them, and lands flat on the back
+          const grip = clamp(windup / 0.28, 0, 1);
+          const { flight, risePx } = throwFlight(move, windup);
+          const arch = flight * flight * (3 - 2 * flight);
+          const rise = clamp((recovery - GET_UP_AT) / (1 - GET_UP_AT), 0, 1);
+          const down = arch * (1 - rise);
+          const lean = lerp(0.35 * grip, -Math.PI * 0.5, arch) * (1 - rise);
+          hipX = lerp(4 + grip * 8, -6, down);
+          hipY = -60 + grip * 9 * (1 - down) - Math.sin(flight * Math.PI) * 8 + 47 * down * down;
+          shoulderX = hipX + Math.sin(lean) * 37;
+          shoulderY = hipY - Math.cos(lean) * 37;
+          headOffsetX = Math.sin(lean * 1.12) * 19;
+          headOffsetY = Math.min(-3, -Math.cos(lean * 1.12) * 19);
+          frontFootTarget = { x: lerp(24, 42, down * down), y: -Math.sin(flight * Math.PI) * 5 };
+          backFootTarget = { x: lerp(-14, 30, down * down), y: 0 };
+          // The arms stay around them until they land
+          const heldX = lerp(HOLD.gapPx, THROW_PATHS.suplex.landsPx, flight) - 6;
+          const letGo = clamp(recovery / 0.35, 0, 1);
           frontHandTarget = {
-            x: shoulderX + Math.cos(sweep) * reach + 24 * recovery,
-            y: shoulderY + Math.sin(sweep) * reach,
+            x: lerp(heldX, shoulderX + 24, letGo),
+            y: lerp(Math.min(-6, -66 - risePx), shoulderY + 10 * rise, letGo),
           };
           backHandTarget = {
-            x: shoulderX + Math.cos(sweep - 0.25) * reach * 0.86 + 12 * recovery,
-            y: shoulderY + Math.sin(sweep - 0.25) * reach * 0.86,
+            x: lerp(heldX - 5, shoulderX + 14, letGo),
+            y: lerp(Math.min(-4, -58 - risePx), shoulderY + 4 * rise, letGo),
           };
+        } else if (move === 'hip_throw') {
+          // Turns in, backs the hip under them, and folds forward so that they roll across it
+          const load = clamp(windup / 0.34, 0, 1) * settle;
+          const fold = clamp((windup - 0.34) / 0.5, 0, 1) * settle;
+          hipX = lerp(0, -14, load) + fold * 6;
+          hipY = -60 + load * 13 - fold * 5;
+          shoulderX = lerp(6, 6 + fold * 26, load);
+          shoulderY = lerp(-97, -86 + fold * 21, load);
+          headOffsetX = lerp(2, 15, fold);
+          headOffsetY = lerp(-20, -11, fold);
+          frontFootTarget = { x: 19, y: 0 };
+          backFootTarget = { x: -21, y: 0 };
+          // One hand hauls the arm down across the chest, the other holds the waist
+          frontHandTarget = { x: lerp(-24, 60, fold), y: lerp(-106, -26, fold) };
+          backHandTarget = { x: lerp(-36, 46, fold), y: lerp(-72, -34, fold) };
+        } else if (move === 'pull_trip') {
+          // Yanks them forward by the sleeve, over a leg stuck out in front of their shins
+          const pull = clamp((windup - 0.16) / 0.5, 0, 1) * settle;
+          const stick = clamp(windup / 0.3, 0, 1) * settle;
+          hipX = lerp(4, -12, pull);
+          hipY = -60 + stick * 6;
+          shoulderX = lerp(14, -26, pull);
+          shoulderY = lerp(-97, -88, pull);
+          headOffsetX = lerp(3, -5, pull);
+          frontFootTarget = { x: lerp(20, 44, stick), y: -stick * 8 };
+          backFootTarget = { x: lerp(-20, -30, stick), y: 0 };
+          frontHandTarget = { x: lerp(52, -70, pull), y: lerp(-92, -58, pull) - Math.sin(pull * Math.PI) * 14 };
+          backHandTarget = { x: lerp(46, -78, pull), y: lerp(-84, -48, pull) - Math.sin(pull * Math.PI) * 14 };
+        } else if (move === 'leg_throw') {
+          // Drops back onto the hands, hooks both legs around the neck, and drags them down and over
+          const drop = clamp(windup / 0.36, 0, 1);
+          const drag = clamp((windup - 0.4) / 0.6, 0, 1);
+          const rise = clamp((recovery - GET_UP_AT) / (1 - GET_UP_AT), 0, 1);
+          const down = 1 - rise;
+          hipX = lerp(4, lerp(12, -4, drag), drop) * down;
+          hipY = lerp(-60, lerp(lerp(-60, -58, drop), -13, drag), down);
+          shoulderX = lerp(6, lerp(lerp(12, -20, drop), -38, drag), down);
+          shoulderY = lerp(-97, lerp(lerp(-97, -36, drop), -18, drag), down);
+          headOffsetX = lerp(2, lerp(3, -14, drop), down);
+          headOffsetY = lerp(-20, lerp(lerp(-20, 6, drop), -9, drag), down);
+          const whip = Math.sin(drag * Math.PI * 0.5);
+          frontFootTarget = {
+            x: lerp(17, lerp(lerp(20, 62, drop), 58, drag) + Math.sin(drag * Math.PI) * 12, down),
+            y: lerp(0, lerp(-drop * 112, -5, whip), down),
+          };
+          backFootTarget = {
+            x: lerp(-16, lerp(lerp(-20, 54, drop), 48, drag) + Math.sin(drag * Math.PI) * 12, down),
+            y: lerp(0, lerp(-drop * 98, -3, whip), down),
+          };
+          frontHandTarget = { x: lerp(28, lerp(lerp(46, -6, drop), -24, drag), down), y: lerp(-100, lerp(lerp(-90, 0, drop), -2, drag), down) };
+          backHandTarget = { x: lerp(12, lerp(lerp(40, -44, drop), -62, drag), down), y: lerp(-106, lerp(lerp(-84, 0, drop), -2, drag), down) };
+        } else if (move === 'wrist_throw') {
+          // Sinks into a deep stance and winds the caught wrist up, around, and down to the floor
+          const sink = clamp(windup / 0.4, 0, 1) * settle;
+          const lift = Math.sin(clamp(windup / 0.5, 0, 1) * Math.PI) * 26;
+          const crank = clamp((windup - 0.34) / 0.6, 0, 1) * settle;
+          hipX = 4 + sink * 4;
+          hipY = -60 + sink * 17 + crank * 3;
+          shoulderX = lerp(12, 22, crank);
+          shoulderY = lerp(-97, -82, sink) + crank * 9;
+          headOffsetX = lerp(3, 8, crank);
+          headOffsetY = lerp(-20, -17, crank);
+          frontFootTarget = { x: lerp(20, 34, sink), y: 0 };
+          backFootTarget = { x: lerp(-20, -32, sink), y: 0 };
+          frontHandTarget = { x: lerp(52, 60, crank), y: lerp(-88, -30, crank) - lift };
+          backHandTarget = { x: lerp(46, 52, crank), y: lerp(-80, -24, crank) - lift };
         } else if (move === 'roll_throw') {
           // Sit back under the opponent, kick them overhead, then roll over and up
           const drop = clamp(windup / 0.3, 0, 1);
@@ -2880,12 +2959,60 @@ export class StickFighter implements AfterimageListener {
           shoulderY = lerp(-94, -86, windup);
           headOffsetX = lerp(5, 13, windup);
           headOffsetY = lerp(-18, -12, windup);
-        } else if (move === 'flip') {
-          frontFootTarget = { x: lerp(17, 9, windup), y: -4 };
-          backFootTarget = { x: lerp(-16, -12, windup), y: -2 };
-          frontHandTarget = { x: 24, y: -112 + struggle };
-          backHandTarget = { x: -20, y: -108 - struggle };
-          spinAngleRad = windup * Math.PI * 1.5;
+        } else if (move === 'suplex') {
+          // Carried over upside down, legs trailing, to land flat on the back
+          const { flight } = throwFlight(move, windup);
+          const kick = Math.sin(flight * Math.PI);
+          shoulderX = lerp(4, 2, flight);
+          frontFootTarget = { x: 15 + kick * 14, y: -4 - kick * 6 };
+          backFootTarget = { x: -14 - kick * 8, y: -2 };
+          frontHandTarget = { x: 26, y: -78 + struggle * 2 - flight * 30 };
+          backHandTarget = { x: -22, y: -84 - struggle * 2 - flight * 24 };
+          spinAngleRad = flight * Math.PI * 1.5;
+        } else if (move === 'hip_throw') {
+          // Bent over the attacker's back, then rolled off the far side
+          const { flight } = throwFlight(move, windup);
+          const fold = Math.sin(clamp(windup / 0.8, 0, 1) * Math.PI);
+          hipX = -4 - fold * 6;
+          shoulderX = 4 + fold * 18;
+          shoulderY = -94 + fold * 12;
+          headOffsetX = 3 + fold * 7;
+          frontFootTarget = { x: lerp(17, 12, flight), y: -4 * flight };
+          backFootTarget = { x: lerp(-16, -14, flight), y: -2 * flight };
+          frontHandTarget = { x: 50, y: -84 + struggle };
+          backHandTarget = { x: lerp(8, -20, flight), y: -104 - struggle * 2 };
+          spinAngleRad = flight * Math.PI * 1.5;
+        } else if (move === 'pull_trip') {
+          // Stumbles forward, catches a shin, and goes down flat on the face
+          const lurch = clamp(windup / 0.42, 0, 1);
+          const { flight } = throwFlight(move, windup);
+          hipX = -2;
+          shoulderX = lerp(4, lerp(24, 4, flight), lurch);
+          shoulderY = lerp(-94, lerp(-88, -98, flight), lurch);
+          headOffsetX = lerp(3, 9, lurch);
+          headOffsetY = -17;
+          frontHandTarget = { x: lerp(24, 48, lurch), y: lerp(-80, -112, lurch) + struggle * 2 };
+          backHandTarget = { x: lerp(-8, 30, flight), y: lerp(-70, -128, flight) - struggle * 2 };
+          frontFootTarget = { x: lerp(17, -6, lurch), y: 0 };
+          backFootTarget = { x: lerp(-16, -26, lurch), y: -lurch * 10 };
+          spinAngleRad = flight * Math.PI * 0.5;
+        } else if (move === 'leg_throw' || move === 'wrist_throw') {
+          // Dragged down by the neck or the arm first, and the legs whip over after
+          const { flight } = throwFlight(move, windup);
+          const isByNeck = move === 'leg_throw';
+          const bend = Math.sin(clamp(windup / 0.75, 0, 1) * Math.PI);
+          hipX = -4 - bend * 6;
+          shoulderX = 4 + bend * 20;
+          shoulderY = -94 + bend * 12;
+          headOffsetX = 3 + bend * 9;
+          headOffsetY = -18 + bend * 5;
+          frontHandTarget = isByNeck
+            ? { x: shoulderX + 14, y: shoulderY + 4 + struggle * 2 }
+            : { x: 50, y: -96 + bend * 16 };
+          backHandTarget = { x: lerp(-8, -30, flight), y: -100 - struggle * 2 };
+          frontFootTarget = { x: lerp(17, 22, flight), y: -8 * flight };
+          backFootTarget = { x: lerp(-16, -8, flight), y: -2 * flight };
+          spinAngleRad = flight * Math.PI * 1.5;
         } else if (move === 'roll_throw') {
           // Folded over the thrower's feet, then turned right over
           const fold = Math.sin(Math.min(1, windup / 0.6) * Math.PI) * 14;

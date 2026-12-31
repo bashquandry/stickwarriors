@@ -39,7 +39,7 @@ describe('a hold', () => {
 
   it.each(choices)('$style does a $move from $spot', ({ style, sector, move }) => {
     const { sim, a, b } = holding(style);
-    const events = run(sim, move === 'flip' ? 34 : 36, { a: at(sector) });
+    const events = run(sim, 36, { a: at(sector) });
     expect(landed(events)).toEqual([move]);
     const { damage, keepsHold, isThrow } = GRAPPLE_MOVES[move];
     expect(b.hp).toBe(BASE_MAX_HP - damage);
@@ -63,7 +63,7 @@ describe('a hold', () => {
     const { sim, b } = holding();
     run(sim, 4, { a: at('straight_punch') });
     const events = run(sim, 60, { a: at('body_shot') });
-    expect(landed(events)).toEqual(['gut_punch', 'flip']);
+    expect(landed(events)).toEqual(['gut_punch', 'suplex']);
     expect(b.isFloored).toBe(true);
   });
 
@@ -100,13 +100,35 @@ describe('a hold', () => {
     expect(b.stumble).toBe('turned');
   });
 
-  it('throws in front when there is a wall behind', () => {
-    const { sim, a, b } = duel('taekwondo');
+  it('gives each style its own flip', () => {
+    const flips = STYLE_IDS.map((style) => STYLES[style].grapples.hit_low);
+    expect(new Set(flips).size).toBe(STYLE_IDS.length);
+  });
+
+  it.each(STYLE_IDS)('leaves the opponent in reach of a ground move after a %s flip', (style) => {
+    const { sim, a, b } = holding(style);
+    run(sim, 60, { a: at('low_punch') });
+    expect(b.isFloored).toBe(true);
+    expect(sim.canGrab(a)).toBe(true);
+  });
+
+  it.each(['suplex', 'roll_throw'] as const)('makes room for a %s with a wall behind', (move) => {
+    const { sim, a, b } = duel(move === 'suplex' ? 'street' : 'taekwondo');
     a.x = STAGE.worldLeft + 55;
     b.x = a.x + 60;
     run(sim, 18, { a: GRAB });
-    run(sim, 60, { a: at('stomp') });
-    expect(b.x).toBeGreaterThan(a.x + 60);
+    run(sim, 60, { a: at(move === 'suplex' ? 'low_punch' : 'stomp') });
+    expect(b.isFloored).toBe(true);
+    expect(b.x).toBeGreaterThanOrEqual(STAGE.worldLeft + 24);
+    expect(a.x - b.x).toBeGreaterThan(60);
+  });
+
+  it('leaves a tripped opponent lying with their head away from the attacker', () => {
+    const { sim, a, b } = holding('taekwondo');
+    run(sim, 60, { a: at('low_punch') });
+    expect(b.isFloored).toBe(true);
+    expect(b.x).toBeLessThan(a.x);
+    expect(b.facing).toBe(1);
   });
 });
 
@@ -155,7 +177,7 @@ describe('an opponent stunned on the ground', () => {
     run(sim, 32, { a: at('low_punch') });
     const events = run(sim, 70, { a: GRAB });
     expect(landed(events)).toEqual(['down_punch']);
-    expect(b.hp).toBe(BASE_MAX_HP - GRAPPLE_MOVES.flip.damage - GRAPPLE_MOVES.down_punch.damage);
+    expect(b.hp).toBe(BASE_MAX_HP - GRAPPLE_MOVES.hip_throw.damage - GRAPPLE_MOVES.down_punch.damage);
   });
 
   it('is let go at a knockout', () => {

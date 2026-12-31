@@ -523,7 +523,11 @@ function grappleHitPoint(
   move: GrappleMove,
 ): { x: number; y: number } {
   switch (move) {
-    case 'flip':
+    case 'suplex':
+    case 'hip_throw':
+    case 'pull_trip':
+    case 'leg_throw':
+    case 'wrist_throw':
     case 'clinch_dump':
     case 'roll_throw':
     case 'trip':

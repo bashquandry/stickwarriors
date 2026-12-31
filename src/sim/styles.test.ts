@@ -361,7 +361,7 @@ function spar(styles: readonly [FightingStyle, FightingStyle], seed: number, use
 describe('computer opponents', () => {
   it('use what makes their style different', () => {
     const signature: Record<FightingStyle, string[]> = {
-      street: ['jab', 'cross', 'hook', 'uppercut', 'stomp', 'headbutt', 'gut_punch', 'flip', 'combo'],
+      street: ['jab', 'cross', 'hook', 'uppercut', 'stomp', 'headbutt', 'gut_punch', 'suplex', 'combo'],
       karate: ['lunge_punch', 'reverse_punch', 'knife_hand', 'double_punch', 'spinning_backhand', 'snap_kick',
         'foot_sweep', 'side_kick', 'roundhouse_kick', 'down_punch', 'combo'],
       muay_thai: ['teep', 'slicing_elbow', 'chopping_elbow', 'rising_elbow', 'long_knee', 'shin_low',
