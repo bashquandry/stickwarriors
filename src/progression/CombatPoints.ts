@@ -80,6 +80,10 @@ const BASE_HIT_POINTS: Record<AttackKind, number> = {
   overhand: 12,
   body_jab: 6,
   liver_shot: 9,
+  crane_wing: 8,
+  windmill_fist: 11,
+  iron_broom: 10,
+  butterfly_kick: 12,
 };
 
 /**

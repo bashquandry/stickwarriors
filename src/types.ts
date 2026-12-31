@@ -78,7 +78,11 @@ export type AttackKind =
   | 'lead_hook'
   | 'overhand'
   | 'body_jab'
-  | 'liver_shot';
+  | 'liver_shot'
+  | 'crane_wing'
+  | 'windmill_fist'
+  | 'iron_broom'
+  | 'butterfly_kick';
 
 /**
  * How a push or pull leaves its target off balance: dragged forward, or turned half around. They

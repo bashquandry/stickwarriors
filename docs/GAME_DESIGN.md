@@ -79,9 +79,9 @@ A style decides which move each press gives, how strong it is, and how the fight
 | **Taekwondo** | Pushes and pulls that set up kicks, and a front leg that stays up between them | Little damage up close, so anyone who gets past the pushes |
 | **Karate** | A lunge from far away that lands one clean punch and slides back out, and a block that hits back | Anyone who stays close, since a missed lunge leaves it open |
 | **Capoeira** | Going from one spin into a different one to build momentum, and cartwheeling past attacks | Weak single kicks, and losing its momentum when it blocks or gets hit |
-| **Kung Fu** (Hung Gar) | Standing its ground in a deep stance and trading light hits for heavy ones | Slow feet and slow strikes, and shoves that uproot it |
+| **Kung Fu** (Hung Gar) | Pouring one strike into the next, with a stance that sinks until light hits can't stop it | Light single strikes, and losing its flow to a heavy hit, a shove or a pause |
 
-- **Stance**: street fighters hunch forward, Muay Thai fighters stand tall with a high guard and a tapping front foot, taekwondo fighters hop side-on with low hands, karate fighters stand still in a long, low stance, capoeira fighters sway from foot to foot without stopping, and kung fu fighters stand wide and sink into a horse stance.
+- **Stance**: street fighters hunch forward, Muay Thai fighters stand tall with a high guard and a tapping front foot, taekwondo fighters hop side-on with low hands, karate fighters stand still in a long, low stance, capoeira fighters sway from foot to foot without stopping, and kung fu fighters circle both hands without stopping and sink lower as their moves flow.
 - **Auto combos**: each style has one for now. The camera moves in while it lands, and the last hit gets a big drawing. Up to three more per style will come with ranks.
 - **Computer opponents** follow their style's plan: how far away they like to be, and how often they use each move. The Arena rival gets a random style each match, and so does every Horde enemy.
 - **Balance**: `src/sim/styles.test.ts` plays 120 fights between computer opponents for each pair of styles, and fails if one wins more than 65% of them. It catches big problems only. Only real play shows what is fun.

@@ -34,6 +34,7 @@ const SPECIAL_GUARDS: Partial<Record<AttackKind, GuardPose>> = {
   flying_elbow: 'cross_up',
   low_sweep: 'leg_lift',
   foot_sweep: 'leg_lift',
+  iron_broom: 'leg_lift',
   low_spin: 'leg_lift',
   slide_attack: 'leg_lift',
   scissor_takedown: 'leg_lift',

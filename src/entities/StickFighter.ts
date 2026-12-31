@@ -12,6 +12,7 @@ import {
 } from '../data/gameDesign';
 import { guardPoseFor } from '../data/guards';
 import { SketchGraphics } from '../rendering/SketchGraphics';
+import { STYLES } from '../data/styles';
 import { ATTACK_SPECS } from '../sim/attackSpecs';
 import {
   BACKFLIP_DURATION_MS,
@@ -61,6 +62,8 @@ const GUARD_RAISE_MS = 60;
 const GUARD_SETTLE_MS = 110;
 
 const GHOST_MAX_AGE_MS = 220;
+/** How long a flowing fighter takes to go from one move's pose into the next one's. */
+const POSE_BLEND_MS = 75;
 const HEAD_RADIUS = 14;
 /** Room for a standing fighter, from above the headgear to below the shadow. */
 const PORTRAIT_HEIGHT = 170;
@@ -81,7 +84,20 @@ const SPINNING_STRIKES: ReadonlySet<AttackKind> = new Set([
   'flying_spin_kick',
   'crescent_kick',
   'compass_kick',
+  'crane_wing',
 ]);
+
+/** Where the hands and shoulders of kung fu's strikes travel on to once the strike has landed. */
+const FOLLOW_THROUGH: Partial<Record<AttackKind, { front: Vec2; back: Vec2; lean: number }>> = {
+  bow_punch: { front: { x: -10, y: 34 }, back: { x: 6, y: -44 }, lean: 5 },
+  cannon_fist: { front: { x: -26, y: -22 }, back: { x: -18, y: 26 }, lean: -5 },
+  tiger_claw: { front: { x: -20, y: 62 }, back: { x: -10, y: -40 }, lean: 6 },
+  crane_beak: { front: { x: -16, y: -34 }, back: { x: -16, y: 30 }, lean: -3 },
+  crane_wing: { front: { x: -4, y: -30 }, back: { x: -8, y: 48 }, lean: -4 },
+  low_hammer: { front: { x: -34, y: 10 }, back: { x: -24, y: -20 }, lean: 3 },
+  long_hammer: { front: { x: -22, y: 72 }, back: { x: -14, y: -46 }, lean: 8 },
+  windmill_fist: { front: { x: -24, y: 74 }, back: { x: -12, y: -58 }, lean: 8 },
+};
 
 /** Draws one fighter from its simulation state. It never changes that state. */
 export class StickFighter implements AfterimageListener {
@@ -90,6 +106,9 @@ export class StickFighter implements AfterimageListener {
   private readonly graphics: Phaser.GameObjects.Graphics;
   private readonly fighterSeedOffset: number;
   private readonly dodgeGhosts: GhostSnapshot[] = [];
+  /** The pose drawn last, and the one being left behind, both relative to the feet. */
+  private lastPose: { move: string; facing: 1 | -1; joints: SkeletonJoints } | null = null;
+  private blend: { from: SkeletonJoints; startMs: number } | null = null;
   private appearance: AvatarAppearance;
   private inkColor: number;
   private accentColor: number;
@@ -236,7 +255,7 @@ export class StickFighter implements AfterimageListener {
       }
     }
 
-    const pose = this.computeWorldPose();
+    const pose = this.smoothPose(this.computeWorldPose());
 
     // 3. Main articulated stick fighter skeleton
     const isHitFlashing = this.fighter.hitFlashMs > 0;
@@ -257,6 +276,34 @@ export class StickFighter implements AfterimageListener {
 
     // 4. Motion swooshes, speed streaks, hobbles, stunned stars, & auto combo effects
     this.drawCombatAccents(g, pose, staticSeed);
+  }
+
+  /**
+   * Carries a flowing fighter from the pose it was last drawn in into the next move, so a string of
+   * moves looks like one motion. Hits and grapples still snap.
+   */
+  private smoothPose(pose: SkeletonJoints): SkeletonJoints {
+    const { action, currentAttack, currentTimeMs, facing, style } = this.fighter;
+    const flows =
+      STYLES[style].flowMoves !== undefined &&
+      (action === 'idle' || action === 'walk' || action === 'attack' || action === 'special');
+    if (!flows) {
+      this.lastPose = null;
+      return pose;
+    }
+    const move = currentAttack?.kind ?? action;
+    if (this.lastPose && this.lastPose.move !== move) {
+      this.blend = this.lastPose.facing === facing ? { from: this.lastPose.joints, startMs: currentTimeMs } : null;
+    }
+    const share = this.blend ? clamp((currentTimeMs - this.blend.startMs) / POSE_BLEND_MS, 0, 1) : 1;
+    let drawn = pose;
+    if (this.blend && share < 1) {
+      drawn = blendJoints(offsetJoints(this.blend.from, this.x, this.y), pose, share * share * (3 - 2 * share));
+    } else {
+      this.blend = null;
+    }
+    this.lastPose = { move, facing, joints: offsetJoints(drawn, -this.x, -this.y) };
+    return drawn;
   }
 
   private drawGroundShadow(g: Phaser.GameObjects.Graphics, seed: number): void {
@@ -1907,6 +1954,28 @@ export class StickFighter implements AfterimageListener {
         this.drawArc(g, 66, 76, 30, -0.9, 0.9, 5, seed + 263, alpha);
         break;
       }
+      case 'crane_wing': {
+        this.drawSpinRing(g, 62, 100, seed + 270, alpha);
+        this.drawArc(g, 16, 98, 62, 0.45, -0.45, 3.2, seed + 276, alpha);
+        break;
+      }
+      case 'windmill_fist': {
+        // Carries on the circle the other arm began
+        this.drawArc(g, 8, 84, 78, -2.9, -0.1, 4.8, seed + 278, alpha);
+        this.drawArc(g, 8, 84, 64, 2.9, 0.3, 2.6, seed + 279, alpha * 0.7);
+        break;
+      }
+      case 'iron_broom': {
+        this.drawSpinRing(g, 72, 10, seed + 281, alpha);
+        this.drawShinSweep(g, 14, 86, 3.4, seed + 286, alpha);
+        break;
+      }
+      case 'butterfly_kick': {
+        // Two wings, one for each leg
+        this.drawArc(g, -4, 84, 70, -2.6, -0.2, 4.2, seed + 288, alpha);
+        this.drawArc(g, 6, 60, 70, -2.2, 0.1, 3, seed + 289, alpha * 0.75);
+        break;
+      }
       case 'back_kick': {
         this.drawSpinRing(g, 40, 84, seed + 59, alpha * 0.7);
         this.drawPushLines(g, pose.frontFoot, 40, seed + 63, alpha);
@@ -2263,22 +2332,26 @@ export class StickFighter implements AfterimageListener {
           frontFootTarget = { x: 27, y: limpDip > 0 ? -2 : 0 };
           backFootTarget = { x: -33, y: 0 };
         } else if (this.fighter.style === 'kung_fu') {
-          // Wide, with one claw forward and a fist at the hip, sinking into a horse stance once rooted
-          const breath = Math.sin(t * 1.9 + this.fighterSeedOffset);
-          const isRooted = this.fighter.isRooted;
-          hipX = -2;
-          hipY = (isRooted ? -43 : -47) + limpDip;
-          shoulderX = 0;
-          shoulderY = (isRooted ? -81 : -85) + breath * 0.8 + limpDip;
-          headOffsetX = 2;
-          frontHandTarget = { x: 43, y: (isRooted ? -86 : -92) + breath * 1.5 + armJitter + limpDip };
-          backHandTarget = { x: 4, y: (isRooted ? -52 : -60) + breath + limpDip };
-          frontFootTarget = { x: isRooted ? 38 : 32, y: limpDip > 0 ? -2 : 0 };
-          backFootTarget = { x: isRooted ? -39 : -34, y: 0 };
-          if (isRooted) {
-            // Thighs level and both knees pointing out, as if sitting on a horse
-            backKneeBend = 1;
-          }
+          // Both hands keep circling, one up as the other goes down, while the weight rolls from
+          // a light front foot into a deep bow stance. It sinks further as the moves flow
+          const turn = t * 3.3 + this.fighterSeedOffset;
+          const lean = Math.sin(turn);
+          const sink = this.fighter.isRooted ? 7 : this.fighter.momentum * 3;
+          hipX = lean * 10;
+          hipY = -49 + sink - Math.cos(turn * 2) * 2 + limpDip;
+          shoulderX = lean * 14 + 2;
+          shoulderY = -87 + sink - Math.cos(turn * 2) * 1.5 + limpDip;
+          headOffsetX = 2 + lean * 2;
+          frontHandTarget = {
+            x: 46 + Math.cos(turn) * 16 + lean * 8,
+            y: -92 + Math.sin(turn) * 25 + sink + armJitter + limpDip,
+          };
+          backHandTarget = {
+            x: -4 - Math.cos(turn) * 27 + lean * 8,
+            y: -84 - Math.sin(turn) * 26 + sink + limpDip,
+          };
+          frontFootTarget = { x: 29 + lean * 7, y: limpDip > 0 ? -2 : -Math.max(0, -lean) * 6 };
+          backFootTarget = { x: -33 + Math.min(0, lean) * 3, y: 0 };
         } else if (this.fighter.style === 'capoeira') {
           // The ginga: the legs keep trading places while the opposite arm guards the face
           const step = (Math.sin(t * 4.4 + this.fighterSeedOffset) + 1) / 2;
@@ -2375,14 +2448,20 @@ export class StickFighter implements AfterimageListener {
           frontHandTarget = { x: 40, y: -89 + armJitter };
           backHandTarget = { x: 9, y: -65 };
         } else if (this.fighter.style === 'kung_fu') {
-          // Long, heavy steps that stay low
-          hipY = -49 + bob * 0.7;
-          shoulderX = localDir * 3;
-          shoulderY = -87 + bob * 0.7;
-          frontFootTarget = { x: 18 + stride * 18, y: -liftFront * 0.6 };
-          backFootTarget = { x: -20 - stride * 18, y: -liftBack * 0.6 };
-          frontHandTarget = { x: 43, y: -93 + bob * 0.7 + armJitter };
-          backHandTarget = { x: 5, y: -62 + bob * 0.7 };
+          // Glides low, the hands still circling with each step
+          hipY = -51 + bob * 0.6;
+          shoulderX = localDir * 4 + rawSin * 4;
+          shoulderY = -89 + bob * 0.6;
+          frontFootTarget = { x: 14 + stride * 20, y: -liftFront * 0.6 };
+          backFootTarget = { x: -16 - stride * 20, y: -liftBack * 0.6 };
+          frontHandTarget = {
+            x: 46 + Math.cos(this.fighter.walkPhase) * 16,
+            y: -92 + rawSin * 25 + armJitter,
+          };
+          backHandTarget = {
+            x: -4 - Math.cos(this.fighter.walkPhase) * 27,
+            y: -84 - rawSin * 26,
+          };
         } else if (this.fighter.style === 'capoeira') {
           // Travels in the same swaying steps, low, with the arms swinging across
           const cross = (rawSin + 1) / 2;
@@ -3249,7 +3328,7 @@ export class StickFighter implements AfterimageListener {
 
       case 'attack':
       case 'special': {
-        const attackPose = this.computeAttackLocalPose();
+        const attackPose = this.addFollowThrough(this.computeAttackLocalPose());
         hipX = attackPose.hipX;
         hipY = attackPose.hipY;
         shoulderX = attackPose.shoulderX;
@@ -3452,6 +3531,29 @@ export class StickFighter implements AfterimageListener {
       backElbowBend: 1,
       frontKneeBend: -1,
       backKneeBend: -1,
+    };
+  }
+
+  /** Lets the hands of a flowing strike carry on round after the hit, instead of stopping dead. */
+  private addFollowThrough(pose: ReturnType<StickFighter['computeAttackLocalPose']>): typeof pose {
+    const attack = this.fighter.currentAttack;
+    const path = attack && FOLLOW_THROUGH[attack.kind];
+    if (!path) {
+      return pose;
+    }
+    const { startupMs, activeMs, recoveryMs } = ATTACK_SPECS[attack.kind];
+    const share = clamp((attack.elapsedMs - startupMs - 25) / (activeMs + 30), 0, 1);
+    const fade = 1 - clamp((attack.elapsedMs - startupMs - activeMs) / recoveryMs, 0, 1);
+    const drift = share * share * (3 - 2 * share) * fade;
+    const move = (hand: Vec2, by: Vec2): Vec2 => ({ x: hand.x + by.x * drift, y: hand.y + by.y * drift });
+    return {
+      ...pose,
+      hipX: pose.hipX + path.lean * 0.5 * drift,
+      hipY: pose.hipY + 4 * drift,
+      shoulderX: pose.shoulderX + path.lean * drift,
+      shoulderY: pose.shoulderY + 5 * drift,
+      frontHandTarget: move(pose.frontHandTarget, path.front),
+      backHandTarget: move(pose.backHandTarget, path.back),
     };
   }
 
@@ -4956,6 +5058,104 @@ export class StickFighter implements AfterimageListener {
         };
       }
 
+      case 'crane_wing': {
+        // Turns right round and opens the arm out flat, like a wing
+        const turn = this.spinTurn();
+        const isTurning = windup > 0;
+        return {
+          hipX: isTurning ? 2 : lerp(0, 10, ext),
+          hipY: isTurning ? -54 : lerp(-50, -52, ext),
+          shoulderX: isTurning ? 7 * turn : lerp(2, 16, ext),
+          shoulderY: isTurning ? -91 : lerp(-87, -89, ext),
+          headOffsetX: isTurning ? 5 * turn : 2,
+          headOffsetY: -20,
+          frontHandTarget: isTurning ? { x: 30 * turn, y: -76 } : { x: lerp(34, 74, ext), y: lerp(-92, -102, ext) },
+          backHandTarget: isTurning ? { x: -34 * turn, y: -98 } : { x: lerp(20, -38, ext), y: lerp(-80, -108, ext) },
+          frontFootTarget: isTurning ? { x: 22 * turn, y: -windup * 6 } : { x: lerp(28, 35, ext), y: 0 },
+          backFootTarget: { x: isTurning ? -24 * turn : lerp(-32, -27, ext), y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'windmill_fist': {
+        // The front arm swings down past the knee and all the way over, chasing the back one
+        const wheel = lerp(1.2, 5.3, windup);
+        const shoulderX = lerp(2 - windup * 8, 23, ext);
+        const shoulderY = lerp(-86 - windup * 5, -85, ext);
+        return {
+          hipX: lerp(-windup * 5, 13, ext),
+          hipY: lerp(-49 - windup * 3, -47, ext),
+          shoulderX,
+          shoulderY,
+          headOffsetX: 3,
+          headOffsetY: -20,
+          frontHandTarget: windup > 0
+            ? { x: shoulderX + Math.cos(wheel) * 55, y: shoulderY + Math.sin(wheel) * 55 }
+            : { x: lerp(34, 78, ext), y: lerp(-92, -106, ext) },
+          backHandTarget: { x: lerp(20, -26, Math.max(windup, ext)), y: lerp(-80, -58, Math.max(windup, ext)) },
+          frontFootTarget: { x: lerp(29, 43, ext), y: 0 },
+          backFootTarget: { x: -35, y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'iron_broom': {
+        // Drops right onto the back heel, and the long front leg brushes all the way round
+        const sink = Math.max(windup, ext);
+        const sweep = clamp((elapsed - spec.startupMs) / spec.activeMs, 0, 1);
+        return {
+          hipX: lerp(0, -4, sink),
+          hipY: lerp(-50, -25, sink),
+          shoulderX: lerp(2, 5, sink),
+          shoulderY: lerp(-87, -61, sink),
+          headOffsetX: 4,
+          headOffsetY: -19,
+          frontHandTarget: { x: lerp(34, 40, sink), y: lerp(-92, -72, sink) },
+          backHandTarget: { x: lerp(20, -42, sink), y: lerp(-80, -84, sink) },
+          frontFootTarget: windup > 0
+            ? { x: lerp(29, 58 * Math.cos(windup * Math.PI), windup), y: -4 }
+            : { x: lerp(29, lerp(66, 58, sweep), ext), y: -4 * ext },
+          backFootTarget: { x: lerp(-33, -12, sink), y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'butterfly_kick': {
+        // Flies flat, face down, with the legs wheeling over one after the other
+        const flat = windup > 0 ? windup : ext;
+        const wheel = clamp((elapsed - spec.startupMs) / (spec.activeMs * 0.6), 0, 1);
+        const swing = Math.sin(wheel * Math.PI);
+        return {
+          hipX: lerp(0, 6, flat),
+          hipY: lerp(-62, -80, flat),
+          shoulderX: lerp(4, -29, flat),
+          shoulderY: lerp(-99, -70, flat),
+          headOffsetX: lerp(3, -18, flat),
+          headOffsetY: lerp(-20, -4, flat),
+          frontHandTarget: { x: lerp(28, -46, flat), y: lerp(-96, -24, flat) },
+          backHandTarget: { x: lerp(8, -62, flat), y: lerp(-92, -112, flat) },
+          frontFootTarget: windup > 0
+            ? { x: lerp(18, 26, windup), y: lerp(-10, -28, windup) }
+            : { x: lerp(18, 68, ext), y: lerp(-10, lerp(-76, -96, wheel), ext) },
+          backFootTarget: windup > 0
+            ? { x: lerp(-14, 28, windup), y: lerp(-10, -128, windup) }
+            : { x: lerp(-14, 34, ext), y: lerp(-10, -126 + swing * 74, ext) },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
       case 'back_kick': {
         // Turns the back, bends low, and drives the heel out behind like a mule
         const turn = this.spinTurn();
@@ -5191,6 +5391,25 @@ function solveTwoBoneIK(
   return {
     joint: { x: jointX, y: jointY },
     end: { x: endX, y: endY },
+  };
+}
+
+/** The pose a share of the way from one to the other. */
+function blendJoints(from: SkeletonJoints, to: SkeletonJoints, share: number): SkeletonJoints {
+  const mix = (a: Vec2, b: Vec2): Vec2 => ({ x: lerp(a.x, b.x, share), y: lerp(a.y, b.y, share) });
+  return {
+    head: mix(from.head, to.head),
+    neck: mix(from.neck, to.neck),
+    shoulder: mix(from.shoulder, to.shoulder),
+    hip: mix(from.hip, to.hip),
+    backElbow: mix(from.backElbow, to.backElbow),
+    backHand: mix(from.backHand, to.backHand),
+    frontElbow: mix(from.frontElbow, to.frontElbow),
+    frontHand: mix(from.frontHand, to.frontHand),
+    backKnee: mix(from.backKnee, to.backKnee),
+    backFoot: mix(from.backFoot, to.backFoot),
+    frontKnee: mix(from.frontKnee, to.frontKnee),
+    frontFoot: mix(from.frontFoot, to.frontFoot),
   };
 }
 
