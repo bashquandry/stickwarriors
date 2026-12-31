@@ -1321,9 +1321,61 @@ html.is-page-zoomed :not(.touch-zone) {
   color: var(--ink-blue);
 }
 
+.controls-keys[hidden] {
+  display: none;
+}
+
+.controls-pad {
+  grid-column: 1 / -1;
+}
+
+.controls-pad[hidden] {
+  display: none;
+}
+
+.controls-pad .choice {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.menu-page--buttons {
+  display: flex;
+  flex-direction: column;
+}
+
+.pad-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 8px;
+}
+
+.pad-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  padding: 2px 12px;
+  font-size: 1rem;
+  box-shadow: none;
+}
+
+.pad-choice__name {
+  color: var(--ink-blue);
+}
+
+/* What a plugged-in controller has selected */
+.is-gamepad-menu .notebook-modal :is(button, input):focus {
+  outline: 3px solid var(--ink-red-mid);
+  outline-offset: 2px;
+}
+
+.is-gamepad-menu .menu-tab:focus {
+  outline-offset: -4px;
+}
+
 /* Phones and tablets have no keys to list */
 @media not all and (any-pointer: fine) {
-  .controls-keys {
+  .controls-keys:not(.controls-keys--pad) {
     display: none;
   }
 }

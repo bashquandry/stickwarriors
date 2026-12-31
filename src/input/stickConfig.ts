@@ -20,6 +20,8 @@ export const RIGHT_STICK = {
   centerMax: 0.38,
   /** Pushing past this triggers a zone. */
   zoneMin: 0.42,
+  /** Coming back closer than this leaves the zone. */
+  zoneExit: 0.42,
   /** Minimum gap between attacks when rolling the thumb around the rim. */
   sweepCadenceMs: 140,
   /** How far past a zone's edge the thumb must go before switching zones. */
@@ -27,6 +29,39 @@ export const RIGHT_STICK = {
   /** Resting on the center this long grabs, the same as a quick tap there. */
   grabHoldMs: 200,
   specialHoldMs: 320,
+} as const;
+
+/** How far a stick must be pushed. */
+export type StickFeel = Record<'centerMax' | 'zoneMin' | 'zoneExit' | 'edgeStickinessDeg', number>;
+
+/**
+ * Tuning for a plugged-in controller. Its stick springs through the middle on the way out and
+ * back, so an attack waits until the stick is nearly at the rim, where the angle is the one meant.
+ */
+export const GAMEPAD = {
+  /** Raw stick travel that counts as resting, and as fully pushed. */
+  deadzone: 0.18,
+  rim: 0.92,
+  /** How far a trigger must be pulled to count as pressed. */
+  pressedAt: 0.4,
+  rightStick: {
+    centerMax: 0.4,
+    zoneMin: 0.8,
+    zoneExit: 0.6,
+    edgeStickinessDeg: 8,
+  },
+  /** The right stick while holding an opponent, where the zones are wide enough for a short push. */
+  holdStick: {
+    centerMax: 0.4,
+    zoneMin: 0.6,
+    zoneExit: 0.45,
+    edgeStickinessDeg: 8,
+  },
+  /** Holding a direction in a menu moves again after this long, then at this pace. */
+  menuRepeatDelayMs: 380,
+  menuRepeatMs: 130,
+  /** Pages that open by themselves ignore buttons this long, as the player may still be fighting. */
+  menuGuardMs: 500,
 } as const;
 
 export type StickZoneId = RightStickSector | 'special' | 'block';
@@ -58,6 +93,20 @@ export const RIGHT_STICK_ZONES: ReadonlyArray<StickZone> = [
   { id: 'uppercut', startDeg: 228, endDeg: 252, tone: 'hit' },
 ];
 
+/**
+ * A controller's zones while holding an opponent. A hold has just six choices, and no use for
+ * block or auto combo, so their space goes to the others. Straight down is the low hit, which is
+ * the flip in most styles, as a stick pulled down rarely lands far to the left.
+ */
+export const HOLD_STICK_ZONES: ReadonlyArray<StickZone> = [
+  { id: 'high_kick', startDeg: -90, endDeg: -30, tone: 'kick' },
+  { id: 'straight_kick', startDeg: -30, endDeg: 25, tone: 'kick' },
+  { id: 'leg_kick', startDeg: 25, endDeg: 70, tone: 'kick' },
+  { id: 'low_punch', startDeg: 70, endDeg: 155, tone: 'hit' },
+  { id: 'straight_punch', startDeg: 155, endDeg: 210, tone: 'hit' },
+  { id: 'hook', startDeg: 210, endDeg: 270, tone: 'hit' },
+];
+
 function isWithinZone(zone: StickZone, angleDeg: number, marginDeg = 0): boolean {
   const middle = (zone.startDeg + zone.endDeg) * 0.5;
   const halfWidth = (zone.endDeg - zone.startDeg) * 0.5 + marginDeg;
@@ -66,11 +115,14 @@ function isWithinZone(zone: StickZone, angleDeg: number, marginDeg = 0): boolean
 }
 
 /** Finds the zone at an angle, favoring the previous zone near a shared edge. */
-export function findStickZone(angleDeg: number, previous: StickZone | null): StickZone {
-  if (previous && isWithinZone(previous, angleDeg, RIGHT_STICK.edgeStickinessDeg)) {
+export function findStickZone(
+  angleDeg: number,
+  previous: StickZone | null,
+  edgeStickinessDeg: number = RIGHT_STICK.edgeStickinessDeg,
+  zones: ReadonlyArray<StickZone> = RIGHT_STICK_ZONES,
+): StickZone {
+  if (previous && isWithinZone(previous, angleDeg, edgeStickinessDeg)) {
     return previous;
   }
-  return (
-    RIGHT_STICK_ZONES.find((zone) => isWithinZone(zone, angleDeg)) ?? RIGHT_STICK_ZONES[0]
-  );
+  return zones.find((zone) => isWithinZone(zone, angleDeg)) ?? zones[0];
 }
