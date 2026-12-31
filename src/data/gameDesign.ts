@@ -466,6 +466,14 @@ export const GAME_MODES: Record<GameMode, GameModeSpec> = {
     summary:
       'Playable 1v1 duel sandbox featuring persistent 4-stat skill progression, auto combos, and destructible stage structures.',
   },
+  boxing: {
+    id: 'boxing',
+    title: 'Boxing',
+    subtitle: 'Punches Only, in a Ring',
+    playableInTestLevel: true,
+    summary:
+      'Best of three against one rival. Both wear gloves and can only punch, block, duck and slip.',
+  },
   horde: {
     id: 'horde',
     title: 'Horde Mode',

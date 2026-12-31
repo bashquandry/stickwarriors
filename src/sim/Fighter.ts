@@ -124,6 +124,11 @@ const DODGE_DURATION_MS = 245;
 const DODGE_IFRAMES_MS = 220;
 const DODGE_STAMINA_COST = 20;
 
+/** A boxer's slip covers this share of a dodge's ground, which leaves them close enough to counter. */
+const SLIP_SPEED = 0.42;
+/** Share of a punch's lift that is left in boxing, where fighters stay on the floor. */
+const BOXING_LIFT = 0.5;
+
 const BACKFLIP_VY = -600;
 const BACKFLIP_VX = 355;
 export const BACKFLIP_DURATION_MS = 460;
@@ -462,11 +467,27 @@ export class Fighter {
    * Also called by the scene during hitstop, when update() is paused.
    */
   public rememberAttackInput(input: InputState): void {
+    input = this.applyStyleLimits(input);
     if (!hasAttackIntent(input)) {
       return;
     }
     this.bufferedInput = { ...input };
     this.bufferedInputMs = INPUT_BUFFER_MS;
+  }
+
+  /** Turns presses a boxer has no use for into slips, or into nothing. */
+  private applyStyleLimits(input: InputState): InputState {
+    if (!this.styleSpec.fistsOnly) {
+      return input;
+    }
+    return {
+      ...input,
+      dodgeJustPressed:
+        input.dodgeJustPressed || input.jumpJustPressed || input.downDiagonalJustPressed === true,
+      jumpJustPressed: false,
+      downDiagonalJustPressed: false,
+      grabJustPressed: false,
+    };
   }
 
   /** True while lying stunned on the ground, before starting to get up. */
@@ -522,6 +543,7 @@ export class Fighter {
     const dtMs = dt * 1000;
     this.currentTimeMs = timeMs;
     this.opponentX = opponentX;
+    input = this.applyStyleLimits(input);
 
     this.tickTimers(dtMs);
 
@@ -761,7 +783,7 @@ export class Fighter {
     const isLastHit = hitIndex >= (spec.laterHitsAtMs?.length ?? 0);
     const isFinisher = combo !== undefined && isLastHit && this.autoCombo?.isFinisher === true;
     const isPunch = spec.limb === 'arm';
-    const { autoCombo, punchStun, limpMs } = this.styleSpec;
+    const { autoCombo, punchStun, limpMs, fistsOnly } = this.styleSpec;
 
     const box: AttackBox = {
       x: this.facing === 1 ? this.x + spec.startOffset : this.x - spec.reach,
@@ -775,7 +797,7 @@ export class Fighter {
           : spec.damage * (1 + this.momentumFor(kind) * MOMENTUM_DAMAGE),
       ),
       knockbackX: (isLastHit ? spec.knockbackX : EARLY_HIT_KNOCKBACK_X) * this.facing,
-      knockbackY: isLastHit ? spec.knockbackY : 0,
+      knockbackY: isLastHit ? spec.knockbackY * (fistsOnly ? BOXING_LIFT : 1) : 0,
       hitstunMs: spec.hitstunMs,
       aimZone: spec.aimZone,
       kind,
@@ -1209,6 +1231,7 @@ export class Fighter {
 
   public canStartGrapple(): boolean {
     return (
+      !this.styleSpec.fistsOnly &&
       this.isGrounded &&
       this.blockStunMs <= 0 &&
       (this.action === 'idle' ||
@@ -1389,7 +1412,7 @@ export class Fighter {
 
   private getEffectiveDodgeSpeed(): number {
     const speedStatMult = 1 + this.stats.speed * STAT_EFFECTS.speed.moveMultPerPt;
-    return DODGE_SPEED * speedStatMult;
+    return DODGE_SPEED * speedStatMult * (this.styleSpec.fistsOnly ? SLIP_SPEED : 1);
   }
 
   private getEffectiveJumpVy(): number {
@@ -1590,7 +1613,7 @@ export class Fighter {
 
     const canStart =
       this.isGrounded ||
-      (!this.airAttackUsed && this.airAttackWaitMs <= 0 && !buffered.specialJustPressed);
+      (!this.styleSpec.fistsOnly && !this.airAttackUsed && this.airAttackWaitMs <= 0 && !buffered.specialJustPressed);
     if (!canStart) {
       return input;
     }
@@ -1637,6 +1660,9 @@ export class Fighter {
     const sector: RightStickSector | null = input.rightStickAttack ?? null;
 
     if (!this.isGrounded) {
+      if (this.styleSpec.fistsOnly) {
+        return null;
+      }
       const spot = this.airAttackUsed || this.airAttackWaitMs > 0 ? null : aimSpotOf(input);
       return spot && `air_${spot}`;
     }

@@ -679,6 +679,24 @@ html.is-page-zoomed :not(.touch-zone) {
   stroke: var(--ink-red);
 }
 
+.stick-icon--power {
+  display: none;
+}
+
+/* Boxing has no kicks or grabs, so the right side shows a second fist */
+.right-combat-stick.is-boxing .stick-icon--power {
+  display: inline;
+}
+
+.right-combat-stick.is-boxing .stick-icon--kick,
+.right-combat-stick.is-boxing .stick-icon--center {
+  display: none;
+}
+
+.stick-icon--power .ink-line {
+  stroke: var(--ink-red);
+}
+
 .stick-icon--special .ink-line {
   stroke: var(--ink-amber-deep);
 }
@@ -1196,6 +1214,22 @@ html.is-page-zoomed :not(.touch-zone) {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
+}
+
+.boxing-rules dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.boxing-rules dt {
+  font-weight: 700;
+}
+
+.boxing-rules dd {
+  margin: 0;
 }
 
 .menu-start {

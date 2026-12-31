@@ -360,7 +360,8 @@ function spar(styles: readonly [FightingStyle, FightingStyle], seed: number, use
 
 describe('computer opponents', () => {
   it('use what makes their style different', () => {
-    const signature: Record<FightingStyle, string[]> = {
+    // Boxers only meet each other, so boxing.test.ts covers them
+    const signature: Record<Exclude<FightingStyle, 'boxing'>, string[]> = {
       street: ['jab', 'cross', 'hook', 'uppercut', 'stomp', 'headbutt', 'gut_punch', 'flip', 'combo'],
       karate: ['lunge_punch', 'reverse_punch', 'knife_hand', 'double_punch', 'spinning_backhand', 'snap_kick',
         'foot_sweep', 'side_kick', 'roundhouse_kick', 'down_punch', 'combo'],
@@ -373,7 +374,7 @@ describe('computer opponents', () => {
       kung_fu: ['bow_punch', 'cannon_fist', 'tiger_claw', 'crane_beak', 'tiger_palms', 'low_hammer', 'long_hammer',
         'shadow_kick', 'tiger_tail', 'combo'],
     };
-    for (const style of STYLE_IDS) {
+    for (const style of Object.keys(signature) as (keyof typeof signature)[]) {
       const used = new Set<string>();
       for (let seed = 1; seed <= 12; seed++) {
         spar([style, 'street'], seed, used);

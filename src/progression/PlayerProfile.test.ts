@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { STYLE_IDS } from '../data/styles';
+import { RECORDED_STYLE_IDS } from '../data/styles';
 import { PlayerProfile } from './PlayerProfile';
 
 const KEY = 'stickwarriors.fighting.v1';
@@ -39,7 +39,7 @@ it('keeps the progress of a save from before there were stats', () => {
   expect(profile.stats.speed).toBe(4);
   expect(profile.level).toBe(3);
   expect(profile.totalFights).toEqual({ fought: 0, won: 0 });
-  expect(Object.keys(profile.record.styles)).toEqual([...STYLE_IDS]);
+  expect(Object.keys(profile.record.styles)).toEqual([...RECORDED_STYLE_IDS]);
   expect(profile.showSticks).toBe(true);
 });
 

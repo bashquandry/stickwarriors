@@ -76,6 +76,10 @@ const BASE_HIT_POINTS: Record<AttackKind, number> = {
   long_hammer: 13,
   shadow_kick: 8,
   tiger_tail: 12,
+  lead_hook: 8,
+  overhand: 12,
+  body_jab: 6,
+  liver_shot: 9,
 };
 
 /**
