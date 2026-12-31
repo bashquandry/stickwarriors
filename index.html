@@ -292,7 +292,11 @@
                 <dt>&#8595;</dt><dd>Block</dd>
                 <dt>&#9675;</dt><dd>Tap: grab</dd>
               </dl>
-              <p class="controls-keys">
+              <div id="controls-pad" class="controls-pad" hidden>
+                <p id="controls-pad-list" class="controls-keys controls-keys--pad"></p>
+                <button type="button" class="sketch-btn choice" data-page="buttons">Change buttons</button>
+              </div>
+              <p id="controls-keys" class="controls-keys">
                 <span><b>WASD</b> move</span>
                 <span><b>Space</b> jump</span>
                 <span><b>J</b> hit</span>
@@ -301,6 +305,16 @@
                 <span><b>G</b> grab</span>
                 <span><b>I</b> combo</span>
               </p>
+            </div>
+          </section>
+
+          <!-- Opened from Settings while a controller is in use -->
+          <section class="menu-page menu-page--buttons" data-menu-page="buttons" aria-label="Controller buttons" hidden>
+            <h3 class="menu-label">Pick a button to change what it does</h3>
+            <div id="pad-choices" class="pad-choices"></div>
+            <div class="menu-start">
+              <button type="button" class="sketch-btn" data-pad="reset">Reset all</button>
+              <button id="btn-pad-done" type="button" class="sketch-btn sketch-btn--cta" data-page="settings">Done</button>
             </div>
           </section>
         </div>
