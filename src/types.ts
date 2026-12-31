@@ -74,7 +74,11 @@ export type AttackKind =
   | 'low_hammer'
   | 'long_hammer'
   | 'shadow_kick'
-  | 'tiger_tail';
+  | 'tiger_tail'
+  | 'crane_wing'
+  | 'windmill_fist'
+  | 'iron_broom'
+  | 'butterfly_kick';
 
 /**
  * How a push or pull leaves its target off balance: dragged forward, or turned half around. They

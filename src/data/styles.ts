@@ -64,13 +64,13 @@ export interface StyleSpec {
    */
   raisedLeg?: readonly AttackKind[];
   /**
-   * Spinning moves that build momentum. Each one that follows a different one comes out sooner and
-   * hits harder.
+   * Moves that build momentum. Each one that follows a different one comes out sooner and hits
+   * harder.
    */
-  spins?: readonly AttackKind[];
-  /** Standing in one place this long sinks the fighter into a rooted stance, until it walks away. */
-  rootsAfterMs?: number;
-  /** Arms so hard that blocking a punch hurts the arm that threw it. */
+  flowMoves?: readonly AttackKind[];
+  /** With this much momentum the stance sinks, and light hits can't move or interrupt it. */
+  rootsAtMomentum?: number;
+  /** Arms so hard that blocking a punch hurts the arm that threw it, and blocking keeps momentum. */
   hasIronArms?: boolean;
   surprises: readonly SurpriseStrike[];
   /** What each choice does while holding an opponent. */
@@ -184,6 +184,10 @@ export const STRIKE_NAMES: Readonly<Record<AttackKind, string>> = {
   long_hammer: 'Long-arm hammer',
   shadow_kick: 'No-shadow kick',
   tiger_tail: 'Tiger tail kick',
+  crane_wing: 'Crane wing',
+  windmill_fist: 'Windmill fist',
+  iron_broom: 'Iron broom sweep',
+  butterfly_kick: 'Butterfly kick',
 };
 
 export const GRAPPLE_NAMES: Readonly<Record<GrappleMove, string>> = {
@@ -500,7 +504,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       air_kick_high: 'flip_kick',
     },
     followUps: {},
-    spins: ['low_spin', 'handstand_kick', 'crescent_kick', 'compass_kick', 'cartwheel', 'flip_kick'],
+    flowMoves: ['low_spin', 'handstand_kick', 'crescent_kick', 'compass_kick', 'cartwheel', 'flip_kick'],
     surprises: [],
     grapples: {
       hit_high: 'headbutt',
@@ -546,8 +550,8 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     id: 'kung_fu',
     label: 'Kung Fu',
     summary:
-      'Hung Gar. Stand your ground to sink into a rooted stance that light hits can’t break, then land slow, heavy strikes.',
-    walkSpeed: 0.86,
+      'Hung Gar. Pour one strike into a different one. As you flow the stance sinks, and light hits can’t stop you.',
+    walkSpeed: 0.98,
     punchDamage: 1,
     kickDamage: 1,
     punchStun: 1.1,
@@ -567,9 +571,32 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       lower_kick: 'tiger_tail',
       leg_kick: 'shadow_kick',
       stomp: 'stomp',
+      air_kick_high: 'butterfly_kick',
     },
-    followUps: {},
-    rootsAfterMs: 350,
+    followUps: {
+      bow_punch: 'tiger_palms',
+      crane_beak: 'crane_wing',
+      tiger_claw: 'windmill_fist',
+      long_hammer: 'windmill_fist',
+      cannon_fist: 'long_hammer',
+      shadow_kick: 'iron_broom',
+    },
+    flowMoves: [
+      'bow_punch',
+      'tiger_palms',
+      'crane_beak',
+      'crane_wing',
+      'tiger_claw',
+      'windmill_fist',
+      'long_hammer',
+      'cannon_fist',
+      'low_hammer',
+      'shadow_kick',
+      'iron_broom',
+      'tiger_tail',
+      'butterfly_kick',
+    ],
+    rootsAtMomentum: 2,
     hasIronArms: true,
     surprises: [],
     grapples: {
@@ -584,7 +611,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     groundMove: 'down_punch',
     autoCombo: {
       name: 'Tiger and Crane Combo',
-      moves: ['crane_beak', 'shadow_kick', 'tiger_claw', 'tiger_palms'],
+      moves: ['crane_beak', 'crane_wing', 'tiger_claw', 'tiger_palms'],
       finisherDamage: 15,
       callout: 'TIGER PALMS!',
     },
@@ -594,18 +621,19 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       midRangePx: 128,
       midChance: 0.045,
       close: [
-        { weight: 20, cooldownMs: 640, strike: 'elbow', then: ['hook', 'body_shot'] },
-        { weight: 18, cooldownMs: 660, strike: 'leg_kick', then: ['straight_punch'] },
-        { weight: 14, cooldownMs: 700, strike: 'hook' },
-        { weight: 13, cooldownMs: 760, strike: 'body_shot' },
-        { weight: 11, cooldownMs: 760, strike: 'uppercut' },
-        { weight: 9, cooldownMs: 700, strike: 'low_punch' },
-        { weight: 10, cooldownMs: 780, grab: true },
+        { weight: 22, cooldownMs: 1190, strike: 'elbow', then: ['elbow', 'hook'] },
+        { weight: 18, cooldownMs: 1190, strike: 'leg_kick', then: ['low_punch', 'elbow'] },
+        { weight: 15, cooldownMs: 1210, strike: 'hook', then: ['hook', 'body_shot'] },
+        { weight: 6, cooldownMs: 1210, strike: 'body_shot' },
+        { weight: 10, cooldownMs: 1230, strike: 'uppercut', then: ['uppercut', 'lower_kick'] },
+        { weight: 9, cooldownMs: 1190, strike: 'low_punch', then: ['elbow'] },
+        { weight: 10, cooldownMs: 1190, strike: 'leg_kick', then: ['leg_kick'] },
+        { weight: 10, cooldownMs: 1230, grab: true },
       ],
       mid: [
-        { weight: 34, cooldownMs: 780, strike: 'straight_punch' },
-        { weight: 20, cooldownMs: 780, strike: 'lower_kick' },
-        { weight: 16, cooldownMs: 800, strike: 'high_kick' },
+        { weight: 34, cooldownMs: 1190, strike: 'straight_punch', then: ['elbow', 'elbow'] },
+        { weight: 18, cooldownMs: 1210, strike: 'lower_kick' },
+        { weight: 16, cooldownMs: 1230, strike: 'high_kick', then: ['high_kick'] },
       ],
       antiAir: 'uppercut',
     },

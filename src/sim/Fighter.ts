@@ -142,13 +142,12 @@ const FOLLOW_UP_WINDOW_MS = 270;
 const RAISED_LEG_MS = 380;
 /** Kicks in a row before the foot has to come down. */
 export const MAX_RAISED_KICKS = 4;
-/** A rooted fighter hits this much harder and is pushed back this much less. */
-const ROOTED_DAMAGE = 1.15;
+/** A rooted fighter is pushed back this much less. */
 const ROOTED_KNOCKBACK = 0.5;
 /** Hits weaker than this can't interrupt a rooted fighter's strike. */
 const ROOTED_BREAK_DAMAGE = 8;
 const MAX_MOMENTUM = 3;
-/** How long after a spin a different one still builds on it. */
+/** How long after a flowing move a different one still builds on it. */
 const MOMENTUM_WINDOW_MS = 650;
 /** Each step of momentum skips this much of the startup and adds this share of damage. */
 const MOMENTUM_HEAD_START_MS = 12;
@@ -253,12 +252,10 @@ export class Fighter {
   /** Quick kicks since the front foot last touched the ground, and the spot last pressed for one. */
   private raisedKicks = 0;
   private raisedPress: AttackKind | null = null;
-  /** Different spins in a row so far, up to MAX_MOMENTUM, for styles that build on them. */
+  /** Different flowing moves in a row so far, up to MAX_MOMENTUM, for styles that build on them. */
   public momentum = 0;
-  private lastSpin: AttackKind | null = null;
+  private lastFlowMove: AttackKind | null = null;
   private momentumMs = 0;
-  /** How long this fighter has stood its ground, for styles with a rooted stance. */
-  private plantedMs = 0;
   private crouchRiseTimerMs = 0;
 
   private stumbleKind: Stumble | null = null;
@@ -391,31 +388,21 @@ export class Fighter {
     return passSpeed !== undefined && this.currentAttack.elapsedMs < startupMs + activeMs;
   }
 
-  /** Counts a spin that follows a different one. Any other strike leaves the momentum to run out. */
+  /** Counts a flowing move that follows a different one. Any other strike leaves the momentum to run out. */
   private buildMomentum(kind: AttackKind): void {
-    if (!this.styleSpec.spins?.includes(kind)) {
+    if (!this.styleSpec.flowMoves?.includes(kind)) {
       return;
     }
-    const flows = this.lastSpin !== null && this.lastSpin !== kind;
+    const flows = this.lastFlowMove !== null && this.lastFlowMove !== kind;
     this.momentum = flows ? Math.min(MAX_MOMENTUM, this.momentum + 1) : 0;
-    this.lastSpin = kind;
+    this.lastFlowMove = kind;
     this.momentumMs = MOMENTUM_WINDOW_MS;
   }
 
   /** Sunk into a stance that is hard to move or interrupt. */
   public get isRooted(): boolean {
-    const { rootsAfterMs } = this.styleSpec;
-    return rootsAfterMs !== undefined && this.plantedMs >= rootsAfterMs;
-  }
-
-  /** Standing still, blocking or crouching sinks the stance, and strikes and holds keep it. */
-  private updateRoot(dtMs: number): void {
-    const { action } = this;
-    if (action === 'idle' || action === 'block' || action === 'crouch') {
-      this.plantedMs += dtMs;
-    } else if (!this.isGrounded || (action !== 'attack' && action !== 'special' && action !== 'grapple')) {
-      this.plantedMs = 0;
-    }
+    const { rootsAtMomentum } = this.styleSpec;
+    return rootsAtMomentum !== undefined && this.momentum >= rootsAtMomentum;
   }
 
   /** Hurts the arm this fighter just punched with. */
@@ -425,12 +412,12 @@ export class Fighter {
 
   private loseMomentum(): void {
     this.momentum = 0;
-    this.lastSpin = null;
+    this.lastFlowMove = null;
     this.momentumMs = 0;
   }
 
   private momentumFor(kind: AttackKind): number {
-    return this.styleSpec.spins?.includes(kind) ? this.momentum : 0;
+    return this.styleSpec.flowMoves?.includes(kind) ? this.momentum : 0;
   }
 
   private isRaisedLegKick(kind: AttackKind): boolean {
@@ -693,7 +680,9 @@ export class Fighter {
         this.perfectBlockRetryMs = PERFECT_BLOCK.retryMs;
       }
       this.isBlocking = true;
-      this.loseMomentum();
+      if (!this.styleSpec.hasIronArms) {
+        this.loseMomentum();
+      }
       this.isCrouching = input.crouchHeld || input.aimY > 0.5;
       this.action = 'block';
       this.applyGroundFriction(dt, GROUND_FRICTION);
@@ -1343,7 +1332,6 @@ export class Fighter {
     this.followUpFrom = null;
     this.followUpMs = 0;
     this.raisedKicks = 0;
-    this.plantedMs = 0;
     this.loseMomentum();
     this.raisedPress = null;
     this.stumbleKind = null;
@@ -1413,8 +1401,7 @@ export class Fighter {
     const strengthMult = 1 + this.stats.strength * STAT_EFFECTS.strength.damageMultPerPt;
     const isLimbHurt = isPunch ? this.hobbles.armHurtMs > 0 : this.hobbles.limpMs > 0;
     const limbMult = isLimbHurt ? HURT_LIMB_DAMAGE : 1;
-    const rootMult = this.isRooted ? ROOTED_DAMAGE : 1;
-    return Math.max(1, Math.round(baseDamage * styleMult * strengthMult * limbMult * rootMult));
+    return Math.max(1, Math.round(baseDamage * styleMult * strengthMult * limbMult));
   }
 
   private applyHobble(kind: HobbleKind, limpMs = LIMP_DURATION_MS): HobbleKind {
@@ -1460,7 +1447,6 @@ export class Fighter {
         this.followUpFrom = null;
       }
     }
-    this.updateRoot(dtMs);
     if (this.momentumMs > 0 && this.action !== 'attack') {
       this.momentumMs -= dtMs;
       if (this.momentumMs <= 0) {

@@ -565,6 +565,14 @@ export abstract class FightScene extends Phaser.Scene {
         return 'NO SHADOW!';
       case 'tiger_tail':
         return 'TIGER TAIL!';
+      case 'crane_wing':
+        return 'CRANE WING!';
+      case 'windmill_fist':
+        return 'WINDMILL!';
+      case 'iron_broom':
+        return 'IRON BROOM!';
+      case 'butterfly_kick':
+        return 'BUTTERFLY!';
       case 'flying_knee':
         return 'FLYING KNEE!';
       case 'double_round_kick':

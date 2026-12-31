@@ -28,7 +28,7 @@ Sweeps while crouching, slides and all defense are shared.
 
 | | Street Fighting | Muay Thai | Taekwondo | Karate | Capoeira | Kung Fu |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Walking speed | 100% | 88% | 108% | 98% | 104% | 86% |
+| Walking speed | 100% | 88% | 108% | 98% | 104% | 98% |
 | Punch and elbow damage | 100% | 110% | 100% | 100% | 100% | 100% |
 | Kick and knee strike damage | 100% | 115% | 95% | 100% | 80% | 100% |
 | Stun from punches and elbows | 125% | 100% | 80% | 100% | 100% | 110% |
@@ -46,7 +46,7 @@ Jump and press. The right stick has three choices on each side, and one air atta
 | Hit side, high | Hammer fist | **Flying elbow** | Hammer fist | Hammer fist | Hammer fist | Hammer fist |
 | Hit side, middle | Flying punch | Flying punch | Flying punch | Flying punch | Flying punch | Flying punch |
 | Hit side, low | Diving punch | Diving punch | Diving punch | Diving punch | Diving punch | Diving punch |
-| Kick side, high | Flying spin kick | Flying spin kick | **Tornado kick** | Flying spin kick | **Flip kick** | Flying spin kick |
+| Kick side, high | Flying spin kick | Flying spin kick | **Tornado kick** | Flying spin kick | **Flip kick** | **Butterfly kick** |
 | Kick side, middle | Flying kick | **Flying knee** | Flying kick | Flying kick | Flying kick | Flying kick |
 | Kick side, low | Heel drop | Heel drop | Heel drop | Heel drop | Heel drop | Heel drop |
 
@@ -89,15 +89,25 @@ A capoeira fighter never stands still, and its spinning moves lead into each oth
 - The low spin and compass kick duck under high attacks.
 - The cartwheel goes straight past the opponent and comes out behind them. Attacks go through the fighter for the first `0.17` seconds.
 
-### Kung fu's rooted stance
+### Kung fu's flow
 
-The style is Hung Gar, a southern Chinese style known for deep stances and its tiger and crane moves.
+The style is Hung Gar, a southern Chinese style known for deep stances and its tiger and crane moves. The hands never stop circling, and every strike runs into the next.
 
-- Standing still, crouching or blocking for `0.35` seconds roots the fighter in a horse stance. Small cracks beside the feet show it. Strikes keep it, and walking, jumping or dodging ends it.
-- A rooted fighter hits 15% harder and is pushed back half as far.
-- Hits under `8` damage still hurt, but can't stop a rooted fighter's strike. Heavier hits, shoves, pulls and knockdowns can.
+- Each kung fu strike that follows a **different** one comes out sooner and hits 15% harder, up to three times. It works like capoeira's momentum, but the punches count too. Rings around the feet show how many.
+- Pressing the same spot again plays a second move that carries on from the first:
+
+| First | Again |
+| :--- | :--- |
+| Bow stance punch | Double tiger palms |
+| Crane beak | Crane wing |
+| Tiger claw or long-arm hammer | Windmill fist |
+| Cannon fist | Long-arm hammer |
+| No-shadow kick | Iron broom |
+
+- The stance sinks as the moves flow. From the third move in a row the fighter is rooted, and small cracks beside the feet show it. A rooted fighter is pushed back half as far, and hits under `8` damage still hurt but can't stop its strikes. Heavier hits, shoves, pulls and knockdowns can.
+- Getting hit out of a strike, getting grabbed, or waiting longer than `0.65` seconds ends the flow. Blocking doesn't.
 - Its arms are hard as iron. Punching its block numbs the arm that threw the punch.
-- There are no high kicks. The top of the kick side swings the long-arm hammer instead.
+- There are no high kicks from the ground. The top of the kick side swings the long-arm hammer instead.
 
 ### Muay Thai's shin kicks
 
@@ -152,13 +162,15 @@ Taekwondo's arm pull drags the opponent forward. Its turning push, and spinning 
 | Open-hand slap | `open_slap` | Capoeira: hit side, above the elbow | `U` | High | 8 | 56 ms | A quick swing from the hip. Chains early. |
 | Ear clap | `ear_clap` | Capoeira: hit side, top | `W`+`J` | High | 11 | 88 ms | Both palms on the ears. Fills the stun meter quickly. |
 | Diving headbutt | `diving_headbutt` | Capoeira: hit side, straight | `J` | Mid | 11 | 84 ms | Drives in a long way and knocks them back. |
-| Bow stance punch | `bow_punch` | Kung Fu: hit side, straight | `J` | Mid | 12 | 106 ms | A long step into a deep stance. Pushes well back. |
-| Cannon fist | `cannon_fist` | Kung Fu: hit side, top | `W`+`J` | High | 16 | 118 ms | Swings up from the floor and launches them. |
-| Tiger claw | `tiger_claw` | Kung Fu: hit side, above the elbow | `U` | High | 11 | 84 ms | Rakes the face and dazes them, so they recover more slowly. |
-| Crane beak | `crane_beak` | Kung Fu: hit side, just above straight | `Y` | Mid | 7 | 50 ms | The style's quick strike. Chains early. |
-| Double tiger palms | `tiger_palms` | Kung Fu: hit side, below straight | `S`+`J` | Mid | 14 | 112 ms | Throws them far back, even through a block. |
-| Stamping fist | `low_hammer` | Kung Fu: hit side, bottom | `Ctrl`+`J` | Low | 11 | 92 ms | Drops onto the leg. Ducks under high attacks. |
-| Long-arm hammer | `long_hammer` | Kung Fu: kick side, top, or between high and straight | `W`+`K` or `O` | High | 17 | 146 ms | The arm wheels over the top. Slow, and hurts through a block. |
+| Bow stance punch | `bow_punch` | Kung Fu: hit side, straight | `J` | Mid | 8 | 86 ms | A long step into a deep stance. Pushes well back. Chains early. |
+| Cannon fist | `cannon_fist` | Kung Fu: hit side, top | `W`+`J` | High | 10 | 98 ms | Swings up from the floor and launches them. |
+| Tiger claw | `tiger_claw` | Kung Fu: hit side, above the elbow | `U` | High | 7 | 74 ms | Rakes the face and dazes them, so they recover more slowly. Chains early. |
+| Crane beak | `crane_beak` | Kung Fu: hit side, just above straight | `Y` | Mid | 5 | 50 ms | The style's quick strike. Chains early. |
+| Double tiger palms | `tiger_palms` | Kung Fu: hit side, below straight | `S`+`J` | Mid | 10 | 94 ms | Throws them far back, even through a block. |
+| Stamping fist | `low_hammer` | Kung Fu: hit side, bottom | `Ctrl`+`J` | Low | 7 | 80 ms | Drops onto the leg. Ducks under high attacks. Chains early. |
+| Long-arm hammer | `long_hammer` | Kung Fu: kick side, top, or between high and straight | `W`+`K` or `O` | High | 10 | 110 ms | The arm wheels over the top. Hurts through a block. Chains early. |
+| Crane wing | `crane_wing` | Kung Fu: crane beak again | `Y`, `Y` | Mid | 7 | 68 ms | A full turn that opens one arm out like a wing. Chains early. |
+| Windmill fist | `windmill_fist` | Kung Fu: tiger claw or long-arm hammer again | `U`, `U` | High | 9 | 82 ms | The other arm carries on the circle. Chains early. |
 | Low hit | `low_punch` | Hit side, bottom, or straight while crouching | `Ctrl`+`J` | Low | 7 | 56 ms | Ducks under high attacks. Chains early. |
 
 ## Pushes and pulls
@@ -202,8 +214,9 @@ These are taekwondo's hit side. They do little damage, and make room or an openi
 | Cartwheel | `cartwheel` | Capoeira: hit side, below straight | `S`+`J` | Mid | 10 | 90 ms | Goes through attacks and out the other side. |
 | Low spin | `low_spin` | Capoeira: kick side, near the bottom, or hit side, bottom | `M` or `Ctrl`+`J` | Low | 7 | 70 ms | Causes a limp. Ducks under high attacks. Chains early. |
 | Scissor takedown | `scissor_takedown` | Capoeira: kick side, bottom | `N` | Low | 11 | 126 ms | Knocks them down, stunned for up to `1` second. Slow to get up from. |
-| No-shadow kick | `shadow_kick` | Kung Fu: kick side, near the bottom | `M` | Low | 8 | 58 ms | The hands flash high to hide it. Causes a limp. Chains early. |
-| Tiger tail kick | `tiger_tail` | Kung Fu: kick side, below straight | None | Mid | 16 | 124 ms | Both hands on the floor, heel out behind. Very long reach. |
+| No-shadow kick | `shadow_kick` | Kung Fu: kick side, near the bottom | `M` | Low | 6 | 58 ms | The hands flash high to hide it. Causes a limp. Chains early. |
+| Tiger tail kick | `tiger_tail` | Kung Fu: kick side, below straight | None | Mid | 12 | 106 ms | Both hands on the floor, heel out behind. Very long reach. |
+| Iron broom | `iron_broom` | Kung Fu: no-shadow kick again | `M`, `M` | Low | 7 | 90 ms | Drops down and sweeps the leg all the way round. Knocks them down. Ducks under high attacks. |
 | Leg kick | `leg_kick` | Kick side, near the bottom | `M` | Low | 8 | 64 ms | Causes a limp. Chains early. |
 | Sweep | `low_sweep` | Straight, lower or leg kick while crouching | `S`+`K` or `Ctrl`+`K` | Low | 10 | 88 ms | Knocks down and causes a limp. Ducks under high attacks. |
 | Stomp | `stomp` | Kick side, bottom | `N` | Low | 9 | 54 ms | Short reach, but fills the stun meter quickly. Chains early. |
@@ -218,6 +231,7 @@ These are taekwondo's hit side. They do little damage, and make room or an openi
 | Diving punch | `dive_punch` | Hit side, low, in the air | `S`+`J` in the air | Low | 10 | 85 ms | Dives at the legs, under a standing block. Causes a limp. |
 | Flying spin kick | `flying_spin_kick` | Kick side, high, in the air | `W`+`K` in the air | Mid | 14 | 115 ms | A full turn with a long reach. |
 | Flip kick | `flip_kick` | Capoeira: kick side, high, in the air | `W`+`K` in the air | Mid | 15 | 95 ms | A backflip that kicks on the way over. |
+| Butterfly kick | `butterfly_kick` | Kung Fu: kick side, high, in the air | `W`+`K` in the air | Mid | 13 | 100 ms | Flies flat while both legs wheel over. |
 | Tornado kick | `tornado_kick` | Taekwondo: kick side, high, in the air | `W`+`K` in the air | Mid | 14 | 112 ms | A full turn that flies a long way forward. |
 | Flying kick | `air_kick` | Kick side, middle, in the air | `K` in the air | Mid | 12 | 58 ms | Straight out, with a long reach. |
 | Flying knee | `flying_knee` | Muay Thai: kick side, middle, in the air | `K` in the air | Mid | 14 | 55 ms | Short reach, hard hit. |
@@ -303,7 +317,7 @@ Holding the right stick up, or pressing `I`, plays a whole combo from the fighte
 | Taekwondo | Quick kick, quick high kick, cut kick, tornado kick | 7 + 8 + 6 + 16 |
 | Karate | Lunge punch, knife hand, snap kick, reverse punch | 8 + 10 + 9 + 12 |
 | Capoeira | Handstand kick, low spin, crescent kick, compass kick | 8 + 6 + 10 + 13 |
-| Kung Fu | Crane beak, no-shadow kick, tiger claw, double tiger palms | 7 + 8 + 11 + 15 |
+| Kung Fu | Crane beak, crane wing, tiger claw, double tiger palms | 5 + 7 + 7 + 15 |
 
 - The fighter steps in first, for `110` ms. That is the opponent's warning.
 - Each hit that lands leads straight to the next. The last one knocks the opponent down.

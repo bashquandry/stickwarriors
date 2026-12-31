@@ -193,33 +193,45 @@ describe('styles', () => {
     const JAB = press({ punchJustPressed: true });
     const lost = ({ hp }: { hp: number }): number => BASE_MAX_HP - hp;
 
-    it('roots after standing still, and walking lifts it again', () => {
-      const { sim, a } = duel('kung_fu', 300);
-      expect(a.isRooted).toBe(false);
-      run(sim, 30);
-      expect(a.isRooted).toBe(true);
-      run(sim, 2, {}, { a: press({ moveX: 1 }) });
-      expect(a.isRooted).toBe(false);
+    const BEAK = press({ rightStickAttack: 'elbow' });
+    const CLAW = press({ rightStickAttack: 'hook' });
+
+    it('runs every strike into a different one, and a repeated one into its second half', () => {
+      const { sim, a } = duel('kung_fu', 60);
+      const kinds = [BEAK, BEAK, CLAW, CLAW].flatMap((input) => run(sim, 13, { a: input })).map((event) =>
+        event.type === 'strike' ? event.attack.kind : event.type,
+      );
+      expect(kinds).toEqual(['crane_beak', 'crane_wing', 'tiger_claw', 'windmill_fist']);
+      expect(a.momentum).toBe(3);
     });
 
-    it('hits harder when rooted, and a light hit cannot stop the strike', () => {
-      const fresh = duel('kung_fu', 70);
-      run(fresh.sim, 20, { a: BOW });
-      const rooted = duel('kung_fu', 70);
-      run(rooted.sim, 30);
-      run(rooted.sim, 20, { a: BOW, b: JAB });
-      expect(lost(rooted.a)).toBeGreaterThan(0);
-      expect(lost(rooted.b)).toBeGreaterThan(lost(fresh.b));
+    it('sinks as it flows until a light hit cannot stop it, but a shove can', () => {
+      for (const { rivalStyle, reply, isStopped } of [
+        { rivalStyle: 'street', reply: JAB, isStopped: false },
+        { rivalStyle: 'taekwondo', reply: press({ rightStickAttack: 'elbow' }), isStopped: true },
+      ] as const) {
+        const { sim, a, b } = duel('kung_fu', 300, rivalStyle);
+        run(sim, 13, { a: BEAK });
+        run(sim, 13, { a: BEAK });
+        expect(a.isRooted).toBe(false);
+        run(sim, 12, { a: CLAW });
+        expect(a.isRooted).toBe(true);
+        b.x = a.x + 66;
+        run(sim, 2, { b: reply });
+        run(sim, 20, { a: BOW });
+        expect(a.hp).toBeLessThan(BASE_MAX_HP);
+        expect(lost(b) > 0).toBe(!isStopped);
+      }
+    });
 
-      // A shove is the way to uproot it
-      const shoved = duel('kung_fu', 70, 'taekwondo');
-      run(shoved.sim, 30);
-      run(shoved.sim, 20, { a: press({ rightStickAttack: 'high_kick' }), b: press({ rightStickAttack: 'elbow' }) });
-      expect(lost(shoved.b)).toBe(0);
-
-      const stopped = duel('kung_fu', 70);
-      run(stopped.sim, 20, { a: BOW, b: JAB });
-      expect(lost(stopped.b)).toBe(0);
+    it('keeps its flow while blocking, and loses it by waiting', () => {
+      const { sim, a } = duel('kung_fu', 300);
+      run(sim, 13, { a: BEAK });
+      run(sim, 40, { a: CLAW });
+      run(sim, 5, {}, { a: press({ blockHeld: true }) });
+      expect(a.momentum).toBe(1);
+      run(sim, 50);
+      expect(a.momentum).toBe(0);
     });
 
     it('numbs the arm of anyone who punches its block', () => {
@@ -371,7 +383,7 @@ describe('computer opponents', () => {
       capoeira: ['open_slap', 'ear_clap', 'diving_headbutt', 'cartwheel', 'crescent_kick', 'compass_kick',
         'handstand_kick', 'low_spin', 'scissor_takedown', 'combo'],
       kung_fu: ['bow_punch', 'cannon_fist', 'tiger_claw', 'crane_beak', 'tiger_palms', 'low_hammer', 'long_hammer',
-        'shadow_kick', 'tiger_tail', 'combo'],
+        'shadow_kick', 'tiger_tail', 'crane_wing', 'windmill_fist', 'iron_broom', 'combo'],
     };
     for (const style of STYLE_IDS) {
       const used = new Set<string>();
