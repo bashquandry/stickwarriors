@@ -414,7 +414,9 @@ export class StickFighter implements AfterimageListener {
     );
 
     // Rear geometric hand/fist shape ONLY when appearance.hasArmor === true
-    if (this.appearance.hasArmor) {
+    if (this.fighter.styleSpec.fistsOnly) {
+      this.drawGlove(g, joints.backElbow, joints.backHand, bodyColor, accentColor, seed + 29.4, rearAlpha, isGhost);
+    } else if (this.appearance.hasArmor) {
       this.drawGeometricHand(g, joints.backHand, bodyColor, accentColor, seed + 29.4, rearAlpha, isGhost, 5.2);
     }
 
@@ -520,7 +522,9 @@ export class StickFighter implements AfterimageListener {
 
     // Front geometric hand/fist shape ONLY when appearance.hasArmor === true
     // (When hasArmor === false, NO hands at wrist endpoints — pure classic raw stick limbs!)
-    if (this.appearance.hasArmor) {
+    if (this.fighter.styleSpec.fistsOnly) {
+      this.drawGlove(g, joints.frontElbow, joints.frontHand, bodyColor, accentColor, seed + 91.2, alpha, isGhost);
+    } else if (this.appearance.hasArmor) {
       this.drawGeometricHand(g, joints.frontHand, bodyColor, accentColor, seed + 91.2, alpha, isGhost, 5.5);
     }
   }
@@ -629,6 +633,37 @@ export class StickFighter implements AfterimageListener {
       isGhost ? 1.7 : 2.2,
       seed,
       alpha * 0.95,
+    );
+  }
+
+  /** A boxing glove in the fighter's second color: a round mitt with a cuff at the wrist. */
+  private drawGlove(
+    g: Phaser.GameObjects.Graphics,
+    elbow: Vec2,
+    hand: Vec2,
+    bodyColor: number,
+    accentColor: number,
+    seed: number,
+    alpha: number,
+    isGhost: boolean,
+  ): void {
+    const radius = 9;
+    const length = Math.max(1, Math.hypot(hand.x - elbow.x, hand.y - elbow.y));
+    const ux = (hand.x - elbow.x) / length;
+    const uy = (hand.y - elbow.y) / length;
+    if (!isGhost) {
+      g.fillStyle(0xf6f2e7, alpha);
+      g.fillCircle(hand.x, hand.y, radius);
+      g.fillStyle(accentColor, 0.62 * alpha);
+      g.fillCircle(hand.x, hand.y, radius);
+    }
+    SketchGraphics.sketchCircle(
+      g, hand.x, hand.y, radius, isGhost ? accentColor : bodyColor, isGhost ? 1.7 : 2.4, seed, alpha * 0.95,
+    );
+    const cuffX = hand.x - ux * (radius + 2);
+    const cuffY = hand.y - uy * (radius + 2);
+    SketchGraphics.sketchLine(
+      g, cuffX - uy * 6, cuffY + ux * 6, cuffX + uy * 6, cuffY - ux * 6, accentColor, 4, seed + 3, alpha, false,
     );
   }
 
@@ -1665,6 +1700,24 @@ export class StickFighter implements AfterimageListener {
         this.drawArc(g, 22, 100, 50, -1.2, 0.3, 2.4, seed + 33, alpha * 0.8);
         break;
       }
+      case 'lead_hook': {
+        this.drawArc(g, 20, 108, 48, -1.0, 0.4, 3.2, seed + 240, alpha);
+        break;
+      }
+      case 'overhand': {
+        this.drawArc(g, 22, 98, 64, -1.5, 0.15, 4.2, seed + 242, alpha);
+        this.drawArc(g, 20, 98, 52, -1.25, 0, 2.4, seed + 244, alpha * 0.8);
+        break;
+      }
+      case 'body_jab': {
+        this.drawPushLines(g, pose.frontHand, 34, seed + 246, alpha);
+        break;
+      }
+      case 'liver_shot': {
+        this.drawArc(g, 20, 72, 48, 1.0, -0.2, 3.6, seed + 250, alpha);
+        this.drawArc(g, 18, 70, 38, 0.8, -0.1, 2.2, seed + 252, alpha * 0.75);
+        break;
+      }
       case 'rising_elbow': {
         this.drawArc(g, 14, 104, 44, 0.95, -1.15, 3.6, seed + 34, alpha);
         this.drawArc(g, 12, 100, 34, 0.7, -0.9, 2.2, seed + 35, alpha * 0.75);
@@ -2293,6 +2346,20 @@ export class StickFighter implements AfterimageListener {
           backHandTarget = { x: lerp(-24, 38, side), y: lerp(-64, -104, side) + drop };
           frontFootTarget = { x: lerp(-42, 23, side), y: -passing * 5 };
           backFootTarget = { x: lerp(20, -40, side), y: 0 };
+        } else if (this.fighter.style === 'boxing') {
+          // Light on the toes, chin tucked behind both gloves
+          const step = limpDip > 0 ? 0 : Math.abs(Math.sin(t * 6 + this.fighterSeedOffset)) * 4;
+          const roll = Math.sin(t * 3 + this.fighterSeedOffset) * 3;
+          hipX = -2;
+          hipY = -58 - step + limpDip;
+          shoulderX = 5 + roll;
+          shoulderY = -94 - step + limpDip;
+          headOffsetX = 5;
+          headOffsetY = -18;
+          frontHandTarget = { x: 32 + roll, y: -108 - step + armJitter + limpDip };
+          backHandTarget = { x: 18 + roll, y: -103 - step * 1.3 + limpDip };
+          frontFootTarget = { x: 20, y: limpDip > 0 ? -2 : -step * 0.5 };
+          backFootTarget = { x: -20, y: -step };
         } else {
           // Side-on and wide, hands low, hopping on both feet
           const hop = limpDip > 0 ? 0 : Math.abs(Math.sin(t * 7.2 + this.fighterSeedOffset)) * 7;
@@ -2378,6 +2445,16 @@ export class StickFighter implements AfterimageListener {
           backFootTarget = { x: lerp(26, -36, cross), y: -liftBack * 0.6 };
           frontHandTarget = { x: lerp(38, 4, cross), y: lerp(-104, -66, cross) + bob + armJitter };
           backHandTarget = { x: lerp(-20, 38, cross), y: lerp(-66, -104, cross) + bob };
+        } else if (this.fighter.style === 'boxing') {
+          // Short shuffling steps that never cross
+          shoulderX = 4 + localDir * 3;
+          shoulderY = -95 + bob;
+          headOffsetX = 5;
+          headOffsetY = -18;
+          frontFootTarget = { x: 18 + stride * 9, y: -liftFront * 0.5 };
+          backFootTarget = { x: -18 + stride * 9, y: -liftBack * 0.5 };
+          frontHandTarget = { x: 32, y: -109 + bob + armJitter };
+          backHandTarget = { x: 18, y: -104 + bob };
         } else if (!isLimping) {
           // Both feet leave the ground together, so it skips instead of walking
           const skip = Math.abs(rawSin) * 9;
@@ -2513,6 +2590,16 @@ export class StickFighter implements AfterimageListener {
         backFootTarget = { x: -21 - localDodge * 5, y: -3 };
         frontHandTarget = { x: localDodge > 0 ? 32 : 12, y: -89 };
         backHandTarget = { x: localDodge > 0 ? 9 : -11, y: -93 };
+        if (this.fighter.styleSpec.fistsOnly) {
+          // Bends the knees and leans, so the punch goes over the shoulder
+          hipY = -44;
+          shoulderX = localDodge * 21;
+          shoulderY = -75;
+          headOffsetX = localDodge * 9;
+          headOffsetY = -16;
+          frontHandTarget = { x: shoulderX + 18, y: -88 };
+          backHandTarget = { x: shoulderX + 9, y: -84 };
+        }
         break;
       }
 
@@ -3710,6 +3797,88 @@ export class StickFighter implements AfterimageListener {
           backFootTarget: { x: lerp(-16, -20, ext), y: 0 },
           frontElbowBend: 1,
           backElbowBend: -1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'lead_hook': {
+        // The front arm whips around, with the other glove kept at the chin
+        return {
+          hipX: lerp(0, 7, ext) - windup * 3,
+          hipY: -59,
+          shoulderX: lerp(4, 19, ext) - windup * 9,
+          shoulderY: -97,
+          headOffsetX: 4,
+          headOffsetY: -20,
+          frontHandTarget: { x: windup > 0 ? lerp(26, 12, windup) : lerp(24, 64, ext), y: windup > 0 ? lerp(-108, -116, windup) : lerp(-116, -112, ext) },
+          backHandTarget: { x: 13, y: -112 },
+          frontFootTarget: { x: lerp(18, 24, ext), y: 0 },
+          backFootTarget: { x: -17, y: 0 },
+          frontElbowBend: -1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'overhand': {
+        // Loops up over the guard and comes down on the head
+        return {
+          hipX: lerp(0, 15, ext) - windup * 6,
+          hipY: -58 + windup * 4,
+          shoulderX: windup > 0 ? lerp(4, -9, windup) : lerp(4, 31, ext),
+          shoulderY: lerp(-97, -90, ext),
+          headOffsetX: lerp(3, 7, ext),
+          headOffsetY: -18,
+          frontHandTarget: { x: lerp(24, 10, ext), y: lerp(-108, -98, ext) },
+          backHandTarget: { x: windup > 0 ? lerp(10, -26, windup) : lerp(10, 86, ext), y: windup > 0 ? lerp(-110, -138, windup) : lerp(-146, -108, ext) },
+          frontFootTarget: { x: lerp(18, 31, ext), y: 0 },
+          backFootTarget: { x: -17, y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: -1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'body_jab': {
+        // Bends the knees and jabs straight at the belly
+        const dip = Math.max(windup * 0.85, ext);
+        return {
+          hipX: lerp(-2, 9, ext) - windup * 3,
+          hipY: lerp(-60, -46, dip),
+          shoulderX: lerp(5, 22, ext) - windup * 5,
+          shoulderY: lerp(-98, -77, dip),
+          headOffsetX: 5,
+          headOffsetY: -18,
+          frontHandTarget: { x: lerp(24 - windup * 10, 75, ext), y: lerp(-92, -77, ext) },
+          backHandTarget: { x: 14, y: lerp(-108, -92, dip) },
+          frontFootTarget: { x: lerp(19, 27, ext), y: 0 },
+          backFootTarget: { x: -17, y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'liver_shot': {
+        // Drops to the side, then digs the front glove up under the ribs
+        const dip = Math.max(windup * 0.85, ext);
+        return {
+          hipX: lerp(-4, 12, ext) - windup * 5,
+          hipY: lerp(-60, -42, dip),
+          shoulderX: lerp(4, 25, ext) - windup * 9,
+          shoulderY: lerp(-98, -72, dip),
+          headOffsetX: 6,
+          headOffsetY: -17,
+          frontHandTarget: { x: windup > 0 ? lerp(24, -2, windup) : lerp(4, 63, ext), y: windup > 0 ? lerp(-96, -48, windup) : lerp(-46, -68, ext) },
+          backHandTarget: { x: 16, y: lerp(-108, -88, dip) },
+          frontFootTarget: { x: lerp(19, 29, ext), y: 0 },
+          backFootTarget: { x: -17, y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
           frontKneeBend: -1,
           backKneeBend: -1,
         };

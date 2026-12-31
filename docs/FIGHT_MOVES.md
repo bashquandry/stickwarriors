@@ -161,6 +161,29 @@ Taekwondo's arm pull drags the opponent forward. Its turning push, and spinning 
 | Long-arm hammer | `long_hammer` | Kung Fu: kick side, top, or between high and straight | `W`+`K` or `O` | High | 17 | 146 ms | The arm wheels over the top. Slow, and hurts through a block. |
 | Low hit | `low_punch` | Hit side, bottom, or straight while crouching | `Ctrl`+`J` | Low | 7 | 56 ms | Ducks under high attacks. Chains early. |
 
+## Boxing
+
+Boxing is a mode, not a style in the picker. Both fighters wear gloves, and the only attacks are punches. The left half of the stick is the quick lead hand, and the right half is the power hand.
+
+| Press | Punch |
+| :--- | :--- |
+| Hit side, top to bottom | Uppercut, lead hook, jab, body jab, liver shot |
+| Straight again, right after a jab | Cross |
+| Kick side, top to bottom | Overhand, hook, cross, body shot, liver shot |
+| Auto combo | Jab, cross, liver shot, lead hook, uppercut |
+
+- Jumping, rolling and sliding all become a **slip**: a short lean that punches go through. It uses the same stamina as a dodge, and leaves the fighter close enough to counter.
+- Grabs do nothing.
+- A high guard stops every punch but the liver shot. A crouching guard stops that one, and high punches go over it.
+- Punches lift the opponent half as high as in the other modes.
+
+| Move | Code name | Touch | Keyboard | Height | Damage | Startup | Notes |
+| :--- | :--- | :--- | :--- | :--- | ---: | ---: | :--- |
+| Lead hook | `lead_hook` | Hit side, above the elbow | `U` | High | 8 | 62 ms | Quicker and lighter than the hook. Chains early. |
+| Overhand | `overhand` | Kick side, top | `W`+`K` | High | 14 | 118 ms | Loops over the top. Slow, and fills the stun meter quickly. |
+| Body jab | `body_jab` | Hit side, below straight | `S`+`J` | Mid | 6 | 58 ms | Ducks under high attacks. Chains early. |
+| Liver shot | `liver_shot` | The bottom of either side | `Ctrl`+`J` or `Ctrl`+`K` | Low | 9 | 84 ms | Gets under a high guard. Ducks under high attacks. |
+
 ## Pushes and pulls
 
 These are taekwondo's hit side. They do little damage, and make room or an opening for a kick.

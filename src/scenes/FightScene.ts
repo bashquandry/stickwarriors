@@ -49,6 +49,7 @@ export const OPEN_ONLINE_EVENT = 'open-online';
 /** Scene keys by play mode. */
 export const MODE_SCENES: Readonly<Record<GameMode, string>> = {
   arena: 'ArenaScene',
+  boxing: 'BoxingScene',
   horde: 'HordeScene',
   online: 'OnlineScene',
 };
@@ -135,7 +136,7 @@ export abstract class FightScene extends Phaser.Scene {
       onChangeStyle: (style: FightingStyle) => {
         this.profile.setStyle(style);
         if (this.canChangeFighter) {
-          this.p1.style = style;
+          this.p1.style = this.playerStyle;
         }
       },
       drawFighter: (canvas) =>
@@ -192,6 +193,11 @@ export abstract class FightScene extends Phaser.Scene {
     return new FightSim(this.stageConfig);
   }
 
+  /** How the player fights in this mode. */
+  protected get playerStyle(): FightingStyle {
+    return this.profile.style;
+  }
+
   /** Adds the fighter controlled on this device, with their saved progress. */
   protected createPlayer(): Fighter {
     const player = this.sim.addFighter({
@@ -200,7 +206,7 @@ export abstract class FightScene extends Phaser.Scene {
       team: PLAYER_TEAM,
       startX: -180,
       facing: 1,
-      style: this.profile.style,
+      style: this.playerStyle,
       stats: this.profile.stats,
       canPerfectBlock: true,
     });
@@ -341,7 +347,7 @@ export abstract class FightScene extends Phaser.Scene {
   /** Gives the player's fighter its saved look, style, Skills and stored specials. */
   protected applyProfile(): void {
     this.views.get(this.p1)?.setAppearance(this.profile.appearance);
-    this.p1.style = this.profile.style;
+    this.p1.style = this.playerStyle;
     this.p1.applySkillStats(this.profile.stats);
     this.p1.storedSpecials = this.profile.storedSpecials;
   }
@@ -565,6 +571,14 @@ export abstract class FightScene extends Phaser.Scene {
         return 'NO SHADOW!';
       case 'tiger_tail':
         return 'TIGER TAIL!';
+      case 'lead_hook':
+        return 'HOOK!';
+      case 'overhand':
+        return 'OVERHAND!';
+      case 'body_jab':
+        return 'OOF!';
+      case 'liver_shot':
+        return 'LIVER SHOT!';
       case 'flying_knee':
         return 'FLYING KNEE!';
       case 'double_round_kick':

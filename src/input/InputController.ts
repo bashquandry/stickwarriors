@@ -651,6 +651,7 @@ export class InputController {
   /** Shows the parts of the page that belong to a play mode. */
   public setMode(mode: GameMode): void {
     this.menu.setMode(mode);
+    this.dom.rightCombatStick?.classList.toggle('is-boxing', mode === 'boxing');
     if (this.dom.waveCounter) {
       this.dom.waveCounter.hidden = mode !== 'horde';
     }

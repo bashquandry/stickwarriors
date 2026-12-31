@@ -1,6 +1,6 @@
 import type { SparringMode } from '../ai/SparringAI';
 import { AVATAR_SWATCHES } from '../data/gameDesign';
-import { STYLE_IDS, STYLES } from '../data/styles';
+import { RECORDED_STYLE_IDS, STYLE_IDS, STYLES } from '../data/styles';
 import type { PlayerProfile } from '../progression/PlayerProfile';
 import type { AvatarAppearance, FightingStyle, GameMode, HeadAccessory } from '../types';
 import { element, make } from './dom';
@@ -170,6 +170,8 @@ export class MainMenu {
     const { appearance, style, showSticks } = this.profile;
     const ink = AVATAR_SWATCHES.find(({ inkColor }) => inkColor === appearance.inkColor);
     this.mark('mode', this.pickedMode);
+    element('style-setting').hidden = this.pickedMode === 'boxing';
+    element('boxing-rules').hidden = this.pickedMode !== 'boxing';
     this.mark('style', style);
     this.mark('ink', ink?.id);
     this.mark('head', appearance.headSolid ? 'solid' : 'hollow');
@@ -209,9 +211,9 @@ export class MainMenu {
       tile('Horde K.O.s', String(record.knockouts)),
     );
 
-    const mostWins = Math.max(1, ...STYLE_IDS.map((id) => record.styles[id].won));
+    const mostWins = Math.max(1, ...RECORDED_STYLE_IDS.map((id) => record.styles[id].won));
     element('stat-styles').replaceChildren(
-      ...STYLE_IDS.map((id) => {
+      ...RECORDED_STYLE_IDS.map((id) => {
         const { won } = record.styles[id];
         const bar = make('span', 'win-bar');
         bar.style.setProperty('--share', String(won / mostWins));

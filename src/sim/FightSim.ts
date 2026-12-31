@@ -65,6 +65,8 @@ export interface FightSimOptions {
   /** Source of chance, in [0, 1). Pass a seeded one to make a fight repeatable. */
   random?: () => number;
   maxSeparation?: number;
+  /** Leaves out the bench and the crate. */
+  isBare?: boolean;
 }
 
 /**
@@ -89,7 +91,7 @@ export class FightSim {
     this.stage = stage;
     this.random = options.random ?? Math.random;
     this.maxSeparation = options.maxSeparation ?? MAX_SEPARATION;
-    this.obstacles = new Obstacles(stage);
+    this.obstacles = new Obstacles(stage, options.isBare);
     this.grapples = new GrappleSystem({
       clampX: (fromX, toX, feetY) =>
         clamp(
@@ -284,11 +286,11 @@ export class FightSim {
 
   /**
    * Gently pushes overlapping fighters apart so bodies don't stack on one spot, while still
-   * letting dodges, rolls, backflips and cartwheels pass through.
+   * letting dodges, rolls, backflips and cartwheels pass through. A boxer's slip doesn't.
    */
   private separateBodies(): void {
     const isSolid = (fighter: Fighter): boolean =>
-      fighter.action !== 'dodge' &&
+      (fighter.action !== 'dodge' || fighter.styleSpec.fistsOnly === true) &&
       fighter.action !== 'roll' &&
       fighter.action !== 'backflip' &&
       fighter.action !== 'ko' &&

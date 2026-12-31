@@ -74,7 +74,11 @@ export type AttackKind =
   | 'low_hammer'
   | 'long_hammer'
   | 'shadow_kick'
-  | 'tiger_tail';
+  | 'tiger_tail'
+  | 'lead_hook'
+  | 'overhand'
+  | 'body_jab'
+  | 'liver_shot';
 
 /**
  * How a push or pull leaves its target off balance: dragged forward, or turned half around. They
@@ -144,8 +148,8 @@ export type RightStickSector =
   | 'low_sweep'
   | 'stomp';
 
-export type FightingStyle = 'street' | 'muay_thai' | 'taekwondo' | 'karate' | 'capoeira' | 'kung_fu';
-export type GameMode = 'arena' | 'horde' | 'online';
+export type FightingStyle = 'street' | 'muay_thai' | 'taekwondo' | 'karate' | 'capoeira' | 'kung_fu' | 'boxing';
+export type GameMode = 'arena' | 'boxing' | 'horde' | 'online';
 export type SkillStat = 'speed' | 'strength' | 'endurance' | 'intuition';
 
 export interface SkillStats {

@@ -117,7 +117,7 @@ The rules live in `src/sim` and never touch Phaser or drawing. `npm test` runs t
 - Any number of fighters can join with `addFighter()`. Each has a `team`; teammates can't hurt each other. One strike hits only the closest opponent it reaches.
 - Each step reports events, such as strikes and pickups. `FightScene` turns them into effects.
 - `ArenaMatch` adds Arena's rounds on top, and `HordeMatch` adds Horde's waves.
-- `FightScene` holds what every mode's screen shares. `ArenaScene` and `HordeScene` add the rest.
+- `FightScene` holds what every mode's screen shares. `ArenaScene`, `BoxingScene` and `HordeScene` add the rest.
 - The same inputs and the same seeded `random` give the same fight, which online play and replays can rely on.
 
 ### 1.11 Horde Mode
@@ -129,7 +129,15 @@ Endless waves until the player falls, then an end screen with the wave reached, 
 - **Between waves**: the player heals 30%. Every third wave is a break: 60% healing, a new crate, and unused Combat Points become Skill Points.
 - Falling ends the run without turning unused Combat Points into Skill Points.
 
-### 1.12 Online 1v1
+### 1.12 Boxing
+A best of three where both fighters can only punch. It uses Arena's rounds, Skills and computer opponent (`BoxingScene` extends `ArenaScene`).
+
+- **Rules**: the `boxing` entry in `src/data/styles.ts`, marked `fistsOnly`. Kick presses throw power punches, jumps and rolls become slips, and grabs do nothing. The punches are listed in `docs/FIGHT_MOVES.md`.
+- **Ring**: ropes and corner posts (`BoxingRing`) close to the fighters, with no bench, crate or items.
+- **Record**: wins count under Boxing on the Stats page. The chosen fighting style isn't used or changed.
+- The numbers are first guesses. It can't be played online yet.
+
+### 1.13 Online 1v1
 Two players join the same best of three with a four-letter code. The code lives in `src/net`, `src/scenes/OnlineScene.ts`, `src/ui/OnlineLobby.ts` and `server/relay.ts`.
 
 - **How it stays in step**: each device runs the whole fight itself, and only controls are sent. A step runs once both players' controls for it have arrived (`LockstepSession`). The host picks one random seed for both, so chance-based moves match.
@@ -141,10 +149,10 @@ Two players join the same best of three with a four-letter code. The code lives 
 - Raise `GAME_VERSION` in `MatchConnection.ts` whenever fight rules or messages change, so old and new versions refuse to play each other.
 - Rules in `src/sim` must not use `Math.random`, or `Math.sin` and other functions that browsers may round differently. Use the fight's own `random` and the versions in `src/sim/math.ts`.
 
-### 1.13 Known Balance Work
+### 1.14 Known Balance Work
 - Every fighter now starts with `200` HP, doubled from `100` so rounds last long enough to earn and use auto combos. Longer rounds also leave more unspent Combat Points, so skill gains may need slowing.
 
-### 1.14 Four-Tier Enemy Rank Hierarchy (`ENEMY_RANKS`)
+### 1.15 Four-Tier Enemy Rank Hierarchy (`ENEMY_RANKS`)
 - **Grunt (`0.65×` HP, `0.35×` skill scale)**: Swarm fodder with telegraphed single strikes and low block frequency.
 - **Minion (`0.85×` HP, `0.60×` skill scale)**: Pack flankers using 2-hit chains and mid-zone blocks.
 - **Warrior (`1.00×` HP, `0.90×` skill scale)**: Combatants matching baseline Arena duelists.

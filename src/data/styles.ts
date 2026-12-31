@@ -72,6 +72,11 @@ export interface StyleSpec {
   rootsAfterMs?: number;
   /** Arms so hard that blocking a punch hurts the arm that threw it. */
   hasIronArms?: boolean;
+  /**
+   * Fights with nothing but punches, feet on the floor. Every kick press throws a punch, jumps and
+   * rolls become slips, and grabs do nothing.
+   */
+  fistsOnly?: boolean;
   surprises: readonly SurpriseStrike[];
   /** What each choice does while holding an opponent. */
   grapples: Readonly<Record<AimSpot, GrappleMove>>;
@@ -184,6 +189,10 @@ export const STRIKE_NAMES: Readonly<Record<AttackKind, string>> = {
   long_hammer: 'Long-arm hammer',
   shadow_kick: 'No-shadow kick',
   tiger_tail: 'Tiger tail kick',
+  lead_hook: 'Lead hook',
+  overhand: 'Overhand',
+  body_jab: 'Body jab',
+  liver_shot: 'Liver shot',
 };
 
 export const GRAPPLE_NAMES: Readonly<Record<GrappleMove, string>> = {
@@ -209,6 +218,9 @@ export const GRAPPLE_NAMES: Readonly<Record<GrappleMove, string>> = {
 
 /** The order of the picker. The first one is where new players start. */
 export const STYLE_IDS: readonly FightingStyle[] = ['street', 'muay_thai', 'taekwondo', 'karate', 'capoeira', 'kung_fu'];
+
+/** Every style that wins are counted for. Boxing has its own mode, so the picker leaves it out. */
+export const RECORDED_STYLE_IDS: readonly FightingStyle[] = [...STYLE_IDS, 'boxing'];
 
 /**
  * What makes each style its own. The numbers here, and the plans for computer opponents, are
@@ -606,6 +618,75 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
         { weight: 34, cooldownMs: 780, strike: 'straight_punch' },
         { weight: 20, cooldownMs: 780, strike: 'lower_kick' },
         { weight: 16, cooldownMs: 800, strike: 'high_kick' },
+      ],
+      antiAir: 'uppercut',
+    },
+  },
+  boxing: {
+    id: 'boxing',
+    label: 'Boxing',
+    summary: 'Punches only. Quick lead hand on the left, power hand on the right. Slip, then counter.',
+    walkSpeed: 0.92,
+    punchDamage: 1,
+    kickDamage: 1,
+    punchStun: 0.85,
+    limpMs: 4200,
+    kickCatchChance: 0,
+    fistsOnly: true,
+    strikes: {
+      // The air strikes in here never come out, because boxers don't jump
+      ...BASIC_STRIKES,
+      uppercut: 'uppercut',
+      hook: 'lead_hook',
+      elbow: 'jab',
+      straight_punch: 'jab',
+      body_shot: 'body_jab',
+      low_punch: 'liver_shot',
+      high_kick: 'overhand',
+      higher_kick: 'hook',
+      straight_kick: 'cross',
+      lower_kick: 'body_shot',
+      leg_kick: 'liver_shot',
+      low_sweep: 'liver_shot',
+      stomp: 'liver_shot',
+    },
+    followUps: { jab: 'cross' },
+    surprises: [],
+    // Never used, because boxers can't grab
+    grapples: {
+      hit_high: 'gut_punch',
+      hit_mid: 'gut_punch',
+      hit_low: 'shove',
+      kick_high: 'gut_punch',
+      kick_mid: 'gut_punch',
+      kick_low: 'shove',
+    },
+    gripMs: 0,
+    groundMove: 'down_punch',
+    autoCombo: {
+      name: 'Knockout Combo',
+      moves: ['jab', 'cross', 'liver_shot', 'lead_hook', 'uppercut'],
+      finisherDamage: 13,
+      callout: 'LIGHTS OUT!',
+    },
+    ai: {
+      spacingPx: -14,
+      closeRangePx: 86,
+      midRangePx: 104,
+      midChance: 0.05,
+      close: [
+        { weight: 26, cooldownMs: 520, strike: 'straight_punch', then: ['straight_kick', 'hook'] },
+        { weight: 14, cooldownMs: 600, strike: 'body_shot', then: ['high_kick'] },
+        { weight: 14, cooldownMs: 620, strike: 'hook', then: ['lower_kick'] },
+        { weight: 12, cooldownMs: 640, strike: 'low_punch', then: ['hook'] },
+        { weight: 12, cooldownMs: 660, strike: 'higher_kick' },
+        { weight: 10, cooldownMs: 740, strike: 'uppercut' },
+        { weight: 8, cooldownMs: 820, strike: 'high_kick' },
+      ],
+      mid: [
+        { weight: 55, cooldownMs: 520, strike: 'straight_punch', then: ['straight_kick'] },
+        { weight: 30, cooldownMs: 640, strike: 'straight_kick' },
+        { weight: 15, cooldownMs: 820, strike: 'high_kick' },
       ],
       antiAir: 'uppercut',
     },
