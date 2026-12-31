@@ -57,16 +57,28 @@
           </div>
 
           <div class="circle-hud__pills">
-            <span id="p1-combo" class="micro-pill micro-pill--combo-p1" aria-live="polite" hidden></span>
-            <div id="p1-status-row" class="micro-status-row" aria-live="polite"></div>
+            <div class="fighter-tag">
+              <span id="p1-style" class="fighter-tag__style"></span>
+              <span id="p1-rank" class="fighter-tag__rank"></span>
+            </div>
+            <div class="circle-hud__alerts">
+              <span id="p1-combo" class="micro-pill micro-pill--combo-p1" aria-live="polite" hidden></span>
+              <div id="p1-status-row" class="micro-status-row" aria-live="polite"></div>
+            </div>
           </div>
         </div>
 
         <!-- Top-Right: Player 2 Circular Gauge + Active Micro-Pills -->
         <div class="circle-hud-slot circle-hud-slot--p2">
           <div class="circle-hud__pills circle-hud__pills--p2">
-            <div id="p2-status-row" class="micro-status-row micro-status-row--p2" aria-live="polite"></div>
-            <span id="p2-combo" class="micro-pill micro-pill--combo-p2" aria-live="polite" hidden></span>
+            <div id="p2-tag" class="fighter-tag fighter-tag--p2">
+              <span id="p2-style" class="fighter-tag__style"></span>
+              <span id="p2-rank" class="fighter-tag__rank"></span>
+            </div>
+            <div class="circle-hud__alerts">
+              <div id="p2-status-row" class="micro-status-row micro-status-row--p2" aria-live="polite"></div>
+              <span id="p2-combo" class="micro-pill micro-pill--combo-p2" aria-live="polite" hidden></span>
+            </div>
           </div>
 
           <div

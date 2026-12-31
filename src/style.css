@@ -100,8 +100,8 @@ html.is-page-zoomed :not(.touch-zone) {
   position: fixed;
   top: max(10px, env(safe-area-inset-top));
   display: flex;
-  align-items: center;
-  gap: 5px;
+  align-items: flex-start;
+  gap: 7px;
   pointer-events: none;
 }
 
@@ -260,9 +260,10 @@ html.is-page-zoomed :not(.touch-zone) {
   display: none !important;
 }
 
-/* Compact Micro-Pills beside Circle Gauge (only visible on active combo or hobble) */
+/* Beside each gauge: the fighter's style and rank, then pills for an active combo or hobble */
 .circle-hud__pills {
   display: flex;
+  padding-top: 8px;
   flex-direction: column;
   align-items: flex-start;
   gap: 3px;
@@ -271,6 +272,40 @@ html.is-page-zoomed :not(.touch-zone) {
 
 .circle-hud__pills--p2 {
   align-items: flex-end;
+}
+
+.circle-hud__alerts {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fighter-tag {
+  display: flex;
+  flex-direction: column;
+  color: var(--ink-blue);
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: 0 0 3px var(--paper-pill), 0 0 3px var(--paper-pill);
+  transform: rotate(-2deg);
+}
+
+.fighter-tag--p2 {
+  align-items: flex-end;
+  color: var(--ink-red);
+  transform: rotate(2deg);
+}
+
+.fighter-tag__style {
+  font-family: var(--font-callout);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.fighter-tag__rank {
+  font-family: var(--font-hand);
+  font-size: 0.9rem;
+  color: var(--ink-graphite);
 }
 
 .micro-pill {
@@ -1519,6 +1554,11 @@ html.is-page-zoomed :not(.touch-zone) {
 }
 
 @media (orientation: portrait) {
+  /* Below the gauges' style names and the Horde wave counter */
+  .notebook-toast {
+    top: calc(max(12px, env(safe-area-inset-top)) + 108px);
+  }
+
   .touch-controls {
     --stick-size: min(170px, 44vw);
   }

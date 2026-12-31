@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import type { EnemyRankId } from '../data/gameDesign';
+import { ENEMY_RANKS, type EnemyRankId } from '../data/gameDesign';
 import { SketchGraphics } from '../rendering/SketchGraphics';
 import type { Fighter } from '../sim/Fighter';
 import { STEP_SEC } from '../sim/FixedStepper';
@@ -220,6 +220,11 @@ export class HordeScene extends FightScene {
   protected get shownOpponent(): Fighter | null {
     const nearest = this.sim.nearestOpponent(this.p1);
     return nearest && nearest.hp > 0 ? nearest : null;
+  }
+
+  protected rankOf(fighter: Fighter): string {
+    const enemy = this.match.enemies.find((other) => other.fighter === fighter);
+    return enemy ? ENEMY_RANKS[enemy.rank].label : super.rankOf(fighter);
   }
 
   protected get roundText(): string {

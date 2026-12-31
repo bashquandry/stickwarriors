@@ -26,6 +26,7 @@ Every round asks the player to balance immediate tactical power against permanen
   - **In the air, and while holding an opponent**, each side has just three choices: high, middle and low.
   - **Tap or hold the center** up close to grab (`G` on a keyboard). The thumb can slide straight from there to a choice. The center lights up when the opponent is in range.
   - The sticks show icons only: fist, foot, explosion, shield and grabbing hand. The full move list is in `docs/FIGHT_MOVES.md`.
+- **Style and rank**: each fighter's style and rank are written beside their health gauge. The rank is their level, or in Horde the enemy's rank (Grunt, Minion, Warrior or Elite). Online, each player's game sends its level for show only.
 - **Special-Ready Flames**: hand-drawn flames surround any fighter with an auto combo ready.
 - **Menu** (`src/ui/MainMenu.ts`): four short pages behind tabs, each fitting a phone without scrolling. It opens by itself until a player has started a fight from it.
   - **Fighter**: ink, headgear, head and armor, with a live drawing of the fighter.
