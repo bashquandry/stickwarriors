@@ -291,6 +291,7 @@ export abstract class FightScene extends Phaser.Scene {
       sim.fighters.some((fighter) => fighter.autoCombo?.isRolling === true),
     );
     this.inputController.setGrappleReady(this.isFightOn && sim.canGrab(this.p1));
+    this.inputController.setHolding(this.p1.holdGrip !== null);
   }
 
   private showEvent(event: FightEvent): void {

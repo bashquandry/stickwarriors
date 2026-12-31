@@ -49,3 +49,14 @@ it('counts anything invalid in a saved record as zero', () => {
   const { bestWave, knockouts } = PlayerProfile.load().record;
   expect([bestWave, knockouts, PlayerProfile.load().totalFights.won]).toEqual([0, 0, 0]);
 });
+
+it('keeps changed controller buttons, and ignores saved ones it does not know', () => {
+  PlayerProfile.load().setPadButton('north', 'combo');
+  expect(PlayerProfile.load().padLayout).toMatchObject({ north: 'combo', l2: 'jump', r3: 'grab' });
+
+  saved.set(KEY, JSON.stringify({ padLayout: { north: 'fly', l1: 'none' } }));
+  const loaded = PlayerProfile.load();
+  expect(loaded.padLayout).toMatchObject({ north: 'grab', l1: 'none' });
+  loaded.resetPadLayout();
+  expect(PlayerProfile.load().padLayout.l1).toBe('dodge');
+});

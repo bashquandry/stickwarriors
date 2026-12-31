@@ -1,9 +1,21 @@
-import { LEFT_STICK, RIGHT_STICK, findStickZone, type StickZone } from './stickConfig';
+import { gamepadReader, type PadButton, type PadFrame } from './gamepad';
+import {
+  GAMEPAD,
+  HOLD_STICK_ZONES,
+  LEFT_STICK,
+  RIGHT_STICK,
+  RIGHT_STICK_ZONES,
+  findStickZone,
+  type StickFeel,
+  type StickZone,
+} from './stickConfig';
 import type Phaser from 'phaser';
 import type { SparringMode } from '../ai/SparringAI';
 import { SPECIAL_COST } from '../data/gameDesign';
+import { MAPPED_BUTTONS, type PadAction } from '../data/padButtons';
 import type { PlayerProfile } from '../progression/PlayerProfile';
 import type { GameMode, InputState, RightStickSector } from '../types';
+import { GamepadMenu } from '../ui/GamepadMenu';
 import { MainMenu, type MainMenuCallbacks } from '../ui/MainMenu';
 import { SkillPointsPage, type SkillPointsPrompt } from '../ui/SkillPointsPage';
 
@@ -328,6 +340,7 @@ export class InputController {
   private readonly callbacks: HudCallbacks;
   private readonly menu: MainMenu;
   private readonly skillPoints = new SkillPointsPage();
+  private readonly gamepadMenu = new GamepadMenu();
   private readonly dom: HudDomRefs;
   private readonly cache: HudRenderCache;
 
@@ -358,6 +371,14 @@ export class InputController {
   private kbSpecialQueued = false;
   private kbSectorQueued: RightStickSector | null = null;
   private kbDownDiagQueued = false;
+
+  // Sticks now pushed by a plugged-in controller. A thumb on the screen takes over from it.
+  private isPadOnLeft = false;
+  private isPadOnRight = false;
+  private padBlockHeld = false;
+  private isHolding = false;
+  /** Set when a hold ends with the stick still pushed, so its last push isn't also an attack. */
+  private isPadPushSpent = false;
 
   // Left Control Stick state (isolated by pointerId)
   private leftPadPointerId: number | null = null;
@@ -549,6 +570,7 @@ export class InputController {
 
     // Another mode's scene may have left the page showing its own state
     this.resetHudDom();
+    this.menu.setGamepadButtons(gamepadReader.buttonNames);
     this.attachListeners();
     this.syncTouchVisibilityDom();
   }
@@ -570,6 +592,7 @@ export class InputController {
    * advances the right-stick top Special hold timer and sweep cadence, then clears one-frame flags.
    */
   public poll(): InputState {
+    this.updateGamepad();
     if (this.isModalOpen()) {
       this.clearQueuedEdgeTriggers();
       return createNeutralInputState();
@@ -579,7 +602,8 @@ export class InputController {
 
     // Advance Top Special hold timer (~320ms to reach 1.0)
     let specialHoldProgress = 0;
-    if (this.rightStickPointerId !== null && this.rightInSpecialWedge) {
+    const isRightStickHeld = this.rightStickPointerId !== null || this.isPadOnRight;
+    if (isRightStickHeld && this.rightInSpecialWedge) {
       const dtMs = Math.max(0, now - this.rightSpecialLastTickMs);
       this.rightSpecialLastTickMs = now;
       this.rightSpecialHoldMs += dtMs;
@@ -594,7 +618,7 @@ export class InputController {
 
     // Allow rolled thumb resting in a new attack sector to chain smoothly once 140ms cadence elapses
     if (
-      this.rightStickPointerId !== null &&
+      isRightStickHeld &&
       !this.rightStickArmedFromInner &&
       this.rightStickCurrentSector !== null &&
       this.rightStickCurrentSector !== this.rightStickLastFiredSector &&
@@ -625,7 +649,7 @@ export class InputController {
       kickJustPressed: this.kbKickQueued || this.touchKickQueued,
       dodgeJustPressed: this.kbDodgeQueued || this.touchDodgeQueued,
       specialJustPressed: this.kbSpecialQueued || this.touchSpecialQueued,
-      blockHeld: this.keyLHeld || stickBlocking,
+      blockHeld: this.keyLHeld || this.padBlockHeld || stickBlocking,
       rightStickAttack,
       downDiagonalJustPressed: this.kbDownDiagQueued || this.touchDownDiagQueued,
       specialHoldProgress,
@@ -767,6 +791,21 @@ export class InputController {
   /** Lights up the center of the right stick when the opponent is close enough to grab. */
   public setGrappleReady(ready: boolean): void {
     this.dom.rightCombatStick?.classList.toggle('is-grapple-ready', ready);
+  }
+
+  /** Tells the sticks whether the player is holding an opponent and choosing what to do. */
+  public setHolding(isHolding: boolean): void {
+    if (isHolding === this.isHolding) {
+      return;
+    }
+    this.isHolding = isHolding;
+    if (this.isPadOnRight) {
+      // A direction already held when the grab lands counts as the choice
+      this.isPadPushSpent = !isHolding;
+      this.rightStickArmedFromInner = isHolding;
+      this.rightStickLastFiredSector = null;
+      this.setRightZone(null, performance.now());
+    }
   }
 
   public updateHud(snapshot: HudSnapshot): void {
@@ -1354,6 +1393,101 @@ export class InputController {
   }
 
   // =========================================================================
+  // PLUGGED-IN CONTROLLER: PUSHES THE SAME TWO STICKS AS A THUMB ON THE SCREEN
+  // =========================================================================
+
+  private updateGamepad(): void {
+    // Two windows side by side must not both answer to one controller
+    if (!document.hasFocus()) {
+      this.padBlockHeld = false;
+      this.releaseGamepadSticks();
+      return;
+    }
+
+    const frame = gamepadReader.read();
+    const notice = gamepadReader.takeNotice();
+    if (notice !== null) {
+      this.showToast(notice);
+      this.menu.setGamepadButtons(gamepadReader.buttonNames);
+    }
+
+    this.padBlockHeld = false;
+    const wasModalOpen = this.isModalOpen();
+    this.gamepadMenu.update(frame);
+    if (!frame || wasModalOpen) {
+      this.releaseGamepadSticks();
+      return;
+    }
+    if (frame.pressed.has('start')) {
+      this.menu.open();
+      return;
+    }
+    this.pushGamepadSticks(frame);
+    this.pressGamepadButtons(frame);
+  }
+
+  private pushGamepadSticks({ left, right }: PadFrame): void {
+    if (this.leftPadPointerId === null) {
+      if (left.x !== 0 || left.y !== 0) {
+        this.isPadOnLeft = true;
+        this.dom.leftThumbPad?.classList.add('is-active');
+        this.leftStickOrigin ??= this.dom.leftThumbPad && this.measureStick(this.dom.leftThumbPad);
+        this.applyLeftStick(left.x, left.y);
+      } else if (this.isPadOnLeft) {
+        this.resetLeftPad();
+      }
+    }
+    if (this.rightStickPointerId === null) {
+      if (right.x !== 0 || right.y !== 0) {
+        this.isPadOnRight = true;
+        this.dom.rightCombatStick?.classList.add('is-active');
+        this.rightStickOrigin ??=
+          this.dom.rightCombatStick && this.measureStick(this.dom.rightCombatStick);
+        if (this.isPadPushSpent && Math.hypot(right.x, right.y) < GAMEPAD.rightStick.centerMax) {
+          this.isPadPushSpent = false;
+        }
+        if (!this.isPadPushSpent) {
+          const feel = this.isHolding ? GAMEPAD.holdStick : GAMEPAD.rightStick;
+          const zones = this.isHolding ? HOLD_STICK_ZONES : RIGHT_STICK_ZONES;
+          this.applyRightStick(right.x, right.y, feel, zones);
+        }
+      } else if (this.isPadOnRight) {
+        this.resetRightStick();
+      }
+    }
+  }
+
+  private pressGamepadButtons({ held, pressed }: PadFrame): void {
+    const layout = this.profile.padLayout;
+    const does = (buttons: ReadonlySet<PadButton>, action: PadAction): boolean =>
+      MAPPED_BUTTONS.some((button) => layout[button] === action && buttons.has(button));
+
+    this.padBlockHeld = does(held, 'block');
+    this.touchJumpQueued ||= does(pressed, 'jump');
+    this.touchDodgeQueued ||= does(pressed, 'dodge');
+    this.touchSpecialQueued ||= does(pressed, 'combo');
+    this.grabQueued ||= does(pressed, 'grab');
+    // The left stick aims these two, as W and S do for J and K
+    const aimY = this.touchAimY;
+    if (does(pressed, 'hit')) {
+      this.touchPunchQueued = true;
+      this.touchSectorQueued = aimY < 0 ? 'uppercut' : aimY > 0 ? 'body_shot' : 'straight_punch';
+    } else if (does(pressed, 'kick')) {
+      this.touchKickQueued = true;
+      this.touchSectorQueued = aimY < 0 ? 'high_kick' : aimY > 0 ? 'low_sweep' : 'straight_kick';
+    }
+  }
+
+  private releaseGamepadSticks(): void {
+    if (this.isPadOnLeft) {
+      this.resetLeftPad();
+    }
+    if (this.isPadOnRight) {
+      this.resetRightStick();
+    }
+  }
+
+  // =========================================================================
   // DUAL RADIAL CONTROL STICKS (MULTI-TOUCH ISOLATED BY pointerId)
   // =========================================================================
 
@@ -1372,6 +1506,7 @@ export class InputController {
       return;
     }
     e.preventDefault();
+    this.resetLeftPad();
     this.leftPadPointerId = e.pointerId;
 
     if (this.dom.leftThumbPad) {
@@ -1392,9 +1527,8 @@ export class InputController {
       return;
     }
     e.preventDefault();
+    this.resetRightStick();
     this.rightStickPointerId = e.pointerId;
-    this.rightStickArmedFromInner = true;
-    this.rightStickLastFiredSector = null;
 
     if (this.dom.rightCombatStick) {
       try {
@@ -1443,18 +1577,20 @@ export class InputController {
   }
 
   private updateLeftPadVector(clientX: number, clientY: number): void {
-    const pad = this.dom.leftThumbPad;
-    if (!pad) {
-      return;
-    }
-
     const origin = this.leftStickOrigin;
-    if (!origin) {
+    if (origin) {
+      this.applyLeftStick((clientX - origin.x) / origin.radius, (clientY - origin.y) / origin.radius);
+    }
+  }
+
+  /** Moves the left stick to a point, as fractions of its radius from the center. */
+  private applyLeftStick(rawLx: number, rawLy: number): void {
+    const pad = this.dom.leftThumbPad;
+    const origin = this.leftStickOrigin;
+    if (!pad || !origin) {
       return;
     }
 
-    const rawLx = (clientX - origin.x) / origin.radius;
-    const rawLy = (clientY - origin.y) / origin.radius;
     const rawDist = Math.hypot(rawLx, rawLy);
     const clampScale = rawDist > 1 ? 1 / rawDist : 1;
 
@@ -1521,6 +1657,7 @@ export class InputController {
 
   private resetLeftPad(): void {
     this.leftPadPointerId = null;
+    this.isPadOnLeft = false;
     this.leftStickOrigin = null;
     this.touchMoveX = 0;
     this.touchAimY = 0;
@@ -1548,8 +1685,25 @@ export class InputController {
       return;
     }
 
-    const rawRx = (clientX - origin.x) / origin.radius;
-    const rawRy = (clientY - origin.y) / origin.radius;
+    this.applyRightStick(
+      (clientX - origin.x) / origin.radius,
+      (clientY - origin.y) / origin.radius,
+      RIGHT_STICK,
+    );
+  }
+
+  /** Moves the right stick to a point, as fractions of its radius from the center. */
+  private applyRightStick(
+    rawRx: number,
+    rawRy: number,
+    feel: StickFeel,
+    zones: ReadonlyArray<StickZone> = RIGHT_STICK_ZONES,
+  ): void {
+    const origin = this.rightStickOrigin;
+    if (!origin) {
+      return;
+    }
+
     const dist = Math.hypot(rawRx, rawRy);
     const clampScale = dist > 1 ? 1 / dist : 1;
 
@@ -1562,7 +1716,7 @@ export class InputController {
 
     const now = performance.now();
 
-    if (dist < RIGHT_STICK.centerMax) {
+    if (dist < feel.centerMax) {
       this.rightStickArmedFromInner = true;
       this.rightStickLastFiredSector = null;
       this.setRightZone(null, now);
@@ -1570,13 +1724,13 @@ export class InputController {
     }
 
     this.rightTapStartMs = null;
-    if (dist < RIGHT_STICK.zoneMin) {
+    if (dist < (this.rightZone ? feel.zoneExit : feel.zoneMin)) {
       this.setRightZone(null, now);
       return;
     }
 
     const angleDeg = (Math.atan2(rawRy, rawRx) * 180) / Math.PI;
-    this.setRightZone(findStickZone(angleDeg, this.rightZone), now);
+    this.setRightZone(findStickZone(angleDeg, this.rightZone, feel.edgeStickinessDeg, zones), now);
 
     const sector = this.rightStickCurrentSector;
     if (sector === null) {
@@ -1652,6 +1806,8 @@ export class InputController {
 
   private resetRightStick(): void {
     this.rightStickPointerId = null;
+    this.isPadOnRight = false;
+    this.isPadPushSpent = false;
     this.rightStickOrigin = null;
     this.rightTapStartMs = null;
     this.rightStickArmedFromInner = true;
