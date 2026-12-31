@@ -362,7 +362,7 @@ describe('computer opponents', () => {
   it('use what makes their style different', () => {
     // Boxers only meet each other, so boxing.test.ts covers them
     const signature: Record<Exclude<FightingStyle, 'boxing'>, string[]> = {
-      street: ['jab', 'cross', 'hook', 'uppercut', 'stomp', 'headbutt', 'gut_punch', 'flip', 'combo'],
+      street: ['jab', 'cross', 'hook', 'uppercut', 'stomp', 'headbutt', 'gut_punch', 'suplex', 'combo'],
       karate: ['lunge_punch', 'reverse_punch', 'knife_hand', 'double_punch', 'spinning_backhand', 'snap_kick',
         'foot_sweep', 'side_kick', 'roundhouse_kick', 'down_punch', 'combo'],
       muay_thai: ['teep', 'slicing_elbow', 'chopping_elbow', 'rising_elbow', 'long_knee', 'shin_low',

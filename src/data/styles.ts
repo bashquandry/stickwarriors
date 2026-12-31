@@ -208,7 +208,11 @@ export const GRAPPLE_NAMES: Readonly<Record<GrappleMove, string>> = {
   shove: 'Shove away',
   spin_pull: 'Spin around',
   trip: 'Trip',
-  flip: 'Flip',
+  suplex: 'Suplex',
+  hip_throw: 'Hip throw',
+  pull_trip: 'Pull and trip',
+  leg_throw: 'Leg throw',
+  wrist_throw: 'Wrist throw',
   clinch_dump: 'Dump',
   roll_throw: 'Roll throw',
   ground_pound: 'Ground and pound',
@@ -245,7 +249,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     grapples: {
       hit_high: 'headbutt',
       hit_mid: 'gut_punch',
-      hit_low: 'flip',
+      hit_low: 'suplex',
       kick_high: 'knee',
       kick_mid: 'clinch_knee',
       kick_low: 'trip',
@@ -383,7 +387,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     grapples: {
       hit_high: 'spin_pull',
       hit_mid: 'shove',
-      hit_low: 'flip',
+      hit_low: 'pull_trip',
       kick_high: 'chin_kick',
       kick_mid: 'clinch_knee',
       kick_low: 'roll_throw',
@@ -450,7 +454,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     grapples: {
       hit_high: 'palm_strike',
       hit_mid: 'gut_punch',
-      hit_low: 'flip',
+      hit_low: 'hip_throw',
       kick_high: 'knee',
       kick_mid: 'clinch_knee',
       kick_low: 'trip',
@@ -518,7 +522,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     grapples: {
       hit_high: 'headbutt',
       hit_mid: 'shove',
-      hit_low: 'roll_throw',
+      hit_low: 'leg_throw',
       kick_high: 'chin_kick',
       kick_mid: 'clinch_knee',
       kick_low: 'trip',
@@ -588,7 +592,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     grapples: {
       hit_high: 'palm_strike',
       hit_mid: 'elbow_spike',
-      hit_low: 'clinch_dump',
+      hit_low: 'wrist_throw',
       kick_high: 'knee',
       kick_mid: 'clinch_knee',
       kick_low: 'trip',

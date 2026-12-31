@@ -62,7 +62,7 @@ Tap or hold the right stick's center up close to grab. The fighter then keeps ho
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | Hit side, high | Headbutt | Elbow | **Spin around** | Palm strike | Headbutt | Palm strike |
 | Hit side, middle | Gut punch | Elbow spike | **Shove away** | Gut punch | **Shove away** | Elbow spike |
-| Hit side, low | **Flip** | **Dump** | **Flip** | **Flip** | **Roll throw** | **Dump** |
+| Hit side, low | **Suplex** | **Dump** | **Pull and trip** | **Hip throw** | **Leg throw** | **Wrist throw** |
 | Kick side, high | **Big knee** | Knee to the face | **Chin kick** | **Big knee** | **Chin kick** | **Big knee** |
 | Kick side, middle | Knee | Knee | Knee | Knee | Knee | Knee |
 | Kick side, low | **Trip** | **Trip** | **Roll throw** | **Trip** | **Trip** | **Trip** |
@@ -72,6 +72,7 @@ Tap or hold the right stick's center up close to grab. The fighter then keeps ho
 - The moves in bold end the hold. After the others, the fighter keeps hold and can pick again.
 - The arc over both heads shows how much grip is left. Each press by the held fighter takes `0.13` seconds off.
 - When the grip runs out, the two are pushed apart. The fighter who was holding is open for `0.22` seconds.
+- Every style has its own flip on the low hit. When an opponent goes over the fighter's head, as in the suplex and roll throw, the fighter lands on their own back too.
 - Throws and trips wait until the hold is `0.26` seconds old, so the held fighter sees them coming.
 
 ### Karate's lunge
@@ -277,7 +278,11 @@ Tap or hold the right stick's center to grab, or press `G`. While holding, use t
 | Gut punch | `gut_punch` | Hit side, middle | 6 | Keeps hold. Quick. |
 | Elbow spike | `elbow_spike` | Hit side, middle | 9 | Keeps hold. The elbow drops from above. |
 | Shove away | `shove` | Hit side, middle | 4 | Pushes them back into kicking range. |
-| Flip | `flip` | Hit side, low | 20 | Throws them over, then they lie stunned for up to `2` seconds. |
+| Suplex | `suplex` | Hit side, low | 20 | Hugs the waist and arches over backward. Both land on their backs, and the opponent lies stunned for up to `2` seconds. |
+| Pull and trip | `pull_trip` | Hit side, low | 20 | Yanks them over an outstretched leg, onto their face. They lie stunned for up to `2` seconds. |
+| Hip throw | `hip_throw` | Hit side, low | 20 | Turns around and rolls them across the hip. They lie stunned for up to `2` seconds. |
+| Leg throw | `leg_throw` | Hit side, low | 18 | Drops onto the hands, hooks the neck with both legs and drags them over. They lie stunned for up to `2` seconds. |
+| Wrist throw | `wrist_throw` | Hit side, low | 14 | Twists the wrist until they flip over it. They lie stunned for up to `1.7` seconds. |
 | Dump | `clinch_dump` | Hit side, low | 14 | Turns them off their feet, then they lie stunned for up to `1.7` seconds. |
 | Big knee | `knee` | Kick side, high | 14 | Knocks them well back. |
 | Knee to the face | `face_knee` | Kick side, high | 11 | Keeps hold. Slower than the other knee. |
@@ -382,4 +387,5 @@ One strike only appears here:
 - How auto combos play: `src/sim/Fighter.ts`
 - What each choice does in a hold and in the air: `grapples` and `strikes` in `src/data/styles.ts`
 - Grapples and the catch throw: `HOLD` and `GRAPPLE_MOVES` in `src/data/gameDesign.ts`, and `src/sim/GrappleSystem.ts`
+- Where each throw lands and how high it goes: `src/sim/throwPaths.ts`
 - How each move is drawn: `src/entities/StickFighter.ts`
