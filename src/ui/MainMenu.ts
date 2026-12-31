@@ -1,4 +1,5 @@
 import type { SparringMode } from '../ai/SparringAI';
+import type { PadButton } from '../input/gamepad';
 import { AVATAR_SWATCHES } from '../data/gameDesign';
 import { STYLE_IDS, STYLES } from '../data/styles';
 import type { PlayerProfile } from '../progression/PlayerProfile';
@@ -19,6 +20,18 @@ export interface MainMenuCallbacks {
   /** The menu was opened or closed. */
   onToggle: () => void;
 }
+
+const PAD_ACTIONS: ReadonlyArray<[PadButton, string]> = [
+  ['south', 'jump'],
+  ['west', 'hit'],
+  ['east', 'kick'],
+  ['north', 'grab'],
+  ['l1', 'dodge'],
+  ['l2', 'block'],
+  ['r1', 'grab'],
+  ['r2', 'combo'],
+  ['start', 'menu'],
+];
 
 /** The menu: one page each to change the fighter, pick a fight, see stats and change settings. */
 export class MainMenu {
@@ -87,6 +100,20 @@ export class MainMenu {
     this.sparringMode = mode;
     if (this.isOpen) {
       this.render();
+    }
+  }
+
+  /** Lists the controller's buttons in Settings, by the names printed on them. */
+  public setGamepadButtons(names: Readonly<Record<PadButton, string>> | null): void {
+    const list = element('controls-pad');
+    list.hidden = names === null;
+    element('controls-keys').hidden = names !== null;
+    if (names) {
+      list.replaceChildren(
+        ...PAD_ACTIONS.map(([button, action]) =>
+          make('span', '', [make('b', '', names[button]), document.createTextNode(` ${action}`)]),
+        ),
+      );
     }
   }
 
