@@ -796,9 +796,18 @@ export abstract class FightScene extends Phaser.Scene {
     return this.bannerText;
   }
 
+  /** The rank shown beside a fighter's gauge. */
+  protected rankOf(fighter: Fighter): string {
+    return `Level ${fighter.skillLevel}`;
+  }
+
   protected pushHudSnapshot(): void {
     const rival = this.shownOpponent;
     this.inputController.updateHud({
+      p1Style: STYLES[this.p1.style].label,
+      p1Rank: this.rankOf(this.p1),
+      p2Style: rival ? STYLES[rival.style].label : '',
+      p2Rank: rival ? this.rankOf(rival) : '',
       p1Hp: Math.max(0, Math.ceil(this.p1.hp)),
       p1MaxHp: this.p1.maxHp,
       p1Stamina: Math.max(0, Math.round(this.p1.stamina)),

@@ -26,6 +26,7 @@ Every round asks the player to balance immediate tactical power against permanen
   - **In the air, and while holding an opponent**, each side has just three choices: high, middle and low.
   - **Tap or hold the center** up close to grab (`G` on a keyboard). The thumb can slide straight from there to a choice. The center lights up when the opponent is in range.
   - The sticks show icons only: fist, foot, explosion, shield and grabbing hand. The full move list is in `docs/FIGHT_MOVES.md`.
+- **Style and rank**: each fighter's style and rank are written beside their health gauge. The rank is their level, or in Horde the enemy's rank (Grunt, Minion, Warrior or Elite). Online, each player's game sends its level for show only.
 - **USB Controllers** (`src/input/gamepad.ts`, tuned by `GAMEPAD` in `src/input/stickConfig.ts`): the two sticks push the same on-screen sticks, with the same zones. The first button press only wakes the controller.
   - **Buttons**, by their Xbox names: clicking the left stick in, `LT` or `A` jumps; clicking the right stick in, `RT` or `Y` grabs; `X` hit, `B` kick, `LB` dodge, `Menu` opens the menu. Block and auto combo have no button by default, as they are down and up on the right stick. The D-pad moves too. Holding the left stick up or down aims `X` and `B` high or low.
   - **An attack waits until the right stick is nearly at the rim**, so a flick lands on the angle that was meant.

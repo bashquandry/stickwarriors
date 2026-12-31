@@ -20,6 +20,8 @@ import { MainMenu, type MainMenuCallbacks } from '../ui/MainMenu';
 import { SkillPointsPage, type SkillPointsPrompt } from '../ui/SkillPointsPage';
 
 export interface HudSnapshot {
+  p1Style: string;
+  p1Rank: string;
   p1Hp: number;
   p1MaxHp: number;
   p1Stamina: number;
@@ -31,6 +33,8 @@ export interface HudSnapshot {
   p1Hobbles: string[];
   /** False when there is no opponent to show, such as between waves. */
   p2Visible: boolean;
+  p2Style: string;
+  p2Rank: string;
   p2Hp: number;
   p2MaxHp: number;
   p2Stamina: number;
@@ -52,6 +56,12 @@ export interface HordeResult {
 }
 
 interface HudDomRefs {
+  p1Style: HTMLElement | null;
+  p1Rank: HTMLElement | null;
+  p2Tag: HTMLElement | null;
+  p2Style: HTMLElement | null;
+  p2Rank: HTMLElement | null;
+
   p1CircleHud: HTMLElement | null;
   p1HpRing: SVGCircleElement | null;
   p1CpRing: SVGCircleElement | null;
@@ -107,6 +117,11 @@ interface HudDomRefs {
 }
 
 interface HudRenderCache {
+  p1Style: string;
+  p1Rank: string;
+  p2Style: string;
+  p2Rank: string;
+
   p1HpText: string;
   p1HpOffset: string;
   p1LowHp: boolean;
@@ -445,6 +460,12 @@ export class InputController {
     });
 
     this.dom = {
+      p1Style: document.getElementById('p1-style'),
+      p1Rank: document.getElementById('p1-rank'),
+      p2Tag: document.getElementById('p2-tag'),
+      p2Style: document.getElementById('p2-style'),
+      p2Rank: document.getElementById('p2-rank'),
+
       p1CircleHud: document.getElementById('p1-circle-hud'),
       p1HpRing: document.getElementById('p1-hp-ring') as SVGCircleElement | null,
       p1CpRing: document.getElementById('p1-cp-ring') as SVGCircleElement | null,
@@ -503,6 +524,11 @@ export class InputController {
     };
 
     this.cache = {
+      p1Style: '',
+      p1Rank: '',
+      p2Style: '',
+      p2Rank: '',
+
       p1HpText: '',
       p1HpOffset: '',
       p1LowHp: false,
@@ -740,8 +766,10 @@ export class InputController {
     for (const gauge of [dom.p1CircleHud, dom.p2CircleHud]) {
       gauge?.classList.remove('is-low-hp', 'is-special-ready');
     }
-    if (dom.p2CircleHud) {
-      dom.p2CircleHud.style.visibility = '';
+    for (const element of [dom.p2CircleHud, dom.p2Tag]) {
+      if (element) {
+        element.style.visibility = '';
+      }
     }
     dom.rightCombatStick?.classList.remove('is-special-ready', 'is-grapple-ready');
     dom.rightSpecialHoldArc?.classList.remove('is-ready');
@@ -808,6 +836,13 @@ export class InputController {
   }
 
   public updateHud(snapshot: HudSnapshot): void {
+    for (const key of ['p1Style', 'p1Rank', 'p2Style', 'p2Rank'] as const) {
+      if (snapshot[key] !== this.cache[key]) {
+        this.cache[key] = snapshot[key];
+        this.dom[key]?.replaceChildren(snapshot[key]);
+      }
+    }
+
     // Player 1 Circular Gauge: Outer HP Ring (r=22) + Center Remaining HP Numeral
     const p1ClampedHp = Math.max(0, Math.ceil(snapshot.p1Hp));
     const p1Max = Math.max(1, Math.round(snapshot.p1MaxHp));
@@ -901,6 +936,9 @@ export class InputController {
       this.cache.p2Visible = snapshot.p2Visible;
       if (this.dom.p2CircleHud) {
         this.dom.p2CircleHud.style.visibility = snapshot.p2Visible ? '' : 'hidden';
+      }
+      if (this.dom.p2Tag) {
+        this.dom.p2Tag.style.visibility = snapshot.p2Visible ? '' : 'hidden';
       }
     }
 
