@@ -1,6 +1,7 @@
 import type { SparringMode } from '../ai/SparringAI';
-import type { PadButton } from '../input/gamepad';
+import { XBOX_NAMES, type ButtonNames } from '../input/gamepad';
 import { AVATAR_SWATCHES } from '../data/gameDesign';
+import { MAPPED_BUTTONS, PAD_ACTIONS, type MappedButton, type PadAction } from '../data/padButtons';
 import { STYLE_IDS, STYLES } from '../data/styles';
 import type { PlayerProfile } from '../progression/PlayerProfile';
 import type { AvatarAppearance, FightingStyle, GameMode, HeadAccessory } from '../types';
@@ -21,17 +22,16 @@ export interface MainMenuCallbacks {
   onToggle: () => void;
 }
 
-const PAD_ACTIONS: ReadonlyArray<[PadButton, string]> = [
-  ['south', 'jump'],
-  ['west', 'hit'],
-  ['east', 'kick'],
-  ['north', 'grab'],
-  ['l1', 'dodge'],
-  ['l2', 'block'],
-  ['r1', 'grab'],
-  ['r2', 'combo'],
-  ['start', 'menu'],
-];
+const PAD_ACTION_LABELS: Readonly<Record<PadAction, string>> = {
+  jump: 'Jump',
+  hit: 'Hit',
+  kick: 'Kick',
+  grab: 'Grab',
+  dodge: 'Dodge',
+  block: 'Block',
+  combo: 'Combo',
+  none: 'Nothing',
+};
 
 /** The menu: one page each to change the fighter, pick a fight, see stats and change settings. */
 export class MainMenu {
@@ -45,6 +45,7 @@ export class MainMenu {
   private currentMode: GameMode = 'arena';
   private pickedMode: GameMode = 'arena';
   private sparringMode: SparringMode | null = null;
+  private padNames: ButtonNames | null = null;
   /** True when the menu opened by itself, before any fight. */
   private isWelcome = false;
 
@@ -103,18 +104,43 @@ export class MainMenu {
     }
   }
 
-  /** Lists the controller's buttons in Settings, by the names printed on them. */
-  public setGamepadButtons(names: Readonly<Record<PadButton, string>> | null): void {
-    const list = element('controls-pad');
-    list.hidden = names === null;
-    element('controls-keys').hidden = names !== null;
-    if (names) {
-      list.replaceChildren(
-        ...PAD_ACTIONS.map(([button, action]) =>
-          make('span', '', [make('b', '', names[button]), document.createTextNode(` ${action}`)]),
-        ),
+  /** Shows the controller settings, by the names printed on it. Without one they are hidden. */
+  public setGamepadButtons(names: ButtonNames | null): void {
+    this.padNames = names;
+    this.renderPadButtons();
+  }
+
+  private renderPadButtons(): void {
+    const { padLayout } = this.profile;
+    const names = this.padNames ?? XBOX_NAMES;
+    element('controls-pad').hidden = this.padNames === null;
+    element('controls-keys').hidden = this.padNames !== null;
+    element('controls-pad-list').replaceChildren(
+      ...PAD_ACTIONS.filter((action) => action !== 'none').flatMap((action) => {
+        const buttons = MAPPED_BUTTONS.filter((button) => padLayout[button] === action);
+        return buttons.length === 0
+          ? []
+          : [
+              make('span', '', [
+                make('b', '', buttons.map((button) => names[button]).join(', ')),
+                document.createTextNode(` ${PAD_ACTION_LABELS[action].toLowerCase()}`),
+              ]),
+            ];
+      }),
+    );
+    // The buttons stay in place, so the one a controller has selected stays selected
+    for (const choice of element('pad-choices').querySelectorAll<HTMLElement>('[data-pad]')) {
+      const button = choice.dataset.pad as MappedButton;
+      choice.replaceChildren(
+        make('span', 'pad-choice__name', names[button]),
+        make('strong', '', PAD_ACTION_LABELS[padLayout[button]]),
       );
     }
+  }
+
+  private changePadButton(button: MappedButton): void {
+    const next = PAD_ACTIONS.indexOf(this.profile.padLayout[button]) + 1;
+    this.profile.setPadButton(button, PAD_ACTIONS[next % PAD_ACTIONS.length]);
   }
 
   private addChoices(): void {
@@ -123,6 +149,14 @@ export class MainMenu {
         const button = make('button', 'sketch-btn choice', STYLES[id].label) as HTMLButtonElement;
         button.type = 'button';
         button.dataset.style = id;
+        return button;
+      }),
+    );
+    element('pad-choices').replaceChildren(
+      ...MAPPED_BUTTONS.map((id) => {
+        const button = make('button', 'sketch-btn pad-choice') as HTMLButtonElement;
+        button.type = 'button';
+        button.dataset.pad = id;
         return button;
       }),
     );
@@ -144,7 +178,8 @@ export class MainMenu {
       return;
     }
     const button = target.closest<HTMLButtonElement>('button');
-    const { page, mode, style, ink, head, headgear, armor, sparring, sticks } = button?.dataset ?? {};
+    const { page, mode, style, ink, head, headgear, armor, sparring, sticks, pad } =
+      button?.dataset ?? {};
     if (page) {
       this.showPage(page);
     } else if (mode) {
@@ -167,6 +202,10 @@ export class MainMenu {
       this.callbacks.onChangeSparringMode(sparring as SparringMode);
     } else if (sticks) {
       this.callbacks.onShowSticks(sticks === 'on');
+    } else if (pad === 'reset') {
+      this.profile.resetPadLayout();
+    } else if (pad) {
+      this.changePadButton(pad as MappedButton);
     } else {
       return;
     }
@@ -188,8 +227,10 @@ export class MainMenu {
     for (const page of this.modal.querySelectorAll<HTMLElement>('[data-menu-page]')) {
       page.hidden = page.dataset.menuPage !== name;
     }
-    for (const tab of this.modal.querySelectorAll<HTMLElement>('[data-page]')) {
-      tab.setAttribute('aria-selected', String(tab.dataset.page === name));
+    for (const tab of this.modal.querySelectorAll<HTMLElement>('[role="tab"]')) {
+      // The buttons page is part of Settings
+      const page = name === 'buttons' ? 'settings' : name;
+      tab.setAttribute('aria-selected', String(tab.dataset.page === page));
     }
   }
 
@@ -214,6 +255,7 @@ export class MainMenu {
 
     this.callbacks.drawFighter(element<HTMLCanvasElement>('fighter-portrait'));
     this.renderStats();
+    this.renderPadButtons();
   }
 
   /** Highlights the chosen button of a group. */

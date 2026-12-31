@@ -1,4 +1,4 @@
-import { gamepadReader, type PadFrame } from './gamepad';
+import { gamepadReader, type PadButton, type PadFrame } from './gamepad';
 import {
   GAMEPAD,
   LEFT_STICK,
@@ -10,6 +10,7 @@ import {
 import type Phaser from 'phaser';
 import type { SparringMode } from '../ai/SparringAI';
 import { SPECIAL_COST } from '../data/gameDesign';
+import { MAPPED_BUTTONS, type PadAction } from '../data/padButtons';
 import type { PlayerProfile } from '../progression/PlayerProfile';
 import type { GameMode, InputState, RightStickSector } from '../types';
 import { GamepadMenu } from '../ui/GamepadMenu';
@@ -1429,27 +1430,23 @@ export class InputController {
   }
 
   private pressGamepadButtons({ held, pressed }: PadFrame): void {
-    this.padBlockHeld = held.has('l2');
-    if (pressed.has('south')) {
-      this.touchJumpQueued = true;
-    }
+    const layout = this.profile.padLayout;
+    const does = (buttons: ReadonlySet<PadButton>, action: PadAction): boolean =>
+      MAPPED_BUTTONS.some((button) => layout[button] === action && buttons.has(button));
+
+    this.padBlockHeld = does(held, 'block');
+    this.touchJumpQueued ||= does(pressed, 'jump');
+    this.touchDodgeQueued ||= does(pressed, 'dodge');
+    this.touchSpecialQueued ||= does(pressed, 'combo');
+    this.grabQueued ||= does(pressed, 'grab');
     // The left stick aims these two, as W and S do for J and K
     const aimY = this.touchAimY;
-    if (pressed.has('west')) {
+    if (does(pressed, 'hit')) {
       this.touchPunchQueued = true;
       this.touchSectorQueued = aimY < 0 ? 'uppercut' : aimY > 0 ? 'body_shot' : 'straight_punch';
-    } else if (pressed.has('east')) {
+    } else if (does(pressed, 'kick')) {
       this.touchKickQueued = true;
       this.touchSectorQueued = aimY < 0 ? 'high_kick' : aimY > 0 ? 'low_sweep' : 'straight_kick';
-    }
-    if (pressed.has('north') || pressed.has('r1') || pressed.has('r3')) {
-      this.grabQueued = true;
-    }
-    if (pressed.has('l1')) {
-      this.touchDodgeQueued = true;
-    }
-    if (pressed.has('r2')) {
-      this.touchSpecialQueued = true;
     }
   }
 

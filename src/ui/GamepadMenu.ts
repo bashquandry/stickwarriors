@@ -85,7 +85,10 @@ export class GamepadMenu {
         target.click();
       }
     } else if (pressed.has('east') || (isMainMenu && pressed.has('start'))) {
-      modal.querySelector<HTMLElement>('#btn-close-menu, #btn-online-close')?.click();
+      // Back leaves the page for changing buttons first, if it is open
+      const done = this.controlsOf(modal).find(({ id }) => id === 'btn-pad-done');
+      const back = pressed.has('east') ? done : undefined;
+      (back ?? modal.querySelector<HTMLElement>('#btn-close-menu, #btn-online-close'))?.click();
     } else if (isMainMenu && (pressed.has('l1') || pressed.has('r1'))) {
       this.turnPage(modal, pressed.has('r1') ? 1 : -1);
     }

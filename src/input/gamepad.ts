@@ -11,6 +11,7 @@ export type PadButton =
   | 'l2'
   | 'r2'
   | 'start'
+  | 'l3'
   | 'r3';
 
 export interface StickPosition {
@@ -33,7 +34,7 @@ export type PadSource = Pick<Gamepad, 'id' | 'index' | 'connected' | 'mapping' |
 };
 
 type ButtonMap = Readonly<Record<PadButton, number>>;
-type ButtonNames = Readonly<Record<PadButton, string>>;
+export type ButtonNames = Readonly<Record<PadButton, string>>;
 
 const STANDARD_BUTTONS: ButtonMap = {
   south: 0,
@@ -45,13 +46,16 @@ const STANDARD_BUTTONS: ButtonMap = {
   l2: 6,
   r2: 7,
   start: 9,
+  l3: 10,
   r3: 11,
 };
 
 /** The usual order on USB controllers that the browser doesn't recognize. */
 const GENERIC_BUTTONS: ButtonMap = { ...STANDARD_BUTTONS, west: 0, south: 1, east: 2 };
 
-const XBOX_NAMES: ButtonNames = {
+const STICK_NAMES = { l3: 'Left stick click', r3: 'Right stick click' } as const;
+
+export const XBOX_NAMES: ButtonNames = {
   south: 'A',
   east: 'B',
   west: 'X',
@@ -61,7 +65,7 @@ const XBOX_NAMES: ButtonNames = {
   l2: 'LT',
   r2: 'RT',
   start: 'Menu',
-  r3: 'RS',
+  ...STICK_NAMES,
 };
 
 const PLAYSTATION_NAMES: ButtonNames = {
@@ -74,13 +78,16 @@ const PLAYSTATION_NAMES: ButtonNames = {
   l2: 'L2',
   r2: 'R2',
   start: 'Options',
-  r3: 'R3',
+  ...STICK_NAMES,
 };
 
 /** Generic controllers have numbers printed on them, counted from 1. */
-const NUMBER_NAMES = Object.fromEntries(
-  Object.entries(GENERIC_BUTTONS).map(([button, index]) => [button, String(index + 1)]),
-) as ButtonNames;
+const NUMBER_NAMES = {
+  ...Object.fromEntries(
+    Object.entries(GENERIC_BUTTONS).map(([button, index]) => [button, String(index + 1)]),
+  ),
+  ...STICK_NAMES,
+} as ButtonNames;
 
 const D_PAD = { up: 12, down: 13, left: 14, right: 15 } as const;
 
