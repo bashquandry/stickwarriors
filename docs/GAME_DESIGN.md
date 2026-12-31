@@ -33,7 +33,7 @@ Every round asks the player to balance immediate tactical power against permanen
   - **Menus** (`src/ui/GamepadMenu.ts`): left stick or D-pad to move, `A` to pick, `B` to go back, `LB` and `RB` to change tab. An online join code still has to be typed.
   - 8BitDo controllers work in any mode. Their other modes number the buttons differently from Xbox mode, so they have their own layout, by the letters printed on them.
   - Other controllers the browser doesn't recognize get the most common USB layout. **Settings > Change buttons** sets what each button does, except the menu button. The defaults are in `src/data/padButtons.ts`.
-- **Special-Ready Flames**: hand-drawn flames surround any fighter with an auto combo ready.
+- **Special-Ready Highlight**: the top slice of the right stick is colored in and pulses while the player has an auto combo ready. The ring around each health gauge also turns amber. Nothing is drawn on the fighters.
 - **Menu** (`src/ui/MainMenu.ts`): four short pages behind tabs, each fitting a phone without scrolling. It opens by itself until a player has started a fight from it.
   - **Fighter**: ink, headgear, head and armor, with a live drawing of the fighter.
   - **Fight**: play mode and fighting style.
