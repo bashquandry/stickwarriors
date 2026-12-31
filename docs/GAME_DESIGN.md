@@ -77,7 +77,7 @@ A style decides which move each press gives, how strong it is, and how the fight
 | **Street Fighting** | Rough punches up close that fill the stun meter | Long-range kicks |
 | **Muay Thai** | A clinch it stays in for knees and elbows, and shin kicks that hurt through a block | Slow feet and slow kicks, so quick opponents |
 | **Taekwondo** | Pushes and pulls that set up kicks, and a front leg that stays up between them | Little damage up close, so anyone who gets past the pushes |
-| **Karate** | A lunge from far away that lands one clean punch and slides back out, and a block that hits back | Anyone who stays close, since a missed lunge leaves it open |
+| **Karate** | A lunge from far away that lands one clean punch and slides back out, and a timed block that leaves them stunned on the ground | Anyone who stays close, since a missed lunge leaves it open |
 | **Capoeira** | Going from one spin into a different one to build momentum, and cartwheeling past attacks | Weak single kicks, and losing its momentum when it blocks or gets hit |
 | **Kung Fu** (Hung Gar) | Pouring one strike into the next, with a stance that sinks until light hits can't stop it | Light single strikes, and losing its flow to a heavy hit, a shove or a pause |
 
@@ -141,7 +141,7 @@ Endless waves until the player falls, then an end screen with the wave reached, 
 ### 1.12 Boxing
 A best of three where both fighters can only punch. It uses Arena's rounds, Skills and computer opponent (`BoxingScene` extends `ArenaScene`).
 
-- **Rules**: the `boxing` entry in `src/data/styles.ts`, marked `fistsOnly`. Kick presses throw power punches, jumps and rolls become slips, and grabs do nothing. The punches are listed in `docs/FIGHT_MOVES.md`.
+- **Rules**: the `boxing` entry in `src/data/styles.ts`, marked `fistsOnly`. Kick presses throw power punches, jumps and rolls become slips, and grabs do nothing. Blocks follow the usual rules, but a perfect block only pulls the puncher off balance. The punches are listed in `docs/FIGHT_MOVES.md`.
 - **Ring**: ropes and corner posts (`BoxingRing`) close to the fighters, with no bench, crate or items.
 - **Record**: wins count under Boxing on the Stats page. The chosen fighting style isn't used or changed.
 - The numbers are first guesses. It can't be played online yet.

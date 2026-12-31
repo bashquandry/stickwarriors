@@ -7,7 +7,7 @@ Story mode is a journey: you start out fighting in the schoolyard, rise to world
 ## Game modes
 
 - **Story**: the default mode, described here.
-- **1v1 against friends**: a separate online mode, for later. A basic version already exists (see [Online 1v1](GAME_DESIGN.md#112-online-1v1)).
+- **1v1 against friends**: a separate online mode, for later. A basic version already exists (see [Online 1v1](GAME_DESIGN.md#113-online-1v1)).
 - **Horde**: stays as it is.
 
 ## Levels and stages
