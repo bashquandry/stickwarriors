@@ -10,6 +10,7 @@ import {
   defaultAppearance,
   emptyStats,
 } from '../data/gameDesign';
+import { readPadLayout, type MappedButton, type PadAction, type PadLayout } from '../data/padButtons';
 import { readStyle, STYLE_IDS } from '../data/styles';
 
 /** The version with Journey mode saves under another name, so neither overwrites the other. */
@@ -52,6 +53,7 @@ interface StoredProfilePayload {
   totalXp?: number;
   record?: unknown;
   showSticks?: boolean;
+  padLayout?: unknown;
 }
 
 function clampStat(value: unknown): number {
@@ -127,6 +129,8 @@ export class PlayerProfile {
   public record: FightRecord;
   /** Whether the on-screen sticks are shown. */
   public showSticks: boolean;
+  /** What each button of a plugged-in controller does. */
+  public padLayout: PadLayout;
 
   public constructor() {
     this.stats = emptyStats();
@@ -137,6 +141,7 @@ export class PlayerProfile {
     this.totalXp = 0;
     this.record = readRecord(null);
     this.showSticks = true;
+    this.padLayout = readPadLayout(null);
   }
 
   public static load(): PlayerProfile {
@@ -170,6 +175,7 @@ export class PlayerProfile {
       profile.totalXp = clampNonNegativeInt(parsed.totalXp, 0);
       profile.record = readRecord(parsed.record);
       profile.showSticks = parsed.showSticks !== false;
+      profile.padLayout = readPadLayout(parsed.padLayout);
     } catch {
       // Ignore storage access or JSON parsing errors and fall back to safe defaults.
     }
@@ -190,6 +196,7 @@ export class PlayerProfile {
         totalXp: this.totalXp,
         record: this.record,
         showSticks: this.showSticks,
+        padLayout: this.padLayout,
       };
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -234,6 +241,16 @@ export class PlayerProfile {
     this.save();
   }
 
+  public setPadButton(button: MappedButton, action: PadAction): void {
+    this.padLayout = { ...this.padLayout, [button]: action };
+    this.save();
+  }
+
+  public resetPadLayout(): void {
+    this.padLayout = readPadLayout(null);
+    this.save();
+  }
+
   public applyStatPoints(added: Partial<SkillStats>): void {
     for (const key of SKILL_KEYS) {
       const delta = added[key];
@@ -267,6 +284,7 @@ export class PlayerProfile {
     this.totalXp = 0;
     this.record = readRecord(null);
     this.showSticks = true;
+    this.padLayout = readPadLayout(null);
     this.save();
   }
 }
