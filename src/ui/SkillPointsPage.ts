@@ -1,4 +1,4 @@
-import { BAR_SLOTS, MAX_POWER, SKILL_SLOTS, SKILL_SLOTS_PER_POINT_SLOT } from '../data/career';
+import { BAR_SLOTS, MAX_POWER, SKILL_SLOTS } from '../data/career';
 import { emptyStats } from '../data/gameDesign';
 import { POWERS, type Career, type Spending } from '../progression/Career';
 import { element, make } from './dom';
@@ -71,7 +71,7 @@ export class SkillPointsPage {
   private render(prompt: SkillPointsPrompt): void {
     const { career } = prompt;
     const { powers, skill } = this.spending;
-    const spent = skill / SKILL_SLOTS_PER_POINT_SLOT + POWERS.reduce((sum, stat) => sum + powers[stat], 0);
+    const spent = skill + POWERS.reduce((sum, stat) => sum + powers[stat], 0);
     const left = career.slotsToSpend - spent;
     this.pointsLeft.textContent = String(left);
     this.saveButton.textContent = left > 0 ? 'Keep the rest' : 'Done';
@@ -105,7 +105,7 @@ export class SkillPointsPage {
     const toUnlock = (isPastFull ? 2 : 1) * SKILL_SLOTS - skillNow;
     rows.push({
       label: 'Skill',
-      note: skillLeft === 0 ? `${levelText(career, style)}: all learned` : toUnlock === 0 ? 'New move!' : `${levelText(career, style)}. ${toUnlock} to a new move`,
+      note: skillLeft === 0 ? `${levelText(career, style)}: all learned` : toUnlock === 0 ? 'New moves!' : `${levelText(career, style)}. ${toUnlock} to new moves`,
       filled: skillLeft === 0 ? SKILL_SLOTS : isPastFull ? 0 : skillFilled,
       added: skill,
       shown: isPastFull ? skillNow - SKILL_SLOTS : skill,
@@ -113,7 +113,7 @@ export class SkillPointsPage {
       isFull: skill >= skillLeft,
       className: 'skill-row--skill',
       change: (step) => {
-        this.spending.skill += step * SKILL_SLOTS_PER_POINT_SLOT;
+        this.spending.skill += step;
       },
     });
     this.rows.replaceChildren(...rows.map((row) => this.renderRow(prompt, row, left)));

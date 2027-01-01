@@ -8,8 +8,8 @@ import {
   MAX_POWER,
   POINTS,
   powersToStats,
+  SETS_PER_STYLE,
   SKILL_SLOT_POWER,
-  SKILL_SLOTS_PER_POINT_SLOT,
   SKILL_SLOTS,
   styleCareer,
   WINS_TO_PASS,
@@ -47,7 +47,6 @@ export interface StyleProgress {
 /** What one round's points were spent on. */
 export interface Spending {
   powers: SkillStats;
-  /** Slots of the skill bar. Two cost as much as one of power. */
   skill: number;
 }
 
@@ -163,7 +162,7 @@ export class Career {
     const styles = (saved.styles ?? {}) as Partial<Record<FightingStyle, Partial<StyleProgress> | null>>;
     for (const [id, progress] of career.styles) {
       progress.isKnown ||= styles[id]?.isKnown === true;
-      progress.slots = readCount(styles[id]?.slots, styleCareer(id).moves.length * SKILL_SLOTS);
+      progress.slots = readCount(styles[id]?.slots, SETS_PER_STYLE * SKILL_SLOTS);
       progress.isTrained = styles[id]?.isTrained === true;
     }
     const style = readStyle(saved.style);
@@ -200,22 +199,21 @@ export class Career {
     return lockedMoves(style, this.learnedIn(style), this.progressIn(style).isTrained);
   }
 
-  /** Skill slots filled since the last move learned. */
+  /** Skill slots filled since the last set of moves. */
   public get skillFilled(): number {
     return this.progressIn(this.style).slots % SKILL_SLOTS;
   }
 
   /** Skill slots left before this style has nothing more to teach. */
   public get skillLeft(): number {
-    return styleCareer(this.style).moves.length * SKILL_SLOTS - this.progressIn(this.style).slots;
+    return SETS_PER_STYLE * SKILL_SLOTS - this.progressIn(this.style).slots;
   }
 
   // --- Points ---
 
   /** What a round's clean moves are worth. Each different move counts once. */
   public score(moves: ReadonlySet<AttackKind | GrappleMove>, isTraining: boolean): number {
-    const learned = this.learnedIn(this.style);
-    const newest: readonly string[] = styleCareer(this.style).moves.slice(Math.max(0, learned - POINTS.newMoves), learned);
+    const newest: readonly string[] = styleCareer(this.style).sets[this.learnedIn(this.style) - 1] ?? [];
     let points = 0;
     for (const move of moves) {
       points += newest.includes(move) ? POINTS.perNewMove : POINTS.perMove;
@@ -267,10 +265,8 @@ export class Career {
       }
     }
     const learned = this.learnedIn(this.style);
-    const wanted = Math.min(skill, this.skillLeft);
-    const bought = take(Math.ceil(wanted / SKILL_SLOTS_PER_POINT_SLOT), Infinity) * SKILL_SLOTS_PER_POINT_SLOT;
-    this.editProgress(this.style).slots += Math.min(wanted, bought);
-    return { steps, moves: styleCareer(this.style).moves.slice(learned, this.learnedIn(this.style)) };
+    this.editProgress(this.style).slots += take(skill, this.skillLeft);
+    return { steps, moves: styleCareer(this.style).sets.slice(learned, this.learnedIn(this.style)).flat() };
   }
 
   public get stats(): SkillStats {
@@ -361,8 +357,7 @@ export class Career {
     const skillSlots = [...this.styles.values()].reduce((sum, { slots }) => sum + slots, 0);
     const earned = total(this.powers) + skillSlots * SKILL_SLOT_POWER;
     const each = Math.min(MAX_POWER, Math.round((earned / POWERS.length) * plan.power));
-    const share = this.learnedIn(ownStyle) / styleCareer(ownStyle).moves.length + plan.learnedOffset;
-    const learned = Math.round(Math.min(1, Math.max(0, share)) * styleCareer(style).moves.length);
+    const learned = Math.min(SETS_PER_STYLE, Math.max(0, this.learnedIn(ownStyle) + plan.learnedOffset));
     const { isTrained } = this.progressIn(ownStyle);
     return {
       style,

@@ -36,7 +36,7 @@ interface PageButton {
 
 /** "Level 2", how far the player is in a style. */
 export function levelText(career: Career, style: FightingStyle): string {
-  return `Level ${styleLevel(style, career.learnedIn(style))}`;
+  return `Level ${styleLevel(career.learnedIn(style))}`;
 }
 
 const list = (words: readonly string[]): string => words.join(', ');
@@ -80,8 +80,8 @@ export class CareerPages {
           ),
           document.createTextNode(
             career.progressIn(career.style).isTrained
-              ? 'Training earns half points.'
-              : 'Training earns half points and teaches combination kicks.',
+              ? 'Training earns fewer points.'
+              : 'Training earns fewer points and teaches combination kicks.',
           ),
         ]),
       );
@@ -138,7 +138,7 @@ export class CareerPages {
     ];
   }
 
-  /** What spending points just led to: a power that can be felt, or a new move. */
+  /** What spending points just led to: a power that can be felt, or new moves. */
   public showGains(career: Career, { steps, moves }: Gains, onDone: () => void): void {
     const { style } = career;
     const powers = steps.map(({ stat, isPlus }, i) => {
@@ -153,20 +153,18 @@ export class CareerPages {
     const lessons = moves.map((move) =>
       make('div', 'career-move', [make('strong', '', moveName(move)), make('span', '', howTo(style, move))]),
     );
-    const learned = career.learnedIn(style);
-    const isLevelUp = styleLevel(style, learned) > styleLevel(style, learned - moves.length);
     const body = [
       ...(powers.length > 0 ? [make('div', 'career-gains', powers)] : []),
       ...(moves.length > 0
         ? [
-            ...(isLevelUp ? [make('p', 'career-note', `Your ${STYLES[style].label} is now level ${styleLevel(style, learned)}.`)] : []),
+            make('p', 'career-note', `Your ${STYLES[style].label} is now level ${styleLevel(career.learnedIn(style))}.`),
             make('div', 'career-moves', lessons),
           ]
         : []),
     ];
     this.open(
       STYLES[style].label,
-      moves.length === 0 ? 'STRONGER!' : moves.length === 1 ? 'NEW MOVE!' : 'NEW MOVES!',
+      moves.length > 0 ? 'NEW MOVES!' : 'STRONGER!',
       body,
       [{ label: 'Go on', isMain: true, onPress: onDone }],
     );

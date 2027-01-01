@@ -47,10 +47,10 @@ The main mode (`career`), and the one the game opens in. The numbers and the ord
 
 - **Levels**: `10` levels of `5` fights, and each fight is the best of `3` rounds. The next fight comes whether the last was won or lost. `3` wins out of the `5` finish the level, and fewer repeat it.
 - **Styles**: level 1 is always Street Fighting. Before each later level the player picks one style for the whole level, known or new.
-- **Training**: after any fight the player can train for `3` rounds first, and then the next fight follows however it went. Street Fighting trains by boxing, and every other style has its own place (`src/world/trainingPlaces.ts`). Training once in a style unlocks its combination kicks for good. Training pays half the points.
+- **Training**: after any fight the player can train for `3` rounds first, and then the next fight follows however it went. Street Fighting trains by boxing, and every other style has its own place (`src/world/trainingPlaces.ts`). Training once in a style unlocks its combination kicks for good. Training pays a third of the points.
 - **Opponents** use about 75% to 110% of the player's own power and know about as many moves, easiest first (`FIGHT_PLANS`). Fight 3 is against two at once, or three in Street Fighting from level 4. They take turns, and each has less health. Each failed try at a level makes its opponents slightly easier.
 
-**Points** (`POINTS`): each different move that lands cleanly in a round earns `1`, and the last `3` moves learned earn `2`. Repeating a move earns nothing more. `5` points fill one slot. After every round they are spent on power or skill, and what is left carries over.
+**Points** (`POINTS`): each different move that lands cleanly in a round earns `1`, and a move from the latest set earns `2`. Repeating a move earns nothing more. `8` points fill one slot, about one a round. Points are always whole numbers. After every round they are spent on power or skill, and what is left carries over.
 
 **Power**: Speed, Strength, Endurance and Intuition each have `10` slots per level, added to a permanent total of up to `50`. Every `10` is a plus. Power works in steps, at `7` slots and at each plus, so each one can be felt. Each plus adds a little less than the one before. `PLUS_GAINS` turns power into these effects (`STAT_EFFECTS`):
 
@@ -61,7 +61,7 @@ The main mode (`career`), and the one the game opens in. The numbers and the ord
 | **Endurance** | `+12` health, `+3%` damage resisted, `+5%` stamina regen | `1.5` and `5.2` |
 | **Intuition** | `+4.5%` chance of an auto-guard | `3` and `10.6` |
 
-**Skill and style levels**: `10` slots of Skill teach the style's next move, one at a time in a set order. One slot of power costs as much as two of Skill. Every style goes through the same levels, from `1` to `5`, by how much of it has been learned, and level 5 is all of it. Skill and moves belong to the style and are never lost.
+**Skill and style levels**: `10` slots of Skill teach the style's next set of moves and raise its level by one. Every style has `5` sets in a set order, so every style goes from level 1 to level 6. Skill and moves belong to the style and are never lost.
 - Pressing for a move that isn't known yet plays the nearest known one.
 - Until a fighter knows a throw, grabbing a dizzy opponent pulls them to the ground, where the ground moves work.
 - **Only Street Fighting's order was chosen by Stefan. The other five are placeholders.**

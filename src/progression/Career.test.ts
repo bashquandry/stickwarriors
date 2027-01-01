@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEVELS, powerToStat } from '../data/career';
+import { LEVELS, POINTS, powerToStat } from '../data/career';
 import { emptyStats } from '../data/gameDesign';
 import { Career, type Spending } from './Career';
 import { readTestSettings } from './testSettings';
@@ -10,7 +10,7 @@ const spend = (patch: Partial<Spending['powers']> & { skill?: number }): Spendin
 };
 
 function started(points = 0): Career {
-  const career = new Career();
+  const career = new Career(5);
   career.startLevel(1);
   career.points = points;
   return career;
@@ -77,7 +77,7 @@ describe('levels', () => {
 });
 
 describe('points', () => {
-  it('pays for each different move, twice for the newest ones, and half in training', () => {
+  it('pays for each different move, twice for the newest ones, and a third in training', () => {
     const career = started();
     const moves = new Set(['jab', 'cross', 'lower_kick'] as const);
     expect(career.score(moves, false)).toBe(3);
@@ -103,22 +103,16 @@ describe('points', () => {
     expect(career.roomIn('strength')).toBe(4);
   });
 
-  it('teaches one move for each full skill bar as the skill bar fills, and keeps its place between levels', () => {
+  it('teaches a set of moves for each full skill bar as the skill bar fills, and keeps its place between levels', () => {
     const career = started(75);
     expect(career.spend(spend({ skill: 9 })).moves).toEqual([]);
     playLevel(career, 3);
     career.pickStyle('street');
     expect(career.skillFilled).toBe(9);
-    expect(career.spend(spend({ skill: 1 })).moves).toEqual(['lower_kick']);
+    expect(career.spend(spend({ skill: 1 })).moves).toEqual(['lower_kick', 'high_kick']);
     expect([career.learnedIn('street'), career.learnedIn('karate')]).toEqual([1, 0]);
     expect(career.lockedIn('street').has('lower_kick')).toBe(false);
-    expect(career.lockedIn('street').has('high_kick')).toBe(true);
-  });
-
-  it('fills two skill slots for the price of one power slot', () => {
-    const career = started(11);
-    career.spend(spend({ skill: 10 }));
-    expect([career.skillFilled, career.points]).toEqual([4, 1]);
+    expect(career.lockedIn('street').has('slide_attack')).toBe(true);
   });
 
   it('tells when a power can be felt: at 7, and at each plus', () => {
@@ -134,15 +128,6 @@ describe('points', () => {
     expect(felt[2]).toBe(felt[3]);
     expect([...new Set(felt)]).toEqual([...new Set(felt)].sort((a, b) => a - b));
   });
-});
-
-it('gives opponents the same share of their style as the player has of theirs', () => {
-  const career = started(5000);
-  const learned = (learnedOffset: number, style: 'street' | 'kung_fu') => career.buildOpponent({ ...career.plan, learnedOffset }, style).learned;
-  expect([learned(-0.2, 'street'), learned(0, 'street')]).toEqual([0, 0]);
-  career.spend(spend({ skill: 150 }));
-  expect([learned(0, 'street'), learned(0, 'kung_fu'), learned(0.2, 'street')]).toEqual([15, 20, 15]);
-  expect(career.skillLeft).toBe(0);
 });
 
 describe('saving', () => {
@@ -178,7 +163,7 @@ it('grows opponents with the player, a little under or over', () => {
 });
 
 it('reads the testing shortcuts from the address', () => {
-  expect(readTestSettings('')).toEqual({ pointsPerSlot: 5, isAllOpen: false });
+  expect(readTestSettings('')).toEqual({ pointsPerSlot: POINTS.perSlot, isAllOpen: false });
   expect(readTestSettings('?points=1&unlock')).toEqual({ pointsPerSlot: 1, isAllOpen: true });
-  expect(readTestSettings('?points=-3').pointsPerSlot).toBe(5);
+  expect(readTestSettings('?points=-3').pointsPerSlot).toBe(POINTS.perSlot);
 });

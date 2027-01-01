@@ -93,7 +93,7 @@ export class OnlineLobby {
     this.showPanel('connecting', 'CONNECTING…');
     this.connection?.close();
     const { appearance, style, career } = PlayerProfile.load();
-    const level = styleLevel(style, career.learnedIn(style));
+    const level = styleLevel(career.learnedIn(style));
     const connection = new MatchConnection(this.relay, request, { appearance, style, level }, {
       onCode: (code) => {
         this.codeText.textContent = code;
