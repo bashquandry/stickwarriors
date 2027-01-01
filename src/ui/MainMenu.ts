@@ -1,12 +1,14 @@
 import type { SparringMode } from '../ai/SparringAI';
 import { XBOX_NAMES, type ButtonNames } from '../input/gamepad';
+import { FIGHTS_PER_LEVEL, LEVELS, BAR_SLOTS } from '../data/career';
 import { AVATAR_SWATCHES } from '../data/gameDesign';
 import { MAPPED_BUTTONS, PAD_ACTIONS, type MappedButton, type PadAction } from '../data/padButtons';
 import { RECORDED_STYLE_IDS, STYLE_IDS, STYLES } from '../data/styles';
 import type { PlayerProfile } from '../progression/PlayerProfile';
 import type { AvatarAppearance, FightingStyle, GameMode, HeadAccessory } from '../types';
 import { element, make } from './dom';
-import { skillMeter, SKILLS } from './skillMeter';
+import { rankText } from './CareerPages';
+import { plusMarks, SKILLS, slotMeter } from './skillMeter';
 
 export interface MainMenuCallbacks {
   onStartMode: (mode: GameMode) => void;
@@ -42,8 +44,8 @@ export class MainMenu {
   private readonly status = element('menu-status');
   private readonly listeners = new AbortController();
 
-  private currentMode: GameMode = 'arena';
-  private pickedMode: GameMode = 'arena';
+  private currentMode: GameMode = 'career';
+  private pickedMode: GameMode = 'career';
   private sparringMode: SparringMode | null = null;
   private padNames: ButtonNames | null = null;
   /** True when the menu opened by itself, before any fight. */
@@ -213,8 +215,6 @@ export class MainMenu {
   }
 
   private startFight(): void {
-    // Starting without touching the styles is a choice too, so the menu won't open by itself again
-    this.callbacks.onChangeStyle(this.profile.style);
     this.close();
     if (this.pickedMode === this.currentMode) {
       this.callbacks.onStartOver();
@@ -238,7 +238,16 @@ export class MainMenu {
     const { appearance, style, showSticks } = this.profile;
     const ink = AVATAR_SWATCHES.find(({ inkColor }) => inkColor === appearance.inkColor);
     this.mark('mode', this.pickedMode);
-    element('style-setting').hidden = this.pickedMode === 'boxing';
+    for (const button of this.modal.querySelectorAll<HTMLButtonElement>('button[data-mode]')) {
+      button.disabled = !this.profile.isModeOpen(button.dataset.mode as GameMode);
+    }
+    for (const button of element('style-choices').querySelectorAll<HTMLButtonElement>('[data-style]')) {
+      button.disabled =
+        this.pickedMode !== 'online' && !this.profile.isStyleOpen(button.dataset.style as FightingStyle);
+    }
+    element('style-setting').hidden = this.pickedMode === 'boxing' || this.pickedMode === 'career';
+    element('career-progress').hidden = this.pickedMode !== 'career';
+    this.renderCareer();
     element('boxing-rules').hidden = this.pickedMode !== 'boxing';
     this.mark('style', style);
     this.mark('ink', ink?.id);
@@ -250,7 +259,7 @@ export class MainMenu {
     element('sparring-setting').hidden = this.sparringMode === null;
 
     const isCurrent = this.pickedMode === this.currentMode && !this.isWelcome;
-    this.startButton.textContent = isCurrent ? 'Start over' : 'Fight!';
+    this.startButton.textContent = !isCurrent ? 'Fight!' : this.currentMode === 'career' ? 'Keep going' : 'Start over';
     // An online match can only start over if both players agree, on its result page
     this.startButton.disabled = isCurrent && this.currentMode === 'online';
     this.status.hidden = this.isWelcome;
@@ -267,6 +276,29 @@ export class MainMenu {
     }
   }
 
+  /** How far the player has come, shown in place of the style, which the level decides. */
+  private renderCareer(): void {
+    const { career } = this.profile;
+    const reached = career.isBeaten ? LEVELS + 1 : career.level;
+    const steps = element('career-levels');
+    steps.replaceChildren(
+      ...Array.from({ length: LEVELS }, (_, i) => {
+        const step = make('span', 'level-steps__step', String(i + 1));
+        step.classList.toggle('is-done', i + 1 < reached);
+        step.classList.toggle('is-current', i + 1 === reached);
+        return step;
+      }),
+    );
+    steps.setAttribute('aria-label', `Level ${career.level} of ${LEVELS}`);
+    const isPicking = career.step === 'pick_level' || career.step === 'pick_style';
+    element('career-progress-text').textContent = career.isNew
+      ? 'You start as a street fighter. Win 3 of 5 fights to move up a level.'
+      : career.step === 'pick_level'
+        ? 'All levels beaten! Play any of them again.'
+        : `Level ${career.level}${isPicking ? '' : `, ${STYLES[career.style].label}`}: fight ${career.fight} of ${FIGHTS_PER_LEVEL}, ${career.wins} won`;
+    element('modes-note').hidden = this.profile.isModeOpen('arena');
+  }
+
   private renderStats(): void {
     const { profile } = this;
     const { record } = profile;
@@ -280,22 +312,26 @@ export class MainMenu {
       tile('Horde K.O.s', String(record.knockouts)),
     );
 
-    const mostWins = Math.max(1, ...RECORDED_STYLE_IDS.map((id) => record.styles[id].won));
+    const { career } = profile;
     element('stat-styles').replaceChildren(
       ...RECORDED_STYLE_IDS.map((id) => {
-        const { won } = record.styles[id];
-        const bar = make('span', 'win-bar');
-        bar.style.setProperty('--share', String(won / mostWins));
+        const learned =
+          id === 'boxing'
+            ? make('span', 'stat-line__note', '')
+            : make('span', 'stat-line__note', career.progressIn(id).isKnown ? rankText(career, id) : 'Not learned yet');
         return make('div', 'stat-line', [
           make('span', 'stat-line__name', STYLES[id].label),
-          make('span', 'win-track', [bar]),
-          make('strong', 'stat-line__value', String(won)),
+          learned,
+          make('strong', 'stat-line__value', String(record.styles[id].won)),
         ]);
       }),
     );
     element('stat-skills').replaceChildren(
       ...SKILLS.map(({ id, label }) =>
-        make('div', 'stat-line', [make('span', 'stat-line__name', label), skillMeter(profile.stats[id])]),
+        make('div', 'stat-line', [
+          make('span', 'stat-line__name', label + plusMarks(career.powers[id])),
+          slotMeter(career.powers[id] % BAR_SLOTS, 0, BAR_SLOTS),
+        ]),
       ),
     );
   }

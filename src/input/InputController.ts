@@ -19,6 +19,7 @@ import type { PlayerProfile } from '../progression/PlayerProfile';
 import type { GameMode, InputState, RightStickSector } from '../types';
 import { GamepadMenu } from '../ui/GamepadMenu';
 import { MainMenu, type MainMenuCallbacks } from '../ui/MainMenu';
+import { CareerPages } from '../ui/CareerPages';
 import { SkillPointsPage, type SkillPointsPrompt } from '../ui/SkillPointsPage';
 
 export interface HudSnapshot {
@@ -356,6 +357,8 @@ export class InputController {
   private readonly profile: PlayerProfile;
   private readonly callbacks: HudCallbacks;
   private readonly menu: MainMenu;
+  /** The pages around the fights of a level. */
+  public readonly career = new CareerPages();
   private readonly skillPoints = new SkillPointsPage();
   private readonly gamepadMenu = new GamepadMenu();
   private readonly dom: HudDomRefs;
@@ -590,7 +593,7 @@ export class InputController {
 
     this.onHordeLeaveClickBound = (): void => {
       this.hideHordeResult();
-      this.callbacks.onStartMode('arena');
+      this.callbacks.onStartMode('career');
     };
 
     this.onSceneDestroyBound = (): void => {
@@ -605,12 +608,13 @@ export class InputController {
   }
 
   /**
-   * Returns true whenever any notebook overlay modal (menu, Skill points, Horde result or online) is open.
+   * Returns true whenever any notebook overlay modal (menu, points, levels, Horde result or online) is open.
    */
   public isModalOpen(): boolean {
     return (
       this.menu.isOpen ||
       this.skillPoints.isOpen ||
+      this.career.isOpen ||
       this.hordeModalOpen ||
       this.dom.onlineModal?.hidden === false
     );
@@ -694,17 +698,26 @@ export class InputController {
     this.menu.open(true);
   }
 
-  /** Opens the page where points are spent on Skills. */
-  public showSkillPoints(prompt: SkillPointsPrompt): void {
+  public showMenu(): void {
+    this.menu.open();
+  }
+
+  /** Forgets everything held or pressed, for when a page opens over the fight. */
+  public releaseControls(): void {
+    this.resetAllInputs();
+  }
+
+  /** Opens the page where points are spent. */
+  public showPoints(prompt: SkillPointsPrompt): void {
     this.menu.close();
     this.skillPoints.open(prompt);
     this.resetAllInputs();
   }
 
   /** Shows the parts of the page that belong to a play mode. */
-  public setMode(mode: GameMode): void {
+  public setMode(mode: GameMode, isFistsOnly = false): void {
     this.menu.setMode(mode);
-    this.dom.rightCombatStick?.classList.toggle('is-boxing', mode === 'boxing');
+    this.dom.rightCombatStick?.classList.toggle('is-boxing', isFistsOnly);
     if (this.dom.waveCounter) {
       this.dom.waveCounter.hidden = mode !== 'horde';
     }

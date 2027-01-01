@@ -2,7 +2,9 @@
 
 Every move a fighter can do now. When you add or change a move, update this page too: `npm test` fails if a strike or grapple is missing here or shows the wrong damage.
 
-The numbers are for a fighter with no Skill points, and an opponent who isn't blocking. The fighter starts with `200` health.
+In the levels, a fighter starts with some of their style's moves and learns the rest. A press for a move they don't know yet plays the nearest one they do. The order is in `STYLE_CAREERS` in `src/data/career.ts`, and everything here is for a fighter who knows it all.
+
+The numbers are for a fighter with no power added, and an opponent who isn't blocking. The fighter starts with `200` health.
 
 ## Fighting styles
 
@@ -156,7 +158,7 @@ Taekwondo's arm pull drags the opponent forward. Its turning push, and spinning 
 A block stops every strike until the guard wears out. See [How long a block lasts](#how-long-a-block-lasts).
 
 - A press made during another move is remembered and plays next. Moves marked "chains early" let a different move follow sooner.
-- Strikes fill the opponent's stun meter. A full meter leaves them dizzy for `1.1` seconds.
+- Strikes fill the opponent's stun meter. A full meter leaves them dizzy for `1.1` seconds. A fighter who knows no throw yet pulls a dizzy opponent to the ground by grabbing them.
 - A **limp** slows walking and weakens kicks for `4.2` seconds, or longer from a Muay Thai fighter. A **numb arm** weakens punches for `3.6` seconds.
 
 ## Punches

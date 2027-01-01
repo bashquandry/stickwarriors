@@ -418,10 +418,11 @@ export class SparringAI {
     }
     // Hits while the grip is good, then ends with something before it runs out
     const wantsFinish = self.holdGrip < 0.7 && this.random() < 0.5;
-    const { grapples } = self.styleSpec;
-    const spots = HOLD_SPOTS.filter(
-      ([spot]) => wantsFinish !== (GRAPPLE_MOVES[grapples[spot]].keepsHold === true),
+    const wanted = HOLD_SPOTS.filter(
+      ([spot]) => wantsFinish !== (GRAPPLE_MOVES[self.grappleFor(spot)].keepsHold === true),
     );
+    // A beginner may have nothing to end a hold with
+    const spots = wanted.length > 0 ? wanted : HOLD_SPOTS;
     input.rightStickAttack = spots[Math.floor(this.random() * spots.length)][1];
   }
 
@@ -450,7 +451,7 @@ export class SparringAI {
     self: Fighter,
   ): void {
     this.followUps = strikes;
-    const { startupMs, activeMs } = ATTACK_SPECS[self.styleSpec.strikes[current]];
+    const { startupMs, activeMs } = ATTACK_SPECS[self.strikeFor(current)];
     this.comboFollowupMs = startupMs + activeMs;
   }
 

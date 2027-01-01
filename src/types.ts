@@ -147,6 +147,12 @@ export type GrappleMove =
   | 'catch_throw'
   | 'arm_drag';
 
+/** Moves a style teaches as its skill bar fills. */
+export type LearnableMove = AttackKind | GrappleMove | 'perfect_block' | 'roll' | 'backflip';
+
+/** Something a fighter can't do yet. Training, not skill, opens the combination kicks. */
+export type MoveLock = LearnableMove | 'combo_kicks';
+
 /** Moves done to an opponent lying stunned on the ground. */
 export type GroundMove = Extract<
   GrappleMove,
@@ -174,7 +180,8 @@ export type RightStickSector =
   | 'low_kick';
 
 export type FightingStyle = 'street' | 'muay_thai' | 'taekwondo' | 'karate' | 'capoeira' | 'kung_fu' | 'boxing';
-export type GameMode = 'arena' | 'boxing' | 'horde' | 'online';
+/** 'career' is the levels. 'training' and 'arena' are free play. */
+export type GameMode = 'career' | 'arena' | 'boxing' | 'training' | 'horde' | 'online';
 export type SkillStat = 'speed' | 'strength' | 'endurance' | 'intuition';
 
 export interface SkillStats {

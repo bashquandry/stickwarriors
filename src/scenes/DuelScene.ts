@@ -95,6 +95,10 @@ export abstract class DuelScene extends FightScene {
     }
   }
 
+  protected getMatchOverText(hasWon: boolean): string {
+    return hasWon ? 'K.O.! — YOU WIN THE MATCH!' : 'K.O.! — RIVAL WINS MATCH!';
+  }
+
   protected showKo(): void {
     this.bannerTimerSec = 0;
     this.cameraController.addShake(10.5);
@@ -120,11 +124,10 @@ export abstract class DuelScene extends FightScene {
       playerWon ? this.hexToCss(accentColor) : '#b91c1c',
       true,
     );
-    const isMatchOver = this.match.hasWonMatch(winningTeam);
+    const isMatchOver = this.match.isOver;
     if (isMatchOver && this.isFightCounted) {
       this.profile.recordFight(this.p1.style, playerWon);
     }
-    const matchText = playerWon ? 'K.O.! — YOU WIN THE MATCH!' : 'K.O.! — RIVAL WINS MATCH!';
-    this.bannerText = isMatchOver ? matchText : 'K.O.!';
+    this.bannerText = isMatchOver ? this.getMatchOverText(playerWon) : 'K.O.!';
   }
 }

@@ -89,21 +89,14 @@ export class HordeScene extends FightScene {
       case 'fight':
         break;
       case 'cleared':
-        this.saveXp();
         this.showBanner(`WAVE ${match.wave} CLEARED!`, 1.5);
         break;
       case 'break':
         this.obstacles.reset();
-        this.spendCombatPoints(() => {
-          if (match.phase === 'break') {
-            this.applyProfile();
-            match.startNextWave();
-            this.startWave();
-          }
-        });
+        match.startNextWave();
+        this.startWave();
         break;
       case 'ko':
-        this.saveXp();
         this.cameraController.addShake(10.5);
         this.spawnImpactBurst(this.p1.x, this.p1.y - 78, 56, 11, 0xdc2626, 0x7f1d1d, false);
         this.showBanner('K.O.!', 1.6);

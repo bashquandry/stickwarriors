@@ -104,8 +104,8 @@ export class FightSim {
           stage.worldLeft + 24,
           stage.worldRight - 24,
         ),
-      onStrike: (attacker, victim, move, isLastHit) =>
-        this.landGrapple(attacker, victim, move, isLastHit),
+      onStrike: (attacker, victim, move, isLastHit, floorStunMs) =>
+        this.landGrapple(attacker, victim, move, isLastHit, floorStunMs),
       onHold: (attacker, victim, change) =>
         this.events.push({ type: 'hold', attacker, victim, change }),
     });
@@ -401,6 +401,7 @@ export class FightSim {
     victim: Fighter,
     move: GrappleMove,
     isLastHit: boolean,
+    floorStunMs?: number,
   ): void {
     const spec = GRAPPLE_MOVES[move];
     const isTakedown = move === 'catch_throw' || move === 'arm_drag';
@@ -418,7 +419,7 @@ export class FightSim {
         knockbackY: spec.knockbackY,
         hitstunMs: spec.hitstunMs,
         stunDamage: spec.stunDamage,
-        floorStunMs: isTakedown ? attacker.styleSpec.takedownStunMs : spec.floorStunMs,
+        floorStunMs: floorStunMs ?? (isTakedown ? attacker.styleSpec.takedownStunMs : spec.floorStunMs),
         stumble: spec.stumble,
         knocksDown: spec.knocksDown,
         pinned: !isLastHit,

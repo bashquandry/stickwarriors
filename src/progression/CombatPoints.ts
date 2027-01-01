@@ -1,5 +1,4 @@
 import type { AttackKind } from '../types';
-import { POINTS_PER_SKILL_POINT } from '../data/gameDesign';
 
 const BASE_HIT_POINTS: Record<AttackKind, number> = {
   jab: 6,
@@ -119,11 +118,4 @@ export function pointsForSuccessfulBlock(): number {
  */
 export function penaltyForDamage(damage: number): number {
   return Math.round(Math.max(0, damage) * 1.2);
-}
-
-/**
- * Converts unspent end-of-round Combat Points into allocatable Skill Points.
- */
-export function skillPointsFromUnused(points: number): number {
-  return Math.floor(Math.max(0, points) / POINTS_PER_SKILL_POINT);
 }

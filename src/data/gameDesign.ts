@@ -1,6 +1,5 @@
 import type {
   AvatarAppearance,
-  GameMode,
   GrappleMove,
   GroundMove,
   SkillStats,
@@ -10,12 +9,13 @@ import type {
 export const MAX_STAT = 10;
 export const SPECIAL_COST = 100;
 export const MAX_COMBAT_POINTS = 300;
-export const POINTS_PER_SKILL_POINT = 25;
 
 export const STAT_EFFECTS = {
   speed: {
     moveMultPerPt: 0.04,
     recoveryReductionPerPt: 0.03,
+    /** How much faster strikes wind up. */
+    windupRatePerPt: 0.02,
   },
   strength: {
     damageMultPerPt: 0.06,
@@ -593,49 +593,6 @@ export const ENEMY_RANKS: Record<EnemyRankId, EnemyRankSpec> = {
     skillMatchBonus: 0.10,
     maxPerRound: 1,
     summary: 'Apex enforcer matching player skill investment +10% bonus; max 1 per round.',
-  },
-};
-
-export interface GameModeSpec {
-  id: GameMode;
-  title: string;
-  subtitle: string;
-  playableInTestLevel: boolean;
-  summary: string;
-}
-
-export const GAME_MODES: Record<GameMode, GameModeSpec> = {
-  arena: {
-    id: 'arena',
-    title: 'Arena Mode',
-    subtitle: '1v1 Sparring & Build Lab',
-    playableInTestLevel: true,
-    summary:
-      'Playable 1v1 duel sandbox featuring persistent 4-stat skill progression, auto combos, and destructible stage structures.',
-  },
-  boxing: {
-    id: 'boxing',
-    title: 'Boxing',
-    subtitle: 'Punches Only, in a Ring',
-    playableInTestLevel: true,
-    summary:
-      'Best of three against one rival. Both wear gloves and can only punch, block, duck and slip.',
-  },
-  horde: {
-    id: 'horde',
-    title: 'Horde Mode',
-    subtitle: 'Wave Survival & Build Breaks',
-    playableInTestLevel: true,
-    summary:
-      'Endless waves of Grunts, Minions, Warriors and Elites, with a break every few waves to spend earned Skill Points.',
-  },
-  online: {
-    id: 'online',
-    title: 'Online 1v1',
-    subtitle: 'Best of Three Against a Friend',
-    playableInTestLevel: true,
-    summary:
-      'Two players join the same match with a short code. Both fight without Skills or stored Specials.',
   },
 };
 

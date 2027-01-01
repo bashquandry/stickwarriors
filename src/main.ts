@@ -7,9 +7,11 @@ import { onAndroidBack } from './installedApp';
 import { installPageZoomGuard } from './input/pageZoomGuard';
 import { ArenaScene } from './scenes/ArenaScene';
 import { BoxingScene } from './scenes/BoxingScene';
+import { CareerScene } from './scenes/CareerScene';
 import { OPEN_ONLINE_EVENT, type FightScene } from './scenes/FightScene';
 import { HordeScene } from './scenes/HordeScene';
 import { OnlineScene } from './scenes/OnlineScene';
+import { TrainingScene } from './scenes/TrainingScene';
 import { OnlineLobby } from './ui/OnlineLobby';
 
 installPageZoomGuard();
@@ -30,7 +32,7 @@ const config: Phaser.Types.Core.GameConfig = {
   },
   // Phaser would cancel every touch on the canvas, which also blocks pinching back out of a zoomed page.
   input: { touch: { capture: false } },
-  scene: [ArenaScene, BoxingScene, HordeScene, OnlineScene],
+  scene: [CareerScene, ArenaScene, BoxingScene, TrainingScene, HordeScene, OnlineScene],
 };
 
 const game = new Phaser.Game(config);
@@ -41,7 +43,7 @@ function switchScene(key: string, data?: object): void {
 
 const lobby = new OnlineLobby({
   onStart: (data) => switchScene('OnlineScene', data),
-  onLeave: () => switchScene('ArenaScene'),
+  onLeave: () => switchScene('CareerScene'),
 });
 game.events.on(OPEN_ONLINE_EVENT, () => lobby.open());
 

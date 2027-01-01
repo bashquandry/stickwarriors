@@ -2,13 +2,13 @@
 
 ## Design Philosophy
 
-**Stick Warriors** pairs the tactile nostalgia of a hand-drawn school notebook flipbook on plain, unlined paper (~9 fps ink line boil, ballpoint pen & graphite strokes, multi-plane margin parallax) with a systemic 2D brawler built around **meaningful combat economy choices**, **persistent 4-stat martial mastery**, and **fighting styles that change every move**.
+**Stick Warriors** pairs the tactile nostalgia of a hand-drawn school notebook flipbook on plain, unlined paper (~9 fps ink line boil, ballpoint pen & graphite strokes, multi-plane margin parallax) with a systemic 2D brawler built around **meaningful combat economy choices**, **levels where every point spent is a choice**, and **fighting styles that change every move**.
 
 This is the fighting version of the game. The version with Combat Paths, energy weapons and plans for a Journey mode lives on the `journey` branch. The two save under different names and refuse to play each other online.
 
-Every round asks the player to balance immediate tactical power against permanent growth:
-- **Spend Combat Points now** (`100 CP`) to play an auto combo, **or**
-- **Hold Combat Points to the bell** so every `25 CP` unspent converts into `1` permanent **Skill Point** invested across `Speed`, `Strength`, `Endurance`, and `Intuition`.
+Every round asks the player what to become:
+- **Points** are earned for landing different moves, and are spent after every round on power or on learning moves. There are never enough to max everything.
+- **Combat Points** are separate. They fill the auto combo meter during a fight, and are never traded for anything else.
 
 ---
 
@@ -26,7 +26,7 @@ Every round asks the player to balance immediate tactical power against permanen
   - **In the air, and while holding an opponent**, each side has just three choices: high, middle and low.
   - **Tap or hold the center** up close to grab (`G` on a keyboard). The thumb can slide straight from there to a choice. The center lights up when the opponent is in range.
   - The sticks show icons only: fist, foot, explosion, shield and grabbing hand. The full move list is in `docs/FIGHT_MOVES.md`.
-- **Style and rank**: each fighter's style and rank are written beside their health gauge. The rank is their level, or in Horde the enemy's rank (Grunt, Minion, Warrior or Elite). Online, each player's game sends its level for show only.
+- **Style and rank**: each fighter's style and rank are written beside their health gauge. The rank is their belt or title in that style and how many of its moves they know, or in Horde the enemy's rank (Grunt, Minion, Warrior or Elite). Online, it is the level each player has reached, for show only.
 - **USB Controllers** (`src/input/gamepad.ts`, tuned by `GAMEPAD` in `src/input/stickConfig.ts`): the two sticks push the same on-screen sticks, with the same zones. The first button press only wakes the controller.
   - **Buttons**, by their Xbox names: clicking the left stick in, `LT` or `A` jumps; clicking the right stick in, `RT` or `Y` grabs; `X` hit, `B` kick, `LB` dodge, `Menu` opens the menu. Block and auto combo have no button by default, as they are down and up on the right stick. The D-pad moves too. Tilting the left stick up or down aims `X` and `B` high or low. Down and `B` is the style's own low kick, or a sweep in Street Fighting.
   - **Right stick pushes** (`src/input/stickPush.ts`): a full push attacks at once. A lighter one attacks when it stops going outward, so it lands on the angle that was meant. Letting the stick partly back and pushing again is another attack, so fast repeats don't have to reach the middle.
@@ -38,33 +38,53 @@ Every round asks the player to balance immediate tactical power against permanen
 - **Special-Ready Highlight**: the top slice of the right stick is colored in and pulses while the player has an auto combo ready. The ring around each health gauge also turns amber. Nothing is drawn on the fighters.
 - **Menu** (`src/ui/MainMenu.ts`): four short pages behind tabs, each fitting a phone without scrolling. It opens by itself until a player has started a fight from it.
   - **Fighter**: ink, headgear, head and armor, with a live drawing of the fighter.
-  - **Fight**: play mode and fighting style.
-  - **Stats**: level, fights won, best Horde wave and K.O.s, wins by style, and Skills. A fight is a whole best-of-three match, in Arena or online. Arena matches where the opponent was set to block or stand still don't count.
+  - **Fight**: play mode, the progress through the levels, and the fighting style in the free modes.
+  - **Stats**: level, fights won, best Horde wave and K.O.s, each style's rank and wins, and power. A fight is a whole best-of-three match, in the levels, 1v1 or online. 1v1 matches where the opponent was set to block or stand still don't count.
   - **Settings**: on-screen sticks, how the 1v1 opponent acts, and a short list of controls.
 
-### 1.2 Persistent 4-Stat Skill Structure (`0..10` per Stat)
-Persisted in `localStorage` (`stickwarriors.fighting.v1`) via `PlayerProfile`, core fighter attributes carry across matches and modes (`MAX_STAT = 10`):
+### 1.2 Levels, Points, Power and Ranks
+The main mode (`career`), and the one the game opens in. The numbers and the order moves are learned in are in `src/data/career.ts`, the rules are in `src/progression/Career.ts`, and the screen is `src/scenes/CareerScene.ts`. Progress is saved under `stickwarriors.fighting.v1`.
 
-| Stat | Per-Point Effect (`STAT_EFFECTS`) | Max Cap (`10 / 10`) | Tactical Role |
-| :--- | :--- | :--- | :--- |
-| **Speed** | `+4%` move/dodge speed, `-3%` attack recovery | `+40%` mobility, `-30%` recovery | Footsies spacing, whiff punishment, faster frame recovery |
-| **Strength** | `+6%` physical attack damage | `+60%` physical damage | Heavy combo scaling, faster crate breaking & KO thresholds |
-| **Endurance** | `+12` Max HP, `+3%` damage resist, `+5%` stamina regen | `+120` HP, `30%` mitigation, `+50%` stamina regen | Frontline durability and sustained dodge/block stamina |
-| **Intuition** | `+4.5%` passive **Auto-Guard** chance | `45%` passive Auto-Guard | Reflexively snaps neutral (`idle`/`walk`) fighters into guard, blocking 70% of hit damage (`AUTO-GUARD!`) |
+- **Levels**: `10` levels of `5` fights, and each fight is the best of `3` rounds. The next fight comes whether the last was won or lost. `3` wins out of the `5` finish the level, and fewer repeat it.
+- **Styles**: level 1 is always Street Fighting. Before each later level the player picks one style for the whole level, known or new.
+- **Training**: after any fight the player can train for `3` rounds first, and then the next fight follows however it went. Street Fighting trains by boxing, and every other style has its own place (`src/world/trainingPlaces.ts`). Training once in a style unlocks its combination kicks for good. Training pays half the points.
+- **Opponents** use about 75% to 110% of the player's own power and know about as many moves, easiest first (`FIGHT_PLANS`). Fight 3 is against two at once, or three in Street Fighting from level 4. They take turns, and each has less health. Each failed try at a level makes its opponents slightly easier.
 
-### 1.3 Combat Points Meter, Auto Combos & End-of-Round Skill Conversion
+**Points** (`POINTS`): each different move that lands cleanly in a round earns `1`, and a move from the latest unlock earns `2`. Repeating a move earns nothing more. `5` points fill one slot. After every round they are spent on power or skill, and what is left carries over.
+
+**Power**: Speed, Strength, Endurance and Intuition each have `10` slots per level, added to a permanent total of up to `50`. Every `10` is a plus. Power works in steps, at `7` slots and at each plus, so each one can be felt. Each plus adds a little less than the one before. `PLUS_GAINS` turns power into these effects (`STAT_EFFECTS`):
+
+| Power | Effect of each effect point | Effect points at 1 and at 5 pluses |
+| :--- | :--- | :--- |
+| **Speed** | `+4%` move and dodge speed, `-3%` attack recovery, `+2%` faster wind-up | `3.75` and `13` |
+| **Strength** | `+6%` damage | `3` and `12` |
+| **Endurance** | `+12` health, `+3%` damage resisted, `+5%` stamina regen | `1.5` and `5.2` |
+| **Intuition** | `+4.5%` chance of an auto-guard | `3` and `10.6` |
+
+**Skill and ranks**: `10` slots of Skill teach the style's next group of moves. Each style has `5` groups in a set order, and a rank for each. The game says how many are learned, such as "3 of 5", and doesn't name the ones to come. Skill and moves belong to the style and are never lost.
+- Pressing for a move that isn't known yet plays the nearest known one.
+- Until a fighter knows a throw, grabbing a dizzy opponent pulls them to the ground, where the ground moves work.
+- **Only Street Fighting's order was chosen by Stefan. The other five are placeholders.**
+
+**After level 10**, 1v1, Boxing, Training and Horde open, and any level can be played again. A repeated level only fills the power slots that were left empty in it. Online is always open, with every move known.
+
+**Testing**: add `?points=1` to the address to fill a slot with every point, and `?unlock` to open every mode, style and move. Both work together, as `?points=1&unlock`.
+
+**Saves from before the levels** start over at level 1, and keep their looks, settings and record. A copy of the old save stays under `stickwarriors.fighting.before-levels`.
+
+### 1.3 Combat Points Meter & Auto Combos
 Implemented in `src/progression/CombatPoints.ts` and `src/sim/Fighter.ts`:
-- **Meter Cap & Costs**: `MAX_COMBAT_POINTS = 300`, `SPECIAL_COST = 100`, `POINTS_PER_SKILL_POINT = 25`.
+- **Meter Cap & Costs**: `MAX_COMBAT_POINTS = 300`, `SPECIAL_COST = 100`.
 - **Earning & Losing CP**:
   - Clean physical strikes award base move points (`jab: 6`, `cross: 8`, `front_kick: 9`, `low_sweep: 9`, `air_kick: 10`, `uppercut: 11`, `high_kick: 11`) plus `+3 × (comboCount - 1)` combo momentum.
   - **Input memory**: one attack press made during another move (or during hitstop) is remembered and plays as soon as that move allows. Light strikes chain early; heavier strikes play the next move when they finish.
   - **Blocking**: a manual block stops 90% of hit damage and an Intuition Auto-Guard stops 70%, so timing a block yourself is always at least as good. It works against every strike, high or low, until the guard wears out. Then it breaks and leaves the fighter open for `700ms` (`GUARD` in `src/data/gameDesign.ts`). Blocks show no text until then.
   - **Perfect block**: a manual block pressed as the attack is being thrown takes no damage, grabs the leg or arm, takes the attacker to the ground and earns `+8 CP`. A block that was already up is an ordinary block. The AI rival cannot perfect block.
   - Attacking into a block still awards `+1 CP` chip pressure; executing a clean block awards the defender `+3 CP`.
-  - Taking unblocked damage deducts `round(damage × 1.2)` CP, rewarding clean defense when banking for Skill Points.
+  - Taking unblocked damage deducts `round(damage × 1.2)` CP.
   - Auto combos spend meter or a stored charge, and earn `0 CP`.
 - **Auto combos**: `100 CP` (or `1` stored Special Charge) plays the style's combo. See 1.5.
-- **Between-Round Skill Allocation**: At round end, unused CP converts at `floor(unusedCP / 25)` into permanent Skill Points offered on one page (`src/ui/SkillPointsPage.ts`) before the countdown to the next round. Points left over, or all of them after Skip, stay as Combat Points.
+- Unspent Combat Points carry over to the next round.
 
 ### 1.4 Persistent Special Carryover vs. Session-Only Arena Power-Ups
 - **Persistent Special Charges (`special_charge` / `★`)**: Picked-up Special Charge items increment `storedSpecials` and **carry across rounds and levels** in `PlayerProfile` if unspent.
@@ -126,8 +146,8 @@ The rules live in `src/sim` and never touch Phaser or drawing. `npm test` runs t
 - `FightSim.step(inputs)` advances the fight by 1/60 second. `inputs` maps fighter ids to an `InputState`.
 - Any number of fighters can join with `addFighter()`. Each has a `team`; teammates can't hurt each other. One strike hits only the closest opponent it reaches.
 - Each step reports events, such as strikes and pickups. `FightScene` turns them into effects.
-- `ArenaMatch` adds Arena's rounds on top, and `HordeMatch` adds Horde's waves.
-- `FightScene` holds what every mode's screen shares. `ArenaScene`, `BoxingScene` and `HordeScene` add the rest.
+- `ArenaMatch` adds rounds on top, for the levels, training and 1v1, and `HordeMatch` adds Horde's waves.
+- `FightScene` holds what every mode's screen shares. `CareerScene`, `ArenaScene`, `TrainingScene`, `BoxingScene` and `HordeScene` add the rest.
 - The same inputs and the same seeded `random` give the same fight, which online play and replays can rely on.
 
 ### 1.11 Horde Mode
@@ -136,11 +156,10 @@ Endless waves until the player falls, then an end screen with the wave reached, 
 - **Waves**: wave 1 is 2 Grunts, and each wave adds one enemy, up to 10. Minions join from wave 2 and Warriors from wave 4. One Elite leads every fifth wave.
 - **Crowd**: 2 enemies are on the page at once at first, then 3, then 4. Only the closest 1 to 3 may attack; the rest keep their distance until their turn.
 - **Enemy strength**: health is the rank's share of a normal fighter's, times `0.45`. Skills are the rank's share of the player's own, plus a point every 4 waves. Lower ranks also attack, block and use auto combos less often, and Grunts never chain strikes.
-- **Between waves**: the player heals 30%. Every third wave is a break: 60% healing, a new crate, and unused Combat Points become Skill Points.
-- Falling ends the run without turning unused Combat Points into Skill Points.
+- **Between waves**: the player heals 30%. Every third wave is a break: 60% healing, and a new crate.
 
 ### 1.12 Boxing
-A best of three where both fighters can only punch. It uses Arena's rounds, Skills and computer opponent (`BoxingScene` extends `ArenaScene`).
+A best of three where both fighters can only punch. It is Street Fighting's training, and a mode of its own once the levels are beaten (`BoxingScene` extends `TrainingScene`).
 
 - **Rules**: the `boxing` entry in `src/data/styles.ts`, marked `fistsOnly`. Kick presses throw power punches, jumps and rolls become slips, and grabs do nothing. Blocks follow the usual rules, but a perfect block only pulls the puncher off balance. The punches are listed in `docs/FIGHT_MOVES.md`.
 - **Ring**: ropes and corner posts (`BoxingRing`) close to the fighters, with no bench, crate or items.
@@ -154,25 +173,25 @@ Two players join the same best of three with a four-letter code. The code lives 
 - **Controls act a little late on purpose**, by 2 to 12 steps (33 to 200ms) depending on the connection, so most messages arrive before they are needed.
 - **Relay**: `attachRelay()` pairs players by code and passes messages on without reading them. It runs inside `npm run dev` and `npm run preview`. Playing over the internet needs it on a hosted server, behind the same address as the game. The menu hides Online 1v1 where no relay answers.
 - **Safety check**: the two games compare the state of the fight twice a second, and stop the match if they ever differ.
-- **Even fight**: Skills and stored Specials don't count, and nothing earned online is saved. Look and fighting style do count, as chosen before the match.
+- **Even fight**: Power, learned moves and stored Specials don't count, and nothing earned online is saved. Look and fighting style do count, as chosen before the match.
 - **Fair at the same instant**: when two strikes land on the same step, both hit, and both fighters can be knocked out. When both fighters grab on the same step, they take turns at winning it. These rules apply in every mode.
 - Raise `GAME_VERSION` in `MatchConnection.ts` whenever fight rules or messages change, so old and new versions refuse to play each other.
 - Rules in `src/sim` must not use `Math.random`, or `Math.sin` and other functions that browsers may round differently. Use the fight's own `random` and the versions in `src/sim/math.ts`.
 
 ### 1.14 Known Balance Work
-- Every fighter now starts with `200` HP, doubled from `100` so rounds last long enough to earn and use auto combos. Longer rounds also leave more unspent Combat Points, so skill gains may need slowing.
+- Every fighter now starts with `200` HP, doubled from `100` so rounds last long enough to earn and use auto combos. The numbers for levels, points and power come from fights between computer opponents, and need real play.
 
 ### 1.15 Four-Tier Enemy Rank Hierarchy (`ENEMY_RANKS`)
 - **Grunt (`0.65×` HP, `0.35×` skill scale)**: Swarm fodder with telegraphed single strikes and low block frequency.
 - **Minion (`0.85×` HP, `0.60×` skill scale)**: Pack flankers using 2-hit chains and mid-zone blocks.
 - **Warrior (`1.00×` HP, `0.90×` skill scale)**: Combatants matching baseline Arena duelists.
-- **Elite (`1.25×` HP, `1.00×` skill match + `+10%` `skillMatchBonus`, `maxPerRound: 1`)**: Mirrors the player's invested Skill Points plus an extra `+10%` edge, strictly capped at **1 Elite per round** to anchor high-tension mini-boss encounters.
+- **Elite (`1.25×` HP, `1.00×` skill match + `+10%` `skillMatchBonus`, `maxPerRound: 1`)**: Mirrors the player's power plus an extra `+10%` edge, strictly capped at **1 Elite per round** to anchor high-tension mini-boss encounters.
 
 ---
 
 ## 2. Later
 
-- **Story mode (coming soon)**: the planned main mode, with levels, a rival, a Skill stat for each style, styles to unlock, and MMA. The plan is in [Story mode](STORY_MODE.md).
+- **Story mode (coming soon)**: a rival, stages and MMA around today's levels. The older plan is in [Story mode](STORY_MODE.md).
 - **Widening arenas**: later Horde waves open up more of the notebook.
 - **Fuller Horde breaks**: several items to choose from, and changing style before the next waves.
 - **Ordinary weapons**, such as a staff, as an upgrade.

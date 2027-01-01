@@ -1,33 +1,25 @@
 import type {
   AvatarAppearance,
   FightingStyle,
+  GameMode,
   HeadAccessory,
-  SkillStat,
-  SkillStats,
 } from '../types';
-import {
-  MAX_STAT,
-  defaultAppearance,
-  emptyStats,
-} from '../data/gameDesign';
+import { defaultAppearance } from '../data/gameDesign';
 import { readPadLayout, type MappedButton, type PadAction, type PadLayout } from '../data/padButtons';
 import { readStyle, RECORDED_STYLE_IDS } from '../data/styles';
+import { Career } from './Career';
+import { TEST_SETTINGS } from './testSettings';
 
 /** The version with Journey mode saves under another name, so neither overwrites the other. */
 const STORAGE_KEY = 'stickwarriors.fighting.v1';
+/** A copy of the save from before there were levels, whose Skills don't fit the new rules. */
+const OLD_SAVE_KEY = 'stickwarriors.fighting.before-levels';
 
 const VALID_HEAD_ACCESSORIES: ReadonlyArray<HeadAccessory> = [
   'none',
   'headband',
   'cap',
   'helmet',
-];
-
-const SKILL_KEYS: ReadonlyArray<SkillStat> = [
-  'speed',
-  'strength',
-  'endurance',
-  'intuition',
 ];
 
 /** One-on-one fights in a style. A fight is a whole match, not a round. */
@@ -46,21 +38,13 @@ export interface FightRecord {
 }
 
 interface StoredProfilePayload {
-  stats?: Partial<SkillStats>;
-  style?: FightingStyle | null;
+  career?: unknown;
+  style?: unknown;
   appearance?: Partial<AvatarAppearance>;
   storedSpecials?: number;
-  totalXp?: number;
   record?: unknown;
   showSticks?: boolean;
   padLayout?: unknown;
-}
-
-function clampStat(value: unknown): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return 0;
-  }
-  return Math.min(MAX_STAT, Math.max(0, Math.round(value)));
 }
 
 function clampNonNegativeInt(value: unknown, fallback = 0): number {
@@ -116,16 +100,15 @@ function readRecord(value: unknown): FightRecord {
 
 /**
  * Persistent player progression profile backed by localStorage (`stickwarriors.fighting.v1`).
- * Core stats, fighting style, avatar customization, XP, and unused special items persist across rounds.
+ * The way through the levels, fighting style, looks, record and unused special items are all kept.
  */
 export class PlayerProfile {
-  public stats: SkillStats;
+  /** Levels, power, points and the moves learned. */
+  public career: Career;
+  /** The style for the free modes. In the levels, the career decides. */
   public style: FightingStyle;
-  /** False until the player has picked a style themselves. */
-  public hasChosenStyle: boolean;
   public appearance: AvatarAppearance;
   public storedSpecials: number;
-  public totalXp: number;
   public record: FightRecord;
   /** Whether the on-screen sticks are shown. */
   public showSticks: boolean;
@@ -133,12 +116,10 @@ export class PlayerProfile {
   public padLayout: PadLayout;
 
   public constructor() {
-    this.stats = emptyStats();
+    this.career = new Career(TEST_SETTINGS.pointsPerSlot);
     this.style = readStyle(null);
-    this.hasChosenStyle = false;
     this.appearance = defaultAppearance();
     this.storedSpecials = 0;
-    this.totalXp = 0;
     this.record = readRecord(null);
     this.showSticks = true;
     this.padLayout = readPadLayout(null);
@@ -161,18 +142,15 @@ export class PlayerProfile {
         return profile;
       }
 
-      if (parsed.stats && typeof parsed.stats === 'object') {
-        for (const key of SKILL_KEYS) {
-          profile.stats[key] = clampStat(parsed.stats[key]);
-        }
+      if (parsed.career === undefined && !window.localStorage.getItem(OLD_SAVE_KEY)) {
+        window.localStorage.setItem(OLD_SAVE_KEY, raw);
       }
+      profile.career = Career.read(parsed.career, TEST_SETTINGS.pointsPerSlot);
 
       profile.style = readStyle(parsed.style);
-      profile.hasChosenStyle = parsed.style === profile.style;
       profile.appearance = readAppearance(parsed.appearance);
 
       profile.storedSpecials = clampNonNegativeInt(parsed.storedSpecials, 0);
-      profile.totalXp = clampNonNegativeInt(parsed.totalXp, 0);
       profile.record = readRecord(parsed.record);
       profile.showSticks = parsed.showSticks !== false;
       profile.padLayout = readPadLayout(parsed.padLayout);
@@ -189,11 +167,10 @@ export class PlayerProfile {
         return;
       }
       const payload: StoredProfilePayload = {
-        stats: { ...this.stats },
-        style: this.hasChosenStyle ? this.style : null,
+        career: this.career.toJSON(),
+        style: this.style,
         appearance: { ...this.appearance },
         storedSpecials: this.storedSpecials,
-        totalXp: this.totalXp,
         record: this.record,
         showSticks: this.showSticks,
         padLayout: this.padLayout,
@@ -205,7 +182,7 @@ export class PlayerProfile {
   }
 
   public get level(): number {
-    return 1 + Math.floor(this.totalXp / 100);
+    return this.career.level;
   }
 
   /** One-on-one fights in all styles together. */
@@ -251,14 +228,14 @@ export class PlayerProfile {
     this.save();
   }
 
-  public applyStatPoints(added: Partial<SkillStats>): void {
-    for (const key of SKILL_KEYS) {
-      const delta = added[key];
-      if (typeof delta === 'number' && Number.isFinite(delta)) {
-        this.stats[key] = clampStat(this.stats[key] + delta);
-      }
-    }
-    this.save();
+  /** The free modes open once every level has been beaten. Online is always open. */
+  public isModeOpen(mode: GameMode): boolean {
+    return mode === 'career' || mode === 'online' || this.career.isBeaten || TEST_SETTINGS.isAllOpen;
+  }
+
+  /** Whether a style can be picked for the free modes. */
+  public isStyleOpen(style: FightingStyle): boolean {
+    return this.career.progressIn(style).isKnown || TEST_SETTINGS.isAllOpen;
   }
 
   public setAppearance(patch: Partial<AvatarAppearance>): void {
@@ -271,20 +248,6 @@ export class PlayerProfile {
 
   public setStyle(style: FightingStyle): void {
     this.style = style;
-    this.hasChosenStyle = true;
-    this.save();
-  }
-
-  public reset(): void {
-    this.stats = emptyStats();
-    this.style = readStyle(null);
-    this.hasChosenStyle = false;
-    this.appearance = defaultAppearance();
-    this.storedSpecials = 0;
-    this.totalXp = 0;
-    this.record = readRecord(null);
-    this.showSticks = true;
-    this.padLayout = readPadLayout(null);
     this.save();
   }
 }

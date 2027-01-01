@@ -44,7 +44,7 @@ export class OnlineMatch {
         { fighter: this.fighters[0], x: -START_X, facing: 1 },
         { fighter: this.fighters[1], x: START_X, facing: -1 },
       ],
-      'countdown',
+      { opening: 'countdown' },
     );
   }
 
