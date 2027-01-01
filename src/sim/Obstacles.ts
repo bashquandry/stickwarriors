@@ -1,4 +1,4 @@
-import { PLACE_PROPS, PROP_KINDS, type PropKind, type PropSpec } from '../data/places';
+import { MAX_DENTS, PLACE_PROPS, PROP_KINDS, type CarLook, type PropKind, type PropSpec, type PropTop } from '../data/places';
 import type { AttackBox, ItemKind, ItemSpawn, StageConfig } from '../types';
 
 const HIT_COOLDOWN_MS = 180;
@@ -13,9 +13,13 @@ export interface Prop {
   readonly isSolid: boolean;
   readonly maxHp: number | null;
   readonly hasItem: boolean;
+  readonly tops: readonly PropTop[];
+  readonly look: CarLook | null;
   /** Infinite for what never breaks. */
   hp: number;
   lastHitMs: number;
+  /** How badly each part of the top is dented, in the order of `tops`. Only cars dent. */
+  dents: number[];
 }
 
 export interface PropHit {
@@ -36,9 +40,22 @@ export class Obstacles {
 
   public constructor(config: StageConfig, props: readonly PropSpec[] = PLACE_PROPS.court) {
     this.groundY = config.groundY;
-    this.props = props.map(({ kind, x, hasItem = false }) => {
-      const { width, height, isSolid, hp } = PROP_KINDS[kind];
-      return { kind, x, width, height, isSolid, maxHp: hp, hasItem, hp: hp ?? Infinity, lastHitMs: -1000 };
+    this.props = props.map(({ kind, x, hasItem = false, look = null }) => {
+      const { width, height, isSolid, hp, tops = [{ from: -width / 2, to: width / 2, height }] } = PROP_KINDS[kind];
+      return {
+        kind,
+        x,
+        width,
+        height,
+        isSolid,
+        maxHp: hp,
+        hasItem,
+        tops,
+        look,
+        hp: hp ?? Infinity,
+        lastHitMs: -1000,
+        dents: freshDents(tops, look),
+      };
     });
   }
 
@@ -55,14 +72,17 @@ export class Obstacles {
     const margin = halfWidth * 0.6;
     let best: number | null = null;
     for (const prop of this.props) {
-      const topY = this.groundY - prop.height;
-      if (
-        prop.hp > 0 &&
-        Math.abs(x - prop.x) <= prop.width * 0.5 + margin &&
-        prevFeetY <= topY + 14 &&
-        feetY >= topY - 4
-      ) {
-        best = best === null ? topY : Math.min(best, topY);
+      for (const { from, to, height } of prop.tops) {
+        const topY = this.groundY - height;
+        if (
+          prop.hp > 0 &&
+          x >= prop.x + from - margin &&
+          x <= prop.x + to + margin &&
+          prevFeetY <= topY + 14 &&
+          feetY >= topY - 4
+        ) {
+          best = best === null ? topY : Math.min(best, topY);
+        }
       }
     }
     return best;
@@ -113,6 +133,27 @@ export class Obstacles {
     return prop ? this.damage(prop, prop.hp, prop.x, this.groundY - prop.height * 0.6, pushDir, timeMs) : null;
   }
 
+  /** Dents the part of a car that someone at this spot is on. Null when they are on anything else. */
+  public dent(x: number, feetY: number, pushDir: 1 | -1, timeMs: number): PropHit | null {
+    for (const prop of this.props) {
+      if (prop.kind !== 'car') {
+        continue;
+      }
+      // Past an edge but still held up by it counts as the nearest part
+      const distanceTo = ({ from, to }: PropTop): number => Math.max(prop.x + from - x, x - prop.x - to, 0);
+      const part = prop.tops
+        .map((top, i) => ({ top, i, distance: distanceTo(top) }))
+        .filter(({ top, distance }) => distance < 30 && Math.abs(feetY - (this.groundY - top.height)) <= 4)
+        .toSorted((a, b) => a.distance - b.distance)[0];
+      if (part) {
+        prop.lastHitMs = timeMs;
+        prop.dents[part.i] = Math.min(MAX_DENTS, prop.dents[part.i] + 1);
+        return { prop, x, y: feetY, pushDir, isBroken: false, drop: null };
+      }
+    }
+    return null;
+  }
+
   private damage(prop: Prop, amount: number, x: number, y: number, pushDir: 1 | -1, timeMs: number): PropHit {
     prop.lastHitMs = timeMs;
     prop.hp = Math.max(0, prop.hp - amount);
@@ -130,6 +171,11 @@ export class Obstacles {
     for (const prop of this.props) {
       prop.hp = prop.maxHp ?? Infinity;
       prop.lastHitMs = -1000;
+      prop.dents = freshDents(prop.tops, prop.look);
     }
   }
+}
+
+function freshDents(tops: readonly PropTop[], look: CarLook | null): number[] {
+  return tops.map(() => (look === 'junk' ? 2 : 0));
 }

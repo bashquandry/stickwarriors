@@ -29,6 +29,12 @@ const HOLD_SPOTS: readonly (readonly [AimSpot, RightStickSector])[] = [
   ['kick_low', 'leg_kick'],
 ];
 
+/** A difference in height this big puts most moves out of reach. */
+const CLIMB_PX = 26;
+/** How far away a jump can start and still land beside them. */
+const CLIMB_REACH_PX = 215;
+const CLIMB_PAUSE_MS = 900;
+
 export class SparringAI {
   private mode: SparringMode;
 
@@ -298,6 +304,19 @@ export class SparringAI {
       input.moveX = dirToOpponent;
       input.jumpJustPressed = true;
       return input;
+    }
+
+    // Follow someone up onto a car or a bench, or down off it
+    const climbPx = self.y - opponent.y;
+    if (!this.isWaiting && opponent.isGrounded && Math.abs(climbPx) > CLIMB_PX) {
+      input.moveX = dist > 20 ? dirToOpponent : self.facing;
+      if (climbPx > 0 && dist < CLIMB_REACH_PX && this.obstacleJumpCooldownMs <= 0) {
+        this.obstacleJumpCooldownMs = CLIMB_PAUSE_MS;
+        input.jumpJustPressed = true;
+      }
+      if (climbPx < 0 || dist > this.plan.closeRangePx || input.jumpJustPressed) {
+        return input;
+      }
     }
 
     // 5. Footsies horizontal movement & occasional spacing dashes/jumps

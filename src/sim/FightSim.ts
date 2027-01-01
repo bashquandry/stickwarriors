@@ -269,6 +269,7 @@ export class FightSim {
   private moveFighter(fighter: Fighter, input: InputState, nearestX: number | undefined): void {
     const prevX = fighter.x;
     const prevY = fighter.y;
+    const wasAirborne = !fighter.isGrounded;
     const findSupport = (): number | null =>
       this.obstacles.getSupportY(fighter.x, FIGHTER_COLLISION_HALF_WIDTH, prevY, fighter.y);
 
@@ -293,6 +294,17 @@ export class FightSim {
       fighter.y = fighter.supportY;
       fighter.vy = 0;
       fighter.isGrounded = true;
+    }
+    if (wasAirborne && fighter.isGrounded && (fighter.action === 'knockdown' || fighter.action === 'ko')) {
+      this.dentCar(fighter);
+    }
+  }
+
+  /** A car gives a little under anyone slammed onto it. */
+  private dentCar(fighter: Fighter): void {
+    const hit = this.obstacles.dent(fighter.x, fighter.y, fighter.vx >= 0 ? 1 : -1, this.timeMs);
+    if (hit) {
+      this.reportPropHit(fighter, hit);
     }
   }
 
@@ -451,6 +463,9 @@ export class FightSim {
     victim.addCombatPoints(-penaltyForDamage(result.damageDealt));
     this.freeze(spec.isThrow ? 0.09 : isLastHit ? 0.055 : 0.03);
     this.events.push({ type: 'grapple', attacker, victim, move, isLastHit, result, x, y });
+    if (isGroundMove(move) && isLastHit) {
+      this.dentCar(victim);
+    }
   }
 
   /**

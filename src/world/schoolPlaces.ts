@@ -1,195 +1,26 @@
 import type Phaser from 'phaser';
-import type { PlaceId } from '../data/places';
 import { SketchGraphics } from '../rendering/SketchGraphics';
-import type { StageConfig } from '../types';
+import {
+  PAPER,
+  WHITE,
+  INK,
+  PENCIL,
+  RED,
+  BLUE,
+  AMBER,
+  GREEN,
+  PURPLE,
+  YELLOW,
+  WOOD,
+  METAL,
+  GLASS,
+  BOARD_GREEN,
+  FLOOR_DEPTH,
+  BEYOND,
+  Pen,
+} from './placePen';
 
-const PAPER = 0xf6f2e7;
-const WHITE = 0xfdfbf4;
-const INK = 0x1f2937;
-const PENCIL = 0x6b7280;
-const RED = 0xb91c1c;
-const BLUE = 0x1d4ed8;
-const AMBER = 0xb45309;
-const GREEN = 0x047857;
-const PURPLE = 0x7e22ce;
-const YELLOW = 0xf7d36b;
-const WOOD = 0xe6d1a4;
-const METAL = 0xdfe3e6;
-const GLASS = 0xbfd9ee;
-const BOARD_GREEN = 0x8fb3a0;
-
-/** In front of the page's own background, and behind everything that moves. */
-const DEPTH = 8;
-const CEILING = 352;
-const FLOOR_DEPTH = 22;
-/** How far the page goes on past the ends and above the ceiling, for when the camera zooms out. */
-const BEYOND = 1600;
-/** Paper laid over the finished drawing, so the fighters in front stand out. */
-const FADE = 0.4;
-
-/** Draws one place. Distances up from the floor are positive, so a pen can be read like a plan. */
-class Pen {
-  public readonly g: Phaser.GameObjects.Graphics;
-  public readonly left: number;
-  public readonly right: number;
-
-  private readonly scene: Phaser.Scene;
-  private readonly groundY: number;
-
-  public constructor(scene: Phaser.Scene, stage: StageConfig) {
-    this.scene = scene;
-    this.groundY = stage.groundY;
-    this.left = stage.worldLeft;
-    this.right = stage.worldRight;
-    this.g = scene.add.graphics().setDepth(DEPTH);
-  }
-
-  public toY(up: number): number {
-    return this.groundY - up;
-  }
-
-  public line(x1: number, up1: number, x2: number, up2: number, color = INK, width = 2, alpha = 0.85, g = this.g): void {
-    const seed = x1 * 0.37 + up1 * 0.71 + x2 * 0.13;
-    SketchGraphics.sketchLine(g, x1, this.groundY - up1, x2, this.groundY - up2, color, width, seed, alpha, false);
-  }
-
-  /** @param up The bottom edge. */
-  public box(x: number, up: number, width: number, height: number, fill: number | null, color = INK, thickness = 2, alpha = 0.85): void {
-    const y = this.groundY - up - height;
-    if (fill !== null) {
-      this.g.fillStyle(fill, 1);
-      this.g.fillRect(x, y, width, height);
-    }
-    SketchGraphics.sketchRect(this.g, x, y, width, height, color, thickness, x * 0.31 + up, alpha, false);
-  }
-
-  /** A filled area with no outline. */
-  public wash(x: number, up: number, width: number, height: number, color: number, alpha = 1): void {
-    this.g.fillStyle(color, alpha);
-    this.g.fillRect(x, this.groundY - up - height, width, height);
-  }
-
-  public circle(x: number, up: number, radius: number, fill: number | null, color = INK, thickness = 2, alpha = 0.85): void {
-    if (fill !== null) {
-      this.g.fillStyle(fill, 1);
-      this.g.fillCircle(x, this.groundY - up, radius);
-    }
-    SketchGraphics.sketchCircle(this.g, x, this.groundY - up, radius, color, thickness, x + up, alpha);
-  }
-
-  public shape(points: readonly (readonly [number, number])[], fill: number, color = INK, thickness = 2): void {
-    const at = points.map(([x, up]) => ({ x, y: this.groundY - up }));
-    this.g.fillStyle(fill, 1);
-    this.g.fillPoints(at, true);
-    SketchGraphics.sketchPolyline(this.g, at, color, thickness, points[0][0], 0.85, true, false);
-  }
-
-  public text(x: number, up: number, words: string, size: number, color: string, angle = 0): void {
-    this.scene.add
-      .text(x, this.groundY - up, words, {
-        fontFamily: '"Patrick Hand", "Architects Daughter", cursive, sans-serif',
-        fontSize: `${size}px`,
-        color,
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setAngle(angle)
-      .setResolution(2)
-      .setDepth(DEPTH + 0.1);
-  }
-
-  /** A room: back wall, ceiling, skirting board, floor and a wall at each end. */
-  public room(floorColor: number, floorAlpha: number, tile: number): void {
-    const { left, right } = this;
-    const width = right - left;
-    this.wash(left - BEYOND, 0, width + BEYOND * 2, CEILING + BEYOND, PAPER);
-    // Solid wall past each end, and above the ceiling
-    this.wash(left - BEYOND, 0, BEYOND, CEILING + BEYOND, PENCIL, 0.14);
-    this.wash(right, 0, BEYOND, CEILING + BEYOND, PENCIL, 0.14);
-    this.wash(left, CEILING, width, BEYOND, PENCIL, 0.14);
-    this.line(left, 0, left, CEILING, INK, 3.4, 0.95);
-    this.line(right, 0, right, CEILING, INK, 3.4, 0.95);
-    this.line(left, CEILING, right, CEILING, INK, 3, 0.95);
-    this.line(left, 9, right, 9, PENCIL, 1.6, 0.7);
-    this.wash(left, -FLOOR_DEPTH, width, FLOOR_DEPTH, floorColor, floorAlpha);
-    for (let x = left + tile; x < right; x += tile) {
-      this.line(x + 5, -3, x - 6, -FLOOR_DEPTH, INK, 1.2, 0.35);
-    }
-    for (let x = left + 180; x < right; x += 360) {
-      this.box(x - 62, CEILING - 11, 124, 10, 0xfff4c2, PENCIL, 1.6);
-    }
-  }
-
-  public clock(x: number, up: number): void {
-    this.circle(x, up, 21, WHITE, INK, 2.4);
-    for (let i = 0; i < 12; i += 3) {
-      const angle = (i * Math.PI) / 6;
-      this.line(x + Math.cos(angle) * 14, up + Math.sin(angle) * 14, x + Math.cos(angle) * 18, up + Math.sin(angle) * 18, INK, 1.6);
-    }
-    this.line(x, up, x + 10, up + 1, INK, 2.4);
-    this.line(x, up, x - 2, up + 15, INK, 1.7);
-  }
-
-  /** A door with a small window, hung between two edges. */
-  public door(x: number, fill: number, sign: string): void {
-    this.box(x - 46, 0, 92, 206, WHITE, INK, 2.4);
-    this.box(x - 39, 0, 78, 198, fill, INK, 2);
-    this.box(x - 12, 112, 38, 62, GLASS, INK, 1.8);
-    this.line(x - 6, 124, x + 14, 166, WHITE, 3, 0.8);
-    this.circle(x - 28, 92, 4.5, METAL, INK, 1.8);
-    this.box(x - 24, 214, 48, 24, WHITE, INK, 1.8);
-    this.text(x, 226, sign, 18, '#1f2937');
-  }
-
-  /** Call once everything is drawn. */
-  public fade(): void {
-    const { left, right, groundY } = this;
-    const top = CEILING + BEYOND;
-    this.scene.add
-      .graphics()
-      .setDepth(DEPTH + 0.5)
-      .fillStyle(PAPER, FADE)
-      .fillRect(left - BEYOND, groundY - top, right - left + BEYOND * 2, top);
-  }
-
-  public makeGraphics(): Phaser.GameObjects.Graphics {
-    return this.scene.add.graphics().setDepth(DEPTH + 0.2);
-  }
-
-  /** Swaps between drawings for as long as the scene runs. */
-  public animate(frames: readonly Phaser.GameObjects.Graphics[], everyMs: number): void {
-    let shown = 0;
-    const show = (): void => frames.forEach((frame, i) => frame.setVisible(i === shown));
-    show();
-    this.scene.time.addEvent({
-      delay: everyMs,
-      loop: true,
-      callback: () => {
-        shown = (shown + 1) % frames.length;
-        show();
-      },
-    });
-  }
-}
-
-const DRAWINGS: Readonly<Record<Exclude<PlaceId, 'court'>, (pen: Pen) => void>> = {
-  bathroom: drawBathroom,
-  hallway: drawHallway,
-  bus_stop: drawBusStop,
-  classroom: drawClassroom,
-};
-
-/** Draws a place over the plain page. The court is part of the page itself. The scene removes it. */
-export function drawPlace(scene: Phaser.Scene, place: PlaceId, stage: StageConfig): void {
-  if (place === 'court') {
-    return;
-  }
-  const pen = new Pen(scene, stage);
-  DRAWINGS[place](pen);
-  pen.fade();
-}
-
-function drawBathroom(pen: Pen): void {
+export function drawBathroom(pen: Pen): void {
   const { left, right } = pen;
   pen.room(BLUE, 0.1, 45);
   // Tiles up to shoulder height
@@ -271,7 +102,7 @@ function drawLockers(pen: Pen, from: number, count: number, color: number): void
   pen.line(from - 3, 9 + height, from + count * width + 3, 9 + height, INK, 3.4);
 }
 
-function drawHallway(pen: Pen): void {
+export function drawHallway(pen: Pen): void {
   pen.room(AMBER, 0.1, 60);
   pen.line(pen.left, 222, pen.right, 222, BLUE, 2, 0.35);
 
@@ -349,7 +180,7 @@ function drawStudents(pen: Pen, windows: readonly number[], pose: number): Phase
   return g;
 }
 
-function drawBusStop(pen: Pen): void {
+export function drawBusStop(pen: Pen): void {
   const { left, right } = pen;
   // The road behind, the curb and the sidewalk's slabs
   const width = right - left + BEYOND * 2;
@@ -424,7 +255,7 @@ function drawBusStop(pen: Pen): void {
   }
 }
 
-function drawClassroom(pen: Pen): void {
+export function drawClassroom(pen: Pen): void {
   pen.room(AMBER, 0.13, 75);
 
   // Windows on the left, looking out on trees

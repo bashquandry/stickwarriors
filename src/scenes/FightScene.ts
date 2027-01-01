@@ -9,7 +9,7 @@ import { PlayerProfile } from '../progression/PlayerProfile';
 import { TEST_SETTINGS } from '../progression/testSettings';
 import { SketchGraphics } from '../rendering/SketchGraphics';
 import { NotebookStage } from '../world/NotebookStage';
-import { drawPlace } from '../world/schoolPlaces';
+import { drawPlace } from '../world/drawPlace';
 import { ObstacleField } from '../world/Obstacles';
 import { ItemPickups } from '../world/ItemPickups';
 import { StickFighter } from '../entities/StickFighter';
@@ -347,6 +347,11 @@ export abstract class FightScene extends Phaser.Scene {
 
   private showPropHit({ fighter, hit }: EventOf<'prop'>): void {
     this.obstacles.showHit(hit);
+    if (hit.prop.kind === 'car') {
+      this.cameraController.addShake(6);
+      this.spawnCallout(hit.x, hit.y + 22, 'CRUNCH!', '#b45309', true);
+      return;
+    }
     if (hit.isBroken) {
       const { prop } = hit;
       const { x } = prop;

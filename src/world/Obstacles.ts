@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import type { CarLook } from '../data/places';
 import { SketchGraphics } from '../rendering/SketchGraphics';
 import type { Obstacles, Prop, PropHit } from '../sim/Obstacles';
 import type { StageConfig } from '../types';
@@ -30,6 +31,13 @@ const COLOR_CRATE_WOOD = 0xe6d1a4;
 const COLOR_CRATE_TRIM = 0xd7be8a;
 const COLOR_METAL = 0xdfe3e6;
 const COLOR_PAPER_SHADOW = 0xd8cfc0;
+const COLOR_GLASS = 0xcfe2f0;
+const COLOR_RUBBER = 0x6b7280;
+const COLOR_BRICK = 0xdfae98;
+const COLOR_BARREL = 0xf2b27c;
+const CAR_PAINT: Readonly<Record<CarLook, number>> = { blue: 0xa9c3e6, taxi: 0xf7d36b, junk: 0xd3b9a0 };
+/** How far each dent pushes a part of a car down. */
+const DENT_PX = 3.6;
 
 /** Draws the things on a stage that fighters can stand on and break, and the splinters that fly. */
 export class ObstacleField {
@@ -218,6 +226,21 @@ export class ObstacleField {
         case 'desk':
           this.drawDesk(g, prop, shake);
           break;
+        case 'table':
+          this.drawTable(g, prop, shake);
+          break;
+        case 'barrel':
+          this.drawBarrel(g, prop, shake);
+          break;
+        case 'tires':
+          this.drawTires(g, prop);
+          break;
+        case 'bricks':
+          this.drawBricks(g, prop);
+          break;
+        case 'car':
+          this.drawCar(g, prop, shake);
+          break;
       }
     }
 
@@ -311,6 +334,248 @@ export class ObstacleField {
         [{ x: x - 8, y: top }, { x: x + 3, y: top + 5 }, { x: x - 2, y: top + 11 }, { x: x + 7, y: top + 20 }],
         COLOR_RED_PEN, 2, 79, 0.9, false, false,
       );
+    }
+  }
+
+  /** A small round table with two cups, or what is left of it. */
+  private drawTable(g: Phaser.GameObjects.Graphics, prop: Prop, shake: number): void {
+    const { groundY } = this.config;
+    const x = prop.x + shake;
+    const line = (x1: number, up1: number, x2: number, up2: number, color: number, width: number): void =>
+      SketchGraphics.sketchLine(g, x + x1, groundY - up1, x + x2, groundY - up2, color, width, prop.x + x1 * 0.3 + up2, 0.92, false);
+    if (prop.hp <= 0) {
+      line(-44, 2, -6, 15, COLOR_MAIN_INK, 6);
+      line(8, 3, 46, 9, COLOR_MAIN_INK, 6);
+      line(-42, 3, -8, 15, COLOR_BENCH_WOOD, 3);
+      line(10, 4, 44, 9, COLOR_BENCH_WOOD, 3);
+      line(-14, 2, 20, 5, COLOR_GRAPHITE, 3.4);
+      line(54, 2, 62, 2, COLOR_RED_PEN, 4);
+      return;
+    }
+    g.fillStyle(COLOR_PAPER_SHADOW, 0.45);
+    g.fillEllipse(x, groundY + 2, prop.width, 8);
+    line(0, prop.height - 8, 0, 6, COLOR_MAIN_INK, 4);
+    line(0, 8, -23, 0, COLOR_MAIN_INK, 2.8);
+    line(0, 8, 23, 0, COLOR_MAIN_INK, 2.8);
+    const top = groundY - prop.height;
+    g.fillStyle(COLOR_CRATE_WOOD, 1);
+    g.fillRect(x - prop.width / 2, top, prop.width, 8);
+    SketchGraphics.sketchRect(g, x - prop.width / 2, top, prop.width, 8, COLOR_MAIN_INK, 2.3, 83, 0.95, false);
+    for (const at of [-26, 15]) {
+      g.fillStyle(0xfdfbf4, 1);
+      g.fillRect(x + at, top - 12, 12, 12);
+      SketchGraphics.sketchRect(g, x + at, top - 12, 12, 12, COLOR_GRAPHITE, 1.6, 85 + at, 0.85, false);
+    }
+    if (prop.hp < (prop.maxHp ?? 0)) {
+      line(-5, prop.height, 5, prop.height - 9, COLOR_RED_PEN, 2.2);
+    }
+  }
+
+  /** A steel drum, which ends up flat on its side. */
+  private drawBarrel(g: Phaser.GameObjects.Graphics, prop: Prop, shake: number): void {
+    const { groundY } = this.config;
+    const x = prop.x + shake;
+    if (prop.hp <= 0) {
+      g.fillStyle(COLOR_BARREL, 1);
+      g.fillRect(x - 38, groundY - 20, 70, 20);
+      SketchGraphics.sketchRect(g, x - 38, groundY - 20, 70, 20, COLOR_MAIN_INK, 2.2, 91, 0.85, false);
+      for (const at of [-14, 9]) {
+        SketchGraphics.sketchLine(g, x + at, groundY - 20, x + at + 3, groundY, COLOR_MAIN_INK, 1.8, 93 + at, 0.7, false);
+      }
+      return;
+    }
+    const half = prop.width / 2;
+    const top = groundY - prop.height;
+    const dent = (1 - prop.hp / (prop.maxHp ?? 1)) * 10;
+    const outline = [
+      { x: x - half, y: top },
+      { x: x + half, y: top },
+      { x: x + half - dent, y: top + prop.height * 0.45 },
+      { x: x + half, y: groundY },
+      { x: x - half, y: groundY },
+      { x: x - half + dent * 0.7, y: top + prop.height * 0.6 },
+    ];
+    g.fillStyle(COLOR_PAPER_SHADOW, 0.5);
+    g.fillEllipse(x, groundY + 2, prop.width * 1.1, 9);
+    g.fillStyle(COLOR_BARREL, 1);
+    g.fillPoints(outline, true);
+    SketchGraphics.sketchPolyline(g, outline, COLOR_MAIN_INK, 2.5, 95, 0.94, true, false);
+    for (const share of [0.3, 0.68]) {
+      const y = top + prop.height * share;
+      SketchGraphics.sketchLine(g, x - half + dent * 0.5, y, x + half - dent * 0.7, y, COLOR_MAIN_INK, 2, 97 + share * 9, 0.8, false);
+    }
+  }
+
+  private drawTires(g: Phaser.GameObjects.Graphics, prop: Prop): void {
+    const { groundY } = this.config;
+    g.fillStyle(COLOR_PAPER_SHADOW, 0.5);
+    g.fillEllipse(prop.x, groundY + 2, prop.width * 1.1, 9);
+    const high = prop.height / 3;
+    for (let i = 0; i < 3; i++) {
+      const left = prop.x - prop.width / 2 + [0, 4, 1][i];
+      const y = groundY - high * (i + 1);
+      g.fillStyle(COLOR_RUBBER, 1);
+      g.fillRoundedRect(left, y, prop.width - 5, high - 1, 7);
+      g.lineStyle(2.3, COLOR_MAIN_INK, 0.92);
+      g.strokeRoundedRect(left, y, prop.width - 5, high - 1, 7);
+      for (let at = 12; at < prop.width - 12; at += 12) {
+        SketchGraphics.sketchLine(g, left + at, y + 4, left + at + 3, y + high - 5, COLOR_MAIN_INK, 1.6, at + i * 7, 0.6, false);
+      }
+    }
+  }
+
+  /** A pallet of bricks. */
+  private drawBricks(g: Phaser.GameObjects.Graphics, prop: Prop): void {
+    const { groundY } = this.config;
+    const left = prop.x - prop.width / 2;
+    const top = groundY - prop.height;
+    g.fillStyle(COLOR_PAPER_SHADOW, 0.5);
+    g.fillEllipse(prop.x, groundY + 2, prop.width * 1.04, 9);
+    g.fillStyle(COLOR_CRATE_WOOD, 1);
+    g.fillRect(left, groundY - 12, prop.width, 5);
+    SketchGraphics.sketchRect(g, left, groundY - 12, prop.width, 5, COLOR_MAIN_INK, 1.8, 101, 0.9, false);
+    for (const at of [4, prop.width / 2 - 8, prop.width - 20]) {
+      g.fillRect(left + at, groundY - 7, 16, 7);
+      SketchGraphics.sketchRect(g, left + at, groundY - 7, 16, 7, COLOR_MAIN_INK, 1.5, 103 + at, 0.85, false);
+    }
+    const rows = 3;
+    const high = (prop.height - 12) / rows;
+    g.fillStyle(COLOR_BRICK, 1);
+    g.fillRect(left + 2, top, prop.width - 4, high * rows);
+    for (let row = 0; row < rows; row++) {
+      const y = top + row * high;
+      if (row > 0) {
+        SketchGraphics.sketchLine(g, left + 2, y, left + prop.width - 2, y, COLOR_MAIN_INK, 1.5, 107 + row, 0.7, false);
+      }
+      for (let at = row % 2 === 0 ? 30 : 15; at < prop.width - 6; at += 30) {
+        SketchGraphics.sketchLine(g, left + at, y, left + at, y + high, COLOR_MAIN_INK, 1.5, 109 + at + row, 0.7, false);
+      }
+    }
+    SketchGraphics.sketchRect(g, left + 2, top, prop.width - 4, high * rows, COLOR_MAIN_INK, 2.4, 113, 0.94, false);
+  }
+
+  /** A parked car. Each part of its top sinks and cracks by itself as people are slammed on it. */
+  private drawCar(g: Phaser.GameObjects.Graphics, prop: Prop, shake: number): void {
+    const { groundY } = this.config;
+    const [trunk, roof, hood] = prop.dents;
+    const isJunk = prop.look === 'junk';
+    const paint = CAR_PAINT[prop.look ?? 'blue'];
+    const at = (dx: number, up: number): { x: number; y: number } => ({ x: prop.x + dx + shake, y: groundY - up });
+    const line = (x1: number, up1: number, x2: number, up2: number, color = COLOR_MAIN_INK, width = 2): void => {
+      const from = at(x1, up1);
+      const to = at(x2, up2);
+      SketchGraphics.sketchLine(g, from.x, from.y, to.x, to.y, color, width, x1 * 0.3 + up1 + x2 * 0.1, 0.92, false);
+    };
+    const shape = (points: readonly (readonly [number, number])[], fill: number, width: number): void => {
+      const corners = points.map(([dx, up]) => at(dx, up));
+      g.fillStyle(fill, 1);
+      g.fillPoints(corners, true);
+      SketchGraphics.sketchPolyline(g, corners, COLOR_MAIN_INK, width, points[0][0], 0.94, true, false);
+    };
+    const roofSag = roof * DENT_PX;
+    const trunkSag = trunk * DENT_PX;
+    const hoodSag = hood * DENT_PX;
+
+    g.fillStyle(COLOR_PAPER_SHADOW, 0.6);
+    g.fillEllipse(prop.x, groundY + 2, prop.width * 1.03, 11);
+
+    // The cabin, whose roof gives in the middle
+    shape(
+      [[-112, 58], [-99, 90], [-88, 94], [-50, 94 - roofSag * 0.6], [-18, 94 - roofSag], [22, 94 - roofSag * 0.5], [50, 94], [60, 90], [88, 56]],
+      paint, 2.7,
+    );
+    const windowTop = (dx: number): number => 86 - roofSag * (1 - Math.min(1, Math.abs(dx + 18) / 75));
+    shape([[-99, 60], [-90, 85], [-60, windowTop(-60)], [-24, windowTop(-24)], [-24, 60]], COLOR_GLASS, 2);
+    shape([[-14, 60], [-14, windowTop(-14)], [24, windowTop(24)], [52, 85], [74, 60]], COLOR_GLASS, 2);
+
+    // The body, with the trunk at the left and the hood at the right
+    shape(
+      [
+        [-155, 20], [-156, 58], [-146, 64], [-128, 64 - trunkSag], [-106, 62], [-98, 59], [66, 59], [90, 58 - hoodSag * 0.4], [112, 57 - hoodSag], [136, 55 - hoodSag * 0.3], [152, 48], [157, 22], [150, 17], [-148, 17],
+      ],
+      paint, 2.8,
+    );
+    line(-152, 37, 153, 35, COLOR_MAIN_INK, 1.4);
+    line(-19, 59, -19, 20, COLOR_MAIN_INK, 1.8);
+    line(60, 58, 66, 22, COLOR_MAIN_INK, 1.8);
+    line(-96, 58, -92, 40, COLOR_MAIN_INK, 1.8);
+    line(-42, 49, -28, 49, COLOR_MAIN_INK, 3);
+    line(32, 49, 46, 49, COLOR_MAIN_INK, 3);
+    if (prop.look === 'taxi') {
+      for (let i = 0; i < 9; i++) {
+        const { x, y } = at(-88 + i * 18, i % 2 === 0 ? 34 : 28);
+        g.fillStyle(COLOR_MAIN_INK, 0.8);
+        g.fillRect(x, y, 9, 6);
+      }
+      const lampUp = 94 - roofSag * 0.9;
+      shape([[-34, lampUp], [-31, lampUp + 9], [-5, lampUp + 9], [-2, lampUp]], 0xfff4c2, 1.8);
+    }
+
+    // Lights and bumpers
+    const headlight = at(150, 42);
+    g.fillStyle(hood >= 2 ? COLOR_GRAPHITE : 0xfff4c2, 1);
+    g.fillCircle(headlight.x, headlight.y, 6);
+    SketchGraphics.sketchCircle(g, headlight.x, headlight.y, 6, COLOR_MAIN_INK, 1.8, 127, 0.9);
+    line(-154, 49, -154, 42, COLOR_RED_PEN, 5);
+    line(146, 21, 162, 21 - hood * 1.5, COLOR_GRAPHITE, 5);
+    line(-146, 21, -161, 21 - trunk * 1.5, COLOR_GRAPHITE, 5);
+
+    // Wheels, or blocks where a junk car's are gone
+    for (const [i, dx] of [-98, 104].entries()) {
+      if (isJunk && i === 0) {
+        const { x, y } = at(dx - 16, 17);
+        g.fillStyle(COLOR_BRICK, 1);
+        g.fillRect(x, y, 32, 17);
+        SketchGraphics.sketchRect(g, x, y, 32, 17, COLOR_MAIN_INK, 2, 131, 0.9, false);
+        line(dx - 16, 9, dx + 16, 9, COLOR_MAIN_INK, 1.5);
+        continue;
+      }
+      const wheel = at(dx, 19);
+      g.fillStyle(COLOR_RUBBER, 1);
+      g.fillCircle(wheel.x, wheel.y, 19);
+      SketchGraphics.sketchCircle(g, wheel.x, wheel.y, 19, COLOR_MAIN_INK, 2.8, 133 + dx, 0.94);
+      g.fillStyle(COLOR_METAL, 1);
+      g.fillCircle(wheel.x, wheel.y, 9);
+      SketchGraphics.sketchCircle(g, wheel.x, wheel.y, 9, COLOR_MAIN_INK, 1.7, 135 + dx, 0.9);
+    }
+
+    this.drawCarDamage(line, trunk, roof, hood);
+    if (isJunk) {
+      for (const [dx, up] of [[-130, 44], [-60, 30], [20, 26], [84, 44]]) {
+        const { x, y } = at(dx, up);
+        g.fillStyle(0xa5673f, 0.5);
+        g.fillEllipse(x, y, 20, 9);
+      }
+    }
+  }
+
+  private drawCarDamage(
+    line: (x1: number, up1: number, x2: number, up2: number, color?: number, width?: number) => void,
+    trunk: number,
+    roof: number,
+    hood: number,
+  ): void {
+    // Creases spread from the middle of each dent
+    for (const [x, up, dents] of [[-128, 64, trunk], [-18, 94, roof], [112, 57, hood]]) {
+      const low = up - dents * DENT_PX;
+      for (let i = 0; i < dents; i++) {
+        const side = i % 2 === 0 ? 1 : -1;
+        line(x + side * (2 + i), low - 2, x + side * (13 + i * 4), low - 7 - i * 2, COLOR_MAIN_INK, 1.9);
+      }
+    }
+    // Then the glass goes
+    const cracks: readonly (readonly [number, number, number, number])[] = [
+      [-58, 74, -78, 80], [-58, 74, -40, 66], [18, 72, 2, 64], [18, 72, 36, 80],
+      [-58, 74, -70, 63], [-58, 74, -46, 82], [18, 72, 12, 82], [18, 72, 44, 64],
+    ];
+    for (const [x1, up1, x2, up2] of cracks.slice(0, roof * 2)) {
+      line(x1, up1 - roof * 1.5, x2, up2 - roof * 1.5, COLOR_MAIN_INK, 1.5);
+    }
+    if (hood >= 3) {
+      // Steam from under the hood
+      line(118, 60, 112, 74, COLOR_GRAPHITE, 2);
+      line(112, 74, 120, 86, COLOR_GRAPHITE, 2);
+      line(132, 58, 128, 70, COLOR_GRAPHITE, 2);
     }
   }
 

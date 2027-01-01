@@ -3,7 +3,17 @@
  * picks the themes and places; levels without any yet use the basketball court.
  */
 
-export type PlaceId = 'court' | 'bathroom' | 'hallway' | 'bus_stop' | 'classroom';
+export type PlaceId =
+  | 'court'
+  | 'bathroom'
+  | 'hallway'
+  | 'bus_stop'
+  | 'classroom'
+  | 'sidewalk'
+  | 'empty_lot'
+  | 'tunnel'
+  | 'construction'
+  | 'coffee_shop';
 
 export interface LevelTheme {
   name: string;
@@ -13,6 +23,7 @@ export interface LevelTheme {
 
 const LEVEL_THEMES: Readonly<Partial<Record<number, LevelTheme>>> = {
   1: { name: 'Schoolyard', places: ['court', 'bathroom', 'hallway', 'bus_stop', 'classroom'] },
+  2: { name: 'The Streets', places: ['sidewalk', 'empty_lot', 'tunnel', 'construction', 'coffee_shop'] },
 };
 
 export function themeOf(level: number): LevelTheme | null {
@@ -23,7 +34,14 @@ export function placeOf(level: number, fight: number): PlaceId {
   return themeOf(level)?.places[fight - 1] ?? 'court';
 }
 
-export type PropKind = 'bench' | 'crate' | 'bin' | 'desk';
+export type PropKind = 'bench' | 'crate' | 'bin' | 'desk' | 'table' | 'barrel' | 'tires' | 'bricks' | 'car';
+
+/** One level part of the top of something, measured across from its middle. */
+export interface PropTop {
+  from: number;
+  to: number;
+  height: number;
+}
 
 interface PropKindSpec {
   width: number;
@@ -32,7 +50,12 @@ interface PropKindSpec {
   isSolid: boolean;
   /** Damage it takes to break, or null for what never breaks. */
   hp: number | null;
+  /** For a top that isn't all one height. Each part dents by itself when someone is slammed on it. */
+  tops?: readonly PropTop[];
 }
+
+/** A part of a car can't be dented any further than this. */
+export const MAX_DENTS = 4;
 
 export const PROP_KINDS: Readonly<Record<PropKind, PropKindSpec>> = {
   bench: { width: 170, height: 58, isSolid: false, hp: null },
@@ -40,7 +63,24 @@ export const PROP_KINDS: Readonly<Record<PropKind, PropKindSpec>> = {
   bin: { width: 58, height: 72, isSolid: true, hp: 24 },
   /** Breaks under a strike, or under a fighter who is knocked or thrown into it. */
   desk: { width: 96, height: 54, isSolid: false, hp: 14 },
+  table: { width: 84, height: 56, isSolid: false, hp: 14 },
+  barrel: { width: 52, height: 72, isSolid: true, hp: 30 },
+  tires: { width: 88, height: 50, isSolid: false, hp: null },
+  bricks: { width: 150, height: 56, isSolid: false, hp: null },
+  car: {
+    width: 310,
+    height: 94,
+    isSolid: false,
+    hp: null,
+    tops: [
+      { from: -155, to: -102, height: 64 },
+      { from: -102, to: 62, height: 94 },
+      { from: 62, to: 155, height: 58 },
+    ],
+  },
 };
+
+export type CarLook = 'blue' | 'taxi' | 'junk';
 
 /** A thing to jump on or break, by the middle of its base. */
 export interface PropSpec {
@@ -48,6 +88,8 @@ export interface PropSpec {
   x: number;
   /** Leaves an item behind when it breaks. */
   hasItem?: boolean;
+  /** Cars only. A junk car starts out dented. */
+  look?: CarLook;
 }
 
 export const PLACE_PROPS: Readonly<Record<PlaceId, readonly PropSpec[]>> = {
@@ -70,5 +112,31 @@ export const PLACE_PROPS: Readonly<Record<PlaceId, readonly PropSpec[]>> = {
     { kind: 'desk', x: 0 },
     { kind: 'desk', x: 380, hasItem: true },
     { kind: 'desk', x: 600 },
+  ],
+  sidewalk: [
+    { kind: 'car', x: -400, look: 'blue' },
+    { kind: 'car', x: 390, look: 'taxi' },
+    { kind: 'bin', x: 680, hasItem: true },
+  ],
+  empty_lot: [
+    { kind: 'car', x: -470, look: 'junk' },
+    { kind: 'tires', x: 330 },
+    { kind: 'barrel', x: 600, hasItem: true },
+  ],
+  tunnel: [
+    { kind: 'tires', x: -480 },
+    { kind: 'crate', x: 420, hasItem: true },
+    { kind: 'bin', x: 700 },
+  ],
+  construction: [
+    { kind: 'bricks', x: -420 },
+    { kind: 'barrel', x: 390, hasItem: true },
+    { kind: 'bricks', x: 640 },
+  ],
+  coffee_shop: [
+    { kind: 'table', x: -620, hasItem: true },
+    { kind: 'table', x: -360 },
+    { kind: 'table', x: 340 },
+    { kind: 'table', x: 620, hasItem: true },
   ],
 };

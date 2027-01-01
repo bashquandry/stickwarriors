@@ -14,6 +14,9 @@ const COLOR_MAIN_INK = 0x182030;
 const COLOR_BLUE_PEN = 0x1d3f7a;
 const COLOR_RED_PEN = 0xc63636;
 
+/** Outdoors away from the school, with only the far skyline behind. */
+const SKYLINE_PLACES: readonly PlaceId[] = ['sidewalk', 'empty_lot', 'construction'];
+
 /**
  * Multi-layer parallax hand-drawn stage on plain paper.
  * Renders static hand-drawn layers once with seed 0 so every background element sits
@@ -116,8 +119,11 @@ export class NotebookStage {
     const staticSeed = 0;
     this.renderLayer0Paper();
     // Indoors the walls hide everything further away
-    if (this.place === 'court' || this.place === 'bus_stop') {
+    const isAtSchool = this.place === 'court' || this.place === 'bus_stop';
+    if (isAtSchool || SKYLINE_PLACES.includes(this.place)) {
       this.renderLayer1Distant(staticSeed);
+    }
+    if (isAtSchool) {
       this.renderLayer2Midground(staticSeed);
     }
     this.renderLayer3Arena(staticSeed);

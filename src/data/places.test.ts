@@ -9,6 +9,12 @@ describe('places', () => {
     expect(places).toEqual(['court', 'bathroom', 'hallway', 'bus_stop', 'classroom']);
   });
 
+  it('sets level 2 on the streets', () => {
+    expect(themeOf(2)?.name).toBe('The Streets');
+    const places = Array.from({ length: FIGHTS_PER_LEVEL }, (_, i) => placeOf(2, i + 1));
+    expect(places).toEqual(['sidewalk', 'empty_lot', 'tunnel', 'construction', 'coffee_shop']);
+  });
+
   it('gives every themed level a place for each fight', () => {
     for (let level = 1; level <= LEVELS; level++) {
       const theme = themeOf(level);
@@ -23,7 +29,7 @@ describe('places', () => {
     expect(placeOf(LEVELS, 1)).toBe('court');
   });
 
-  it('keeps the middle clear of anything solid, where fighters start', () => {
+  it('keeps anything solid away from where fighters start', () => {
     for (const props of Object.values(PLACE_PROPS)) {
       for (const prop of props) {
         expect(Math.abs(prop.x) >= 300 || prop.kind === 'desk').toBe(true);
