@@ -1,6 +1,6 @@
 # Story mode (coming soon)
 
-**This is an older plan.** The levels, points, Skill and style choices were since decided differently and built (see [Levels](GAME_DESIGN.md#12-levels-points-power-and-ranks)). The story, stages, rival and MMA aren't built. What the game does today is in [Game design](GAME_DESIGN.md).
+**This is an older plan.** The levels, points, Skill and style choices were since decided differently and built (see [Levels](GAME_DESIGN.md#12-levels-points-and-power)). The story, stages, rival and MMA aren't built. What the game does today is in [Game design](GAME_DESIGN.md).
 
 Story mode is a journey: you start out fighting in the schoolyard, rise to world champion, lose it all, and fight your way back.
 

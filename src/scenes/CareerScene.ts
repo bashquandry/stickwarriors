@@ -1,7 +1,6 @@
 import { SparringAI } from '../ai/SparringAI';
-import { FIGHTS_PER_LEVEL, rankName, TRAINING_PARTNER, type FightPlan } from '../data/career';
+import { FIGHTS_PER_LEVEL, TRAINING_PARTNER, type FightPlan } from '../data/career';
 import { BASE_MAX_HP } from '../data/gameDesign';
-import { STYLES } from '../data/styles';
 import type { LevelResult, OpponentBuild } from '../progression/Career';
 import { ArenaMatch } from '../sim/ArenaMatch';
 import type { Fighter } from '../sim/Fighter';
@@ -171,12 +170,8 @@ export class CareerScene extends DuelScene {
       this.inputController.showToast(trainingTip(this.playerStyle));
       return;
     }
-    const { style, learned } = this.buildRival(0);
-    const who =
-      plan.opponents === 1
-        ? `${STYLES[style].label}, ${rankName(style, learned)}`
-        : `${COUNT_WORDS[plan.opponents]} at once!`;
-    this.inputController.showToast(`Level ${career.level}, fight ${career.fight} of ${FIGHTS_PER_LEVEL}: ${who}`);
+    const crowd = plan.opponents > 1 ? `: ${COUNT_WORDS[plan.opponents]} at once!` : '';
+    this.inputController.showToast(`Level ${career.level}, fight ${career.fight} of ${FIGHTS_PER_LEVEL}${crowd}`);
   }
 
   protected stepFight(playerInput: InputState): void {
@@ -266,9 +261,9 @@ export class CareerScene extends DuelScene {
           tally.powers[stat] += spending.powers[stat];
         }
         tally.skill += spending.skill;
-        tally.unlocks.push(...gains.unlocks);
+        tally.moves.push(...gains.moves);
         this.profile.save();
-        if (gains.steps.length === 0 && gains.unlocks.length === 0) {
+        if (gains.steps.length === 0 && gains.moves.length === 0) {
           goOn();
         } else {
           inputController.career.showGains(career, gains, goOn);

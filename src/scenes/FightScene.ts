@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import type { AttackBox, AvatarAppearance, FightingStyle, GameMode, InputState, MoveLock, StageConfig } from '../types';
 import { STYLES } from '../data/styles';
 import type { SparringMode } from '../ai/SparringAI';
-import { rankName, UNLOCKS_PER_STYLE } from '../data/career';
+import { styleCareer, styleLevel } from '../data/career';
 import { GRAPPLE_MOVES } from '../data/gameDesign';
 import { PlayerProfile } from '../progression/PlayerProfile';
 import { TEST_SETTINGS } from '../progression/testSettings';
@@ -79,7 +79,7 @@ export abstract class FightScene extends Phaser.Scene {
   public cameraController!: DuelCameraController;
 
   protected readonly views = new Map<Fighter, StickFighter>();
-  /** How many unlocks each fighter shows beside their gauge. */
+  /** How many moves each fighter has learned, for the level beside their gauge. */
   protected readonly learned = new Map<Fighter, number>();
   protected bannerText = '';
   protected bannerTimerSec = 0;
@@ -364,7 +364,7 @@ export abstract class FightScene extends Phaser.Scene {
     this.p1.locked = this.playerLocked;
     this.learned.set(
       this.p1,
-      TEST_SETTINGS.isAllOpen ? UNLOCKS_PER_STYLE : this.profile.career.learnedIn(this.playerStyle),
+      TEST_SETTINGS.isAllOpen ? styleCareer(this.playerStyle).moves.length : this.profile.career.learnedIn(this.playerStyle),
     );
     this.p1.storedSpecials = this.profile.storedSpecials;
   }
@@ -810,10 +810,10 @@ export abstract class FightScene extends Phaser.Scene {
     return this.bannerText;
   }
 
-  /** The rank shown beside a fighter's gauge. */
+  /** The style level or rank shown beside a fighter's gauge. */
   protected rankOf(fighter: Fighter): string {
     const learned = this.learned.get(fighter) ?? 0;
-    return `${rankName(fighter.style, learned)}, ${learned} of ${UNLOCKS_PER_STYLE}`;
+    return `Level ${styleLevel(fighter.style, learned)}`;
   }
 
   protected pushHudSnapshot(): void {

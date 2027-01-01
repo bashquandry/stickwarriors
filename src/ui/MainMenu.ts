@@ -7,7 +7,7 @@ import { RECORDED_STYLE_IDS, STYLE_IDS, STYLES } from '../data/styles';
 import type { PlayerProfile } from '../progression/PlayerProfile';
 import type { AvatarAppearance, FightingStyle, GameMode, HeadAccessory } from '../types';
 import { element, make } from './dom';
-import { rankText } from './CareerPages';
+import { levelText } from './CareerPages';
 import { plusMarks, SKILLS, slotMeter } from './skillMeter';
 
 export interface MainMenuCallbacks {
@@ -318,7 +318,7 @@ export class MainMenu {
         const learned =
           id === 'boxing'
             ? make('span', 'stat-line__note', '')
-            : make('span', 'stat-line__note', career.progressIn(id).isKnown ? rankText(career, id) : 'Not learned yet');
+            : make('span', 'stat-line__note', career.progressIn(id).isKnown ? levelText(career, id) : 'Not learned yet');
         return make('div', 'stat-line', [
           make('span', 'stat-line__name', STYLES[id].label),
           learned,

@@ -11,7 +11,7 @@ import type {
 import { GRAPPLE_NAMES, STRIKE_NAMES, STYLES, type StrikeSlot } from './styles';
 
 /*
- * Levels, points, power, ranks and the order moves are learned in. Stefan set the structure.
+ * Levels, points, power and the order moves are learned in. Stefan set the structure.
  * The values marked GUESSED are starting points to tune by playing.
  */
 
@@ -28,16 +28,20 @@ export const POINTS = {
   perSlot: 5,
   /** For each different move landed clean in a round. */
   perMove: 1,
-  /** For the moves from the latest unlock, which are worth more while they are new. (GUESSED) */
+  /** For the moves learned last, which are worth more while they are new. (GUESSED) */
   perNewMove: 2,
+  /** How many of the moves learned last count as new. (GUESSED) */
+  newMoves: 3,
   /** Training pays this share of what a fight would. (GUESSED) */
   trainingShare: 0.5,
 } as const;
 
 /** Slots in each power bar, which starts empty on every level. */
 export const BAR_SLOTS = 10;
-/** Slots in the skill bar. It keeps its place between levels. */
+/** Slots in the skill bar. Each full one teaches one move. It keeps its place between levels. */
 export const SKILL_SLOTS = 10;
+/** Skill slots filled for the price of one power slot, so moves come often enough. (GUESSED) */
+export const SKILL_SLOTS_PER_POINT_SLOT = 2;
 export const MAX_PLUSES = 5;
 export const MAX_POWER = BAR_SLOTS * MAX_PLUSES;
 /** How far into each plus the first step is felt. The second is the plus itself. */
@@ -74,109 +78,125 @@ export function powersToStats(powers: SkillStats): SkillStats {
   };
 }
 
-/** One filled skill bar: a few moves, learned together. */
-export interface Unlock {
-  title: string;
-  moves: readonly LearnableMove[];
-}
-
 interface StyleCareer {
   /** In the order they are learned. Only Street Fighting's are settled. The rest are placeholders. */
-  unlocks: readonly Unlock[];
+  moves: readonly LearnableMove[];
   /** Plainer strikes some spots give until their own is learned. Other spots use the nearest one. */
   basics?: Readonly<Partial<Record<StrikeSlot, AttackKind>>>;
-  /** From the first rank to the top one, so one more than there are unlocks. */
-  ranks: readonly string[];
 }
 
-const colored = (things: string, ...colors: string[]): string[] => colors.map((color) => `${color} ${things}`);
-const BELTS = colored('belt', 'White', 'Yellow', 'Green', 'Blue', 'Brown', 'Black');
 const AIR_MOVES = ['air_kick', 'flying_spin_kick', 'heel_drop', 'hammer_fist', 'dive_punch'] as const;
 
 export const STYLE_CAREERS: Readonly<Record<Exclude<FightingStyle, 'boxing'>, StyleCareer>> = {
   street: {
-    unlocks: [
-      { title: 'Kicks', moves: ['lower_kick', 'high_kick'] },
-      { title: 'Low attacks', moves: ['slide_attack', 'low_sweep'] },
-      { title: 'Holds', moves: ['suplex', 'knee', 'trip'] },
-      { title: 'Air attacks', moves: AIR_MOVES },
-      { title: 'Defense', moves: ['perfect_block', 'roll', 'backflip'] },
+    moves: [
+      // Kicks
+      'lower_kick', 'high_kick',
+      // Low attacks
+      'slide_attack', 'low_sweep',
+      // Holds
+      'suplex', 'knee', 'trip',
+      // Air attacks
+      ...AIR_MOVES,
+      // Defense
+      'perfect_block', 'roll', 'backflip',
     ],
-    ranks: ['Rookie', 'Scrapper', 'Brawler', 'Bruiser', 'Enforcer', 'Legend'],
   },
   muay_thai: {
-    unlocks: [
-      { title: 'Shin kicks', moves: ['shin_high', 'shin_body'] },
-      { title: 'Elbows and knees', moves: ['rising_elbow', 'chopping_elbow', 'long_knee'] },
-      { title: 'Takedowns', moves: ['face_knee', 'clinch_dump', 'trip', 'low_sweep', 'slide_attack'] },
-      { title: 'Air attacks', moves: ['flying_knee', 'flying_elbow', 'flying_spin_kick', 'heel_drop', 'dive_punch'] },
-      { title: 'Defense', moves: ['spinning_elbow', 'perfect_block', 'roll', 'backflip'] },
+    moves: [
+      // Shin kicks
+      'shin_high', 'shin_body',
+      // Elbows and knees
+      'rising_elbow', 'chopping_elbow', 'long_knee',
+      // Takedowns
+      'face_knee', 'clinch_dump', 'trip', 'low_sweep', 'slide_attack',
+      // Air attacks
+      'flying_knee', 'flying_elbow', 'flying_spin_kick', 'heel_drop', 'dive_punch',
+      // Defense
+      'spinning_elbow', 'perfect_block', 'roll', 'backflip',
     ],
     basics: { high_kick: 'high_kick', higher_kick: 'high_kick' },
-    ranks: colored('armband', 'White', 'Yellow', 'Green', 'Blue', 'Red', 'Gold'),
   },
   taekwondo: {
-    unlocks: [
-      { title: 'Big kicks', moves: ['axe_kick', 'back_kick'] },
-      { title: 'Turning', moves: ['hook_kick', 'shoulder_push', 'body_punch'] },
-      { title: 'Takedowns', moves: ['chin_kick', 'pull_trip', 'roll_throw', 'low_sweep', 'slide_attack'] },
-      { title: 'Air attacks', moves: ['tornado_kick', 'heel_drop', 'hammer_fist', 'dive_punch'] },
-      { title: 'Defense', moves: ['double_round_kick', 'perfect_block', 'roll', 'backflip'] },
+    moves: [
+      // Big kicks
+      'axe_kick', 'back_kick',
+      // Turning
+      'hook_kick', 'shoulder_push', 'body_punch',
+      // Takedowns
+      'chin_kick', 'pull_trip', 'roll_throw', 'low_sweep', 'slide_attack',
+      // Air attacks
+      'tornado_kick', 'heel_drop', 'hammer_fist', 'dive_punch',
+      // Defense
+      'double_round_kick', 'perfect_block', 'roll', 'backflip',
     ],
     basics: { high_kick: 'high_kick', higher_kick: 'high_kick' },
-    ranks: BELTS,
   },
   karate: {
-    unlocks: [
-      { title: 'Long kicks', moves: ['side_kick', 'roundhouse_kick'] },
-      { title: 'One clean punch', moves: ['reverse_punch', 'spinning_backhand', 'double_punch'] },
-      { title: 'Timing', moves: ['perfect_block', 'foot_sweep', 'low_sweep', 'slide_attack'] },
-      { title: 'Throws', moves: ['hip_throw', 'knee', 'trip', 'roll', 'backflip'] },
-      { title: 'Air attacks', moves: AIR_MOVES },
+    moves: [
+      // Long kicks
+      'side_kick', 'roundhouse_kick',
+      // One clean punch
+      'reverse_punch', 'spinning_backhand', 'double_punch',
+      // Timing
+      'perfect_block', 'foot_sweep', 'low_sweep', 'slide_attack',
+      // Throws
+      'hip_throw', 'knee', 'trip', 'roll', 'backflip',
+      // Air attacks
+      ...AIR_MOVES,
     ],
     basics: { high_kick: 'high_kick', higher_kick: 'high_kick', leg_kick: 'leg_kick', stomp: 'leg_kick' },
-    ranks: BELTS,
   },
   capoeira: {
-    unlocks: [
-      { title: 'Big spins', moves: ['cartwheel', 'compass_kick'] },
-      { title: 'Tumbling', moves: ['roll', 'backflip', 'ear_clap'] },
-      { title: 'Takedowns', moves: ['scissor_takedown', 'leg_throw', 'chin_kick', 'trip'] },
-      { title: 'Air attacks', moves: ['flip_kick', 'air_kick', 'heel_drop', 'hammer_fist', 'dive_punch'] },
-      { title: 'Low game', moves: ['perfect_block', 'low_sweep', 'slide_attack'] },
+    moves: [
+      // Big spins
+      'cartwheel', 'compass_kick',
+      // Tumbling
+      'roll', 'backflip', 'ear_clap',
+      // Takedowns
+      'scissor_takedown', 'leg_throw', 'chin_kick', 'trip',
+      // Air attacks
+      'flip_kick', 'air_kick', 'heel_drop', 'hammer_fist', 'dive_punch',
+      // Low game
+      'perfect_block', 'low_sweep', 'slide_attack',
     ],
-    ranks: colored('cord', 'Plain', 'Yellow', 'Orange', 'Blue', 'Green', 'White'),
   },
   kung_fu: {
-    unlocks: [
-      { title: 'Crane', moves: ['crane_beak', 'crane_wing', 'tiger_palms'] },
-      { title: 'Long arms', moves: ['windmill_fist', 'cannon_fist'] },
-      { title: 'Low stance', moves: ['tiger_tail', 'iron_broom', 'low_sweep', 'slide_attack'] },
-      { title: 'Takedowns', moves: ['wrist_throw', 'knee', 'trip', 'butterfly_kick', 'air_kick'] },
-      { title: 'Defense', moves: ['perfect_block', 'roll', 'backflip', 'heel_drop', 'hammer_fist', 'dive_punch'] },
+    moves: [
+      // Crane
+      'crane_beak', 'crane_wing', 'tiger_palms',
+      // Long arms
+      'windmill_fist', 'cannon_fist',
+      // Low stance
+      'tiger_tail', 'iron_broom', 'low_sweep', 'slide_attack',
+      // Takedowns
+      'wrist_throw', 'knee', 'trip', 'butterfly_kick', 'air_kick',
+      // Defense
+      'perfect_block', 'roll', 'backflip', 'heel_drop', 'hammer_fist', 'dive_punch',
     ],
-    ranks: colored('sash', 'White', 'Yellow', 'Green', 'Blue', 'Red', 'Black'),
   },
 };
 
-export const UNLOCKS_PER_STYLE = 5;
+/** Every style has the same levels, however many moves it teaches. All of them learned is the top one. */
+export const STYLE_LEVELS = 5;
 
 /** The career of a style, or Street Fighting's for boxing, which is its training. */
 export function styleCareer(style: FightingStyle): StyleCareer {
   return STYLE_CAREERS[style === 'boxing' ? 'street' : style];
 }
 
-export function rankName(style: FightingStyle, learned: number): string {
-  return styleCareer(style).ranks[learned];
+/** A fighter's level in a style, from how much of it they have learned. */
+export function styleLevel(style: FightingStyle, learned: number): number {
+  return 1 + Math.floor(((STYLE_LEVELS - 1) * learned) / styleCareer(style).moves.length);
 }
 
-/** What a fighter can't do yet, after `learned` unlocks. Training opens the combination kicks. */
+/** What a fighter can't do yet, after learning `learned` moves. Training opens the combination kicks. */
 export function lockedMoves(style: FightingStyle, learned: number, isTrained: boolean): ReadonlySet<MoveLock> {
   if (style === 'boxing') {
     return new Set();
   }
   return new Set<MoveLock>([
-    ...styleCareer(style).unlocks.slice(learned).flatMap(({ moves }) => moves),
+    ...styleCareer(style).moves.slice(learned),
     ...(isTrained ? [] : (['combo_kicks'] as const)),
   ]);
 }
@@ -194,7 +214,7 @@ export function moveName(move: LearnableMove): string {
  * How much of a skill slot counts toward opponents' power, next to a power slot. Counting none would
  * make learning moves free, and counting all would punish it. (GUESSED)
  */
-export const SKILL_SLOT_POWER = 0.2;
+export const SKILL_SLOT_POWER = 0.07;
 
 /** One of a level's fights. */
 export interface FightPlan {
@@ -205,22 +225,22 @@ export interface FightPlan {
   skill: number;
   /** Share of a normal fighter's health. */
   health: number;
-  /** Unlocks they have, next to the player's. */
+  /** How much more of their style they know than the player does of theirs, where 1 is all of it. */
   learnedOffset: number;
 }
 
 /** (GUESSED, then tested with computer players) */
 const FIGHT_PLANS: readonly FightPlan[] = [
-  { opponents: 1, power: 0.8, skill: 0.75, health: 1, learnedOffset: -1 },
+  { opponents: 1, power: 0.8, skill: 0.75, health: 1, learnedOffset: -0.2 },
   { opponents: 1, power: 0.9, skill: 0.8, health: 1, learnedOffset: 0 },
-  { opponents: 2, power: 0.7, skill: 0.8, health: 0.35, learnedOffset: -1 },
+  { opponents: 2, power: 0.7, skill: 0.8, health: 0.35, learnedOffset: -0.2 },
   { opponents: 1, power: 1, skill: 0.88, health: 1, learnedOffset: 0 },
-  { opponents: 1, power: 1.1, skill: 0.95, health: 1, learnedOffset: 1 },
+  { opponents: 1, power: 1.1, skill: 0.95, health: 1, learnedOffset: 0.2 },
 ];
 /** Opponents fight this much less well for each time in a row a level was failed, so nobody gets stuck. (GUESSED) */
 const EASIER_PER_FAILURE = 0.06;
 const EASIEST = 0.24;
-const THREE_AT_ONCE: FightPlan = { opponents: 3, power: 0.6, skill: 0.7, health: 0.25, learnedOffset: -1 };
+const THREE_AT_ONCE: FightPlan = { opponents: 3, power: 0.6, skill: 0.7, health: 0.25, learnedOffset: -0.2 };
 /** Street fights turn into three against one from this level. */
 const THREE_FROM_LEVEL = 4;
 

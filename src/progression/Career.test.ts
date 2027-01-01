@@ -103,16 +103,22 @@ describe('points', () => {
     expect(career.roomIn('strength')).toBe(4);
   });
 
-  it('teaches moves in order as the skill bar fills, and keeps its place between levels', () => {
+  it('teaches one move for each full skill bar as the skill bar fills, and keeps its place between levels', () => {
     const career = started(75);
-    expect(career.spend(spend({ skill: 9 })).unlocks).toEqual([]);
+    expect(career.spend(spend({ skill: 9 })).moves).toEqual([]);
     playLevel(career, 3);
     career.pickStyle('street');
     expect(career.skillFilled).toBe(9);
-    expect(career.spend(spend({ skill: 1 })).unlocks.map(({ title }) => title)).toEqual(['Kicks']);
+    expect(career.spend(spend({ skill: 1 })).moves).toEqual(['lower_kick']);
     expect([career.learnedIn('street'), career.learnedIn('karate')]).toEqual([1, 0]);
-    expect(career.lockedIn('street').has('high_kick')).toBe(false);
-    expect(career.lockedIn('street').has('slide_attack')).toBe(true);
+    expect(career.lockedIn('street').has('lower_kick')).toBe(false);
+    expect(career.lockedIn('street').has('high_kick')).toBe(true);
+  });
+
+  it('fills two skill slots for the price of one power slot', () => {
+    const career = started(11);
+    career.spend(spend({ skill: 10 }));
+    expect([career.skillFilled, career.points]).toEqual([4, 1]);
   });
 
   it('tells when a power can be felt: at 7, and at each plus', () => {
@@ -128,6 +134,15 @@ describe('points', () => {
     expect(felt[2]).toBe(felt[3]);
     expect([...new Set(felt)]).toEqual([...new Set(felt)].sort((a, b) => a - b));
   });
+});
+
+it('gives opponents the same share of their style as the player has of theirs', () => {
+  const career = started(5000);
+  const learned = (learnedOffset: number, style: 'street' | 'kung_fu') => career.buildOpponent({ ...career.plan, learnedOffset }, style).learned;
+  expect([learned(-0.2, 'street'), learned(0, 'street')]).toEqual([0, 0]);
+  career.spend(spend({ skill: 150 }));
+  expect([learned(0, 'street'), learned(0, 'kung_fu'), learned(0.2, 'street')]).toEqual([15, 20, 15]);
+  expect(career.skillLeft).toBe(0);
 });
 
 describe('saving', () => {

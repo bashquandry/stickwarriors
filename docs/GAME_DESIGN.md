@@ -26,7 +26,7 @@ Every round asks the player what to become:
   - **In the air, and while holding an opponent**, each side has just three choices: high, middle and low.
   - **Tap or hold the center** up close to grab (`G` on a keyboard). The thumb can slide straight from there to a choice. The center lights up when the opponent is in range.
   - The sticks show icons only: fist, foot, explosion, shield and grabbing hand. The full move list is in `docs/FIGHT_MOVES.md`.
-- **Style and rank**: each fighter's style and rank are written beside their health gauge. The rank is their belt or title in that style and how many of its moves they know, or in Horde the enemy's rank (Grunt, Minion, Warrior or Elite). Online, it is the level each player has reached, for show only.
+- **Style and rank**: each fighter's style and rank are written beside their health gauge. The rank is their level in that style, or in Horde the enemy's rank (Grunt, Minion, Warrior or Elite). Online, each player's game sends it for show only.
 - **USB Controllers** (`src/input/gamepad.ts`, tuned by `GAMEPAD` in `src/input/stickConfig.ts`): the two sticks push the same on-screen sticks, with the same zones. The first button press only wakes the controller.
   - **Buttons**, by their Xbox names: clicking the left stick in, `LT` or `A` jumps; clicking the right stick in, `RT` or `Y` grabs; `X` hit, `B` kick, `LB` dodge, `Menu` opens the menu. Block and auto combo have no button by default, as they are down and up on the right stick. The D-pad moves too. Tilting the left stick up or down aims `X` and `B` high or low. Down and `B` is the style's own low kick, or a sweep in Street Fighting.
   - **Right stick pushes** (`src/input/stickPush.ts`): a full push attacks at once. A lighter one attacks when it stops going outward, so it lands on the angle that was meant. Letting the stick partly back and pushing again is another attack, so fast repeats don't have to reach the middle.
@@ -39,10 +39,10 @@ Every round asks the player what to become:
 - **Menu** (`src/ui/MainMenu.ts`): four short pages behind tabs, each fitting a phone without scrolling. It opens by itself until a player has started a fight from it.
   - **Fighter**: ink, headgear, head and armor, with a live drawing of the fighter.
   - **Fight**: play mode, the progress through the levels, and the fighting style in the free modes.
-  - **Stats**: level, fights won, best Horde wave and K.O.s, each style's rank and wins, and power. A fight is a whole best-of-three match, in the levels, 1v1 or online. 1v1 matches where the opponent was set to block or stand still don't count.
+  - **Stats**: level, fights won, best Horde wave and K.O.s, each style's level and wins, and power. A fight is a whole best-of-three match, in the levels, 1v1 or online. 1v1 matches where the opponent was set to block or stand still don't count.
   - **Settings**: on-screen sticks, how the 1v1 opponent acts, and a short list of controls.
 
-### 1.2 Levels, Points, Power and Ranks
+### 1.2 Levels, Points and Power
 The main mode (`career`), and the one the game opens in. The numbers and the order moves are learned in are in `src/data/career.ts`, the rules are in `src/progression/Career.ts`, and the screen is `src/scenes/CareerScene.ts`. Progress is saved under `stickwarriors.fighting.v1`.
 
 - **Levels**: `10` levels of `5` fights, and each fight is the best of `3` rounds. The next fight comes whether the last was won or lost. `3` wins out of the `5` finish the level, and fewer repeat it.
@@ -50,7 +50,7 @@ The main mode (`career`), and the one the game opens in. The numbers and the ord
 - **Training**: after any fight the player can train for `3` rounds first, and then the next fight follows however it went. Street Fighting trains by boxing, and every other style has its own place (`src/world/trainingPlaces.ts`). Training once in a style unlocks its combination kicks for good. Training pays half the points.
 - **Opponents** use about 75% to 110% of the player's own power and know about as many moves, easiest first (`FIGHT_PLANS`). Fight 3 is against two at once, or three in Street Fighting from level 4. They take turns, and each has less health. Each failed try at a level makes its opponents slightly easier.
 
-**Points** (`POINTS`): each different move that lands cleanly in a round earns `1`, and a move from the latest unlock earns `2`. Repeating a move earns nothing more. `5` points fill one slot. After every round they are spent on power or skill, and what is left carries over.
+**Points** (`POINTS`): each different move that lands cleanly in a round earns `1`, and the last `3` moves learned earn `2`. Repeating a move earns nothing more. `5` points fill one slot. After every round they are spent on power or skill, and what is left carries over.
 
 **Power**: Speed, Strength, Endurance and Intuition each have `10` slots per level, added to a permanent total of up to `50`. Every `10` is a plus. Power works in steps, at `7` slots and at each plus, so each one can be felt. Each plus adds a little less than the one before. `PLUS_GAINS` turns power into these effects (`STAT_EFFECTS`):
 
@@ -61,7 +61,7 @@ The main mode (`career`), and the one the game opens in. The numbers and the ord
 | **Endurance** | `+12` health, `+3%` damage resisted, `+5%` stamina regen | `1.5` and `5.2` |
 | **Intuition** | `+4.5%` chance of an auto-guard | `3` and `10.6` |
 
-**Skill and ranks**: `10` slots of Skill teach the style's next group of moves. Each style has `5` groups in a set order, and a rank for each. The game says how many are learned, such as "3 of 5", and doesn't name the ones to come. Skill and moves belong to the style and are never lost.
+**Skill and style levels**: `10` slots of Skill teach the style's next move, one at a time in a set order. One slot of power costs as much as two of Skill. Every style goes through the same levels, from `1` to `5`, by how much of it has been learned, and level 5 is all of it. Skill and moves belong to the style and are never lost.
 - Pressing for a move that isn't known yet plays the nearest known one.
 - Until a fighter knows a throw, grabbing a dizzy opponent pulls them to the ground, where the ground moves work.
 - **Only Street Fighting's order was chosen by Stefan. The other five are placeholders.**

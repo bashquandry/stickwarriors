@@ -102,7 +102,7 @@ export class OnlineScene extends DuelScene {
     }
   }
 
-  /** Levels stay out of the fight itself, so they come from what the players told each other. */
+  /** Style levels stay out of the fight itself, so they come from what the players told each other. */
   protected rankOf(fighter: Fighter): string {
     const { own, rival } = this.setup;
     return `Level ${(fighter === this.p1 ? own : rival).level}`;

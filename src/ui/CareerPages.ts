@@ -3,15 +3,13 @@ import {
   howTo,
   LEVELS,
   moveName,
-  rankName,
-  UNLOCKS_PER_STYLE,
+  styleLevel,
   WINS_TO_PASS,
-  type Unlock,
 } from '../data/career';
 import { emptyStats } from '../data/gameDesign';
 import { STYLE_IDS, STYLES } from '../data/styles';
 import type { Career, Gains, LevelResult } from '../progression/Career';
-import type { FightingStyle, SkillStats } from '../types';
+import type { FightingStyle, LearnableMove, SkillStats } from '../types';
 import { element, make } from './dom';
 import { SKILLS } from './skillMeter';
 
@@ -23,11 +21,11 @@ export interface FightTally {
   points: number;
   powers: SkillStats;
   skill: number;
-  unlocks: Unlock[];
+  moves: LearnableMove[];
 }
 
 export function emptyTally(): FightTally {
-  return { kind: null, fight: 0, points: 0, powers: emptyStats(), skill: 0, unlocks: [] };
+  return { kind: null, fight: 0, points: 0, powers: emptyStats(), skill: 0, moves: [] };
 }
 
 interface PageButton {
@@ -36,10 +34,9 @@ interface PageButton {
   onPress: () => void;
 }
 
-/** "Scrapper, 1 of 5". The moves still to come stay a surprise. */
-export function rankText(career: Career, style: FightingStyle): string {
-  const learned = career.learnedIn(style);
-  return `${rankName(style, learned)}, ${learned} of ${UNLOCKS_PER_STYLE}`;
+/** "Level 2", how far the player is in a style. */
+export function levelText(career: Career, style: FightingStyle): string {
+  return `Level ${styleLevel(style, career.learnedIn(style))}`;
 }
 
 const list = (words: readonly string[]): string => words.join(', ');
@@ -125,7 +122,7 @@ export class CareerPages {
     return hasPassed ? score : `${score} It takes ${WINS_TO_PASS}. You keep everything you earned.`;
   }
 
-  private describeTally({ kind, points, powers, skill, unlocks }: FightTally): HTMLElement[] {
+  private describeTally({ kind, points, powers, skill, moves }: FightTally): HTMLElement[] {
     if (kind === null) {
       return [];
     }
@@ -136,13 +133,13 @@ export class CareerPages {
         ...line('Points earned', String(points)),
         ...line('Power', list(grown) || 'None'),
         ...line('Skill', skill > 0 ? `+${skill}` : 'None'),
-        ...line('New moves', list(unlocks.map(({ title }) => title)) || 'None'),
+        ...line('New moves', list(moves.map(moveName)) || 'None'),
       ]),
     ];
   }
 
-  /** What spending points just led to: a power that can be felt, or new moves. */
-  public showGains(career: Career, { steps, unlocks }: Gains, onDone: () => void): void {
+  /** What spending points just led to: a power that can be felt, or a new move. */
+  public showGains(career: Career, { steps, moves }: Gains, onDone: () => void): void {
     const { style } = career;
     const powers = steps.map(({ stat, isPlus }, i) => {
       const { label } = SKILLS.find(({ id }) => id === stat)!;
@@ -153,23 +150,23 @@ export class CareerPages {
       line.style.setProperty('--delay', `${i * 0.15}s`);
       return line;
     });
-    const moves = unlocks.flatMap(({ moves }) =>
-      moves.map((move) =>
-        make('div', 'career-move', [make('strong', '', moveName(move)), make('span', '', howTo(style, move))]),
-      ),
+    const lessons = moves.map((move) =>
+      make('div', 'career-move', [make('strong', '', moveName(move)), make('span', '', howTo(style, move))]),
     );
+    const learned = career.learnedIn(style);
+    const isLevelUp = styleLevel(style, learned) > styleLevel(style, learned - moves.length);
     const body = [
       ...(powers.length > 0 ? [make('div', 'career-gains', powers)] : []),
       ...(moves.length > 0
         ? [
-            make('p', 'career-note', `Your rank in ${STYLES[style].label} is now ${rankText(career, style)}.`),
-            make('div', 'career-moves', moves),
+            ...(isLevelUp ? [make('p', 'career-note', `Your ${STYLES[style].label} is now level ${styleLevel(style, learned)}.`)] : []),
+            make('div', 'career-moves', lessons),
           ]
         : []),
     ];
     this.open(
       STYLES[style].label,
-      moves.length > 0 ? 'NEW MOVES!' : 'STRONGER!',
+      moves.length === 0 ? 'STRONGER!' : moves.length === 1 ? 'NEW MOVE!' : 'NEW MOVES!',
       body,
       [{ label: 'Go on', isMain: true, onPress: onDone }],
     );
@@ -183,7 +180,7 @@ export class CareerPages {
       const isKnown = career.progressIn(id).isKnown;
       const card = make('button', 'sketch-btn choice style-card', [
         make('strong', '', STYLES[id].label),
-        make('span', '', isKnown ? rankText(career, id) : 'Learn it'),
+        make('span', '', isKnown ? levelText(career, id) : 'Learn it'),
       ]) as HTMLButtonElement;
       card.type = 'button';
       card.dataset.careerStyle = id;
