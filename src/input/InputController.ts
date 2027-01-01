@@ -429,8 +429,6 @@ export class InputController {
   private touchPunchQueued = false;
   private touchKickQueued = false;
   private touchDodgeQueued = false;
-  /** When the stick was pushed straight down from the middle. Letting go quickly is a dodge. */
-  private blockFlickStartMs: number | null = null;
   private touchSpecialQueued = false;
   private touchSectorQueued: RightStickSector | null = null;
   private touchDownDiagQueued = false;
@@ -1817,10 +1815,6 @@ export class InputController {
     if (zone === this.rightZone) {
       return;
     }
-    if (zone === null && this.blockFlickStartMs !== null) {
-      this.touchDodgeQueued ||= now - this.blockFlickStartMs <= QUICK_DODGE_TAP_MS;
-    }
-    this.blockFlickStartMs = zone?.id === 'block' && this.rightZone === null ? now : null;
     this.rightZone = zone;
     this.rightStickCurrentSector =
       zone === null || zone.id === 'special' || zone.id === 'block' ? null : zone.id;
@@ -1897,7 +1891,6 @@ export class InputController {
 
   private showSticks(isShown: boolean): void {
     this.profile.setShowSticks(isShown);
-    this.blockFlickStartMs = null;
     this.resetLeftPad();
     this.resetRightStick();
     this.syncTouchVisibilityDom();
@@ -1935,7 +1928,6 @@ export class InputController {
     this.keyLHeld = false;
     this.keyLDodgedOnPress = false;
     this.kbDownDiagLatchedSign = 0;
-    this.blockFlickStartMs = null;
 
     this.clearQueuedEdgeTriggers();
     this.resetLeftPad();

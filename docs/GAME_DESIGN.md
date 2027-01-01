@@ -22,7 +22,7 @@ Every round asks the player to balance immediate tactical power against permanen
   - **Left stick**: move, jump, leap, backflip, crouch, roll (down-back) and slide attack (down-forward).
   - **Right stick, kick side** (top to bottom): high, higher, straight, lower, leg kick (sweep while crouching), stomp.
   - **Right stick, hit side** (bottom to top): low hit, body shot, straight punch, elbow, hook, uppercut.
-  - **Hold up** for an auto combo. **Down** blocks, and a quick flick down slips or dodges. A hit followed by a kick at the same height is a combination kick. Letting go returns the stick to the center, which is neutral.
+  - **Hold up** for an auto combo. **Down** blocks, and pulling the left stick back while blocking slips or dodges. A hit followed by a kick at the same height is a combination kick. Letting go returns the stick to the center, which is neutral.
   - **In the air, and while holding an opponent**, each side has just three choices: high, middle and low.
   - **Tap or hold the center** up close to grab (`G` on a keyboard). The thumb can slide straight from there to a choice. The center lights up when the opponent is in range.
   - The sticks show icons only: fist, foot, explosion, shield and grabbing hand. The full move list is in `docs/FIGHT_MOVES.md`.

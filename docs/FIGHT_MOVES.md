@@ -202,7 +202,7 @@ Boxing is a mode, not a style in the picker. Both fighters wear gloves, and the 
 | Kick side, top to bottom | Overhand, hook, cross, body shot, liver shot |
 | Auto combo | Jab, cross, liver shot, lead hook, uppercut |
 
-- Jumping, rolling and sliding all become a **slip**, as does flicking the right stick down: a short lean that punches go through. It uses the same stamina as a dodge, and leaves the fighter close enough to counter.
+- Jumping, rolling and sliding all become a **slip**, as does pulling the left stick back while blocking: a short lean that punches go through. It uses the same stamina as a dodge, and leaves the fighter close enough to counter.
 - Grabs do nothing.
 - A block stops every punch, including the liver shot, until the guard wears out.
 - A perfect block doesn't take anyone down here. It pulls the puncher off balance, open to a counter for about half a second (`boxingOpenMs`).
@@ -344,8 +344,8 @@ Computer opponents use all of these, and break out of holds.
 | Block | Hold the right stick down | Hold `L` | Stops 90% of the damage from any strike, until the guard weakens. Grabs still get through. |
 | Perfect block | Block as the attack is being thrown | The same, with `L` | No damage. Grabs the leg or arm and takes the attacker to the ground, or only off balance in Boxing. Computer opponents can't do this. |
 | Auto-guard | Automatic | Automatic | Each point of Intuition adds a 4.5% chance to block while standing or walking. Stops 70% of the damage. |
-| Dodge | Flick the right stick down and let go | Tap `L` | A quick step that attacks pass through. |
-| Slip | The same, in Street Fighting, Muay Thai, Karate, Capoeira and Boxing | Tap `L` | Takes the place of the dodge. A short lean that attacks pass through, which stays close enough to hit back. |
+| Dodge | Hold the right stick down to block, then push the left stick back | Hold `L`, then press back. Or tap `L` | A quick step that attacks pass through. |
+| Slip | The same, in Street Fighting, Muay Thai, Karate, Capoeira and Boxing | The same | Takes the place of the dodge. A short lean that attacks pass through, which stays close enough to hit back. |
 | Roll | Left stick down and back | `S`+`A`/`D`, away from the opponent | Rolls away. Attacks pass through for most of it. |
 | Backflip | Left stick up and back | `Space` while moving away | Flips away. Attacks pass through at the start. An air attack can follow. |
 | Crouch | Left stick down | `S` or `Ctrl` | Ducks under high attacks. |

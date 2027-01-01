@@ -81,6 +81,40 @@ describe('slipping', () => {
     }
   });
 
+  it.each([...STYLE_IDS, 'boxing'] as const)('%s dodges by pulling back while blocking', (style) => {
+    const { sim, a } = duel(style, 90);
+    run(sim, 10, {}, { a: press({ blockHeld: true }) });
+    expect(a.action).toBe('block');
+    run(sim, 2, {}, { a: press({ blockHeld: true, moveX: -1 }) });
+    expect([a.action, a.dodgeDir]).toEqual(['dodge', -1]);
+    // Holding it there is one dodge, and then a block again
+    run(sim, 40, {}, { a: press({ blockHeld: true, moveX: -1 }) });
+    expect(a.action).toBe('block');
+  });
+
+  it('only blocks when already backing away, or pushing forward', () => {
+    const { sim, a } = duel('street', 200);
+    run(sim, 10, {}, { a: press({ moveX: -1 }) });
+    run(sim, 10, {}, { a: press({ moveX: -1, blockHeld: true }) });
+    expect(a.action).toBe('block');
+    run(sim, 10, {}, { a: press({ moveX: 1, blockHeld: true }) });
+    expect(a.action).toBe('block');
+  });
+
+  it('remembers a pull made while a blocked hit has them pinned', () => {
+    const { sim, a } = duel('street', 60);
+    const guard = { a: press({ blockHeld: true }) };
+    run(sim, 20, {}, guard);
+    const events = run(sim, 9, { b: press({ rightStickAttack: 'straight_kick' }) }, guard);
+    expect(events[0]).toMatchObject({ type: 'strike', result: { blocked: true } });
+    const seen = new Set<string>();
+    for (let i = 0; i < 30; i++) {
+      run(sim, 1, {}, { a: press({ blockHeld: true, moveX: -1 }) });
+      seen.add(a.action);
+    }
+    expect(seen).toContain('dodge');
+  });
+
   it.each(STYLE_IDS.filter((style) => STYLES[style].slips))('%s slips a punch and hits back', (style) => {
     const { sim, a, b } = duel(style, 60);
     run(sim, 3, { b: press({ punchJustPressed: true }) });

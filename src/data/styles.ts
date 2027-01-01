@@ -795,7 +795,7 @@ export function describeMoves(style: FightingStyle): { label: string; moves: str
       moves: [comboKicks.high, comboKicks.mid, comboKicks.low].map((kind) => STRIKE_NAMES[kind]).join(', '),
     });
   }
-  lines.push({ label: 'Flick down', moves: slips ? 'Slip' : 'Dodge' });
+  lines.push({ label: 'Block, then left stick back', moves: slips ? 'Slip' : 'Dodge' });
   if (raisedLeg) {
     lines.splice(2, 0, {
       label: 'Same kick again',

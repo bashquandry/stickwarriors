@@ -124,6 +124,8 @@ const DODGE_SPEED = 480;
 const DODGE_DURATION_MS = 245;
 const DODGE_IFRAMES_MS = 220;
 const DODGE_STAMINA_COST = 20;
+/** How far back the stick must go to dodge out of a block, and how far it must return to do it again. */
+const BLOCK_DODGE_PULL = { trigger: 0.5, rearm: 0.25 } as const;
 
 /** How fast a boxer's perfect block pulls the puncher forward. */
 const PARRY_PULL_SPEED = 90;
@@ -305,6 +307,9 @@ export class Fighter {
   public strikeMs = 0;
   private timedStrike: ActiveAttackState | null = null;
   private wasBlockHeld = false;
+  private wasBackHeld = false;
+  /** The stick was pulled back while blocking, and the dodge hasn't come out yet. */
+  private wantsBlockDodge = false;
   private sinceBlockPressMs = Infinity;
   /** The latest block press came long enough after the one before it. */
   private canPressBePerfect = false;
@@ -551,6 +556,7 @@ export class Fighter {
 
     this.tickTimers(dtMs);
     this.timeBlockPress(input.blockHeld, dtMs);
+    input = this.readBlockDodge(input);
 
     // Dynamic 2D platform edge walk-off check
     const floorY = this.getEffectiveFloorY();
@@ -1548,6 +1554,25 @@ export class Fighter {
     const enduranceMult =
       1 + this.stats.endurance * STAT_EFFECTS.endurance.staminaRegenMultPerPt;
     this.stamina = Math.min(this.maxStamina, this.stamina + ratePerSec * enduranceMult * dt);
+  }
+
+  /**
+   * Pulling back while blocking dodges. Backing away first and then blocking is only a block. A pull
+   * made while a blocked hit still has the fighter pinned is remembered until it lets go.
+   */
+  private readBlockDodge(input: InputState): InputState {
+    const back = -input.moveX * this.facing;
+    const isBackHeld = back > (this.wasBackHeld ? BLOCK_DODGE_PULL.rearm : BLOCK_DODGE_PULL.trigger);
+    this.wantsBlockDodge =
+      input.blockHeld &&
+      isBackHeld &&
+      (this.wantsBlockDodge || (!this.wasBackHeld && this.isGuarding));
+    this.wasBackHeld = isBackHeld;
+    if (!this.wantsBlockDodge || this.action !== 'block' || this.blockStunMs > 0) {
+      return input;
+    }
+    this.wantsBlockDodge = false;
+    return { ...input, dodgeJustPressed: true };
   }
 
   /** Only a fresh press can be perfect, so a block held from before the attack never is. */
