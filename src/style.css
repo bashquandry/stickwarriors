@@ -426,7 +426,7 @@ html.is-page-zoomed :not(.touch-zone) {
 .notebook-toast {
   position: fixed;
   left: 50%;
-  top: max(14px, env(safe-area-inset-top));
+  top: calc(max(12px, env(safe-area-inset-top)) + 50px);
   transform: translate(-50%, -8px) rotate(-0.6deg);
   max-width: min(76vw, 460px);
   padding: 5px 14px;
@@ -477,12 +477,47 @@ html.is-page-zoomed :not(.touch-zone) {
   z-index: 15;
 }
 
+.fight-place {
+  position: fixed;
+  left: 50%;
+  top: max(8px, env(safe-area-inset-top));
+  transform: translateX(-50%);
+  display: flex;
+  gap: 5px;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.fight-place__box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 42px;
+  padding: 2px 6px;
+  font-family: var(--font-hand);
+  font-size: 0.72rem;
+  line-height: 1.05;
+  color: var(--ink-graphite);
+  background: var(--paper-pill);
+  border: 1.5px solid var(--ink-graphite);
+  border-radius: var(--radius-sketch-box);
+}
+
+.fight-place__box strong {
+  font-family: var(--font-sketch);
+  font-size: 1rem;
+  color: var(--ink-blue);
+}
+
+.fight-place[hidden],
 .wave-counter[hidden] {
   display: none;
 }
 
 /* Upright phones have no room for it between the gauges and their status badges */
 @media (orientation: portrait) {
+  .fight-place,
   .wave-counter {
     top: calc(max(12px, env(safe-area-inset-top)) + 64px);
   }
@@ -1840,13 +1875,6 @@ html.is-page-zoomed :not(.touch-zone) {
 
   .skill-row {
     padding-block: 4px;
-  }
-}
-
-/* Under the gauges' names, where a narrow screen has no room between them */
-@media (max-width: 700px) and (orientation: landscape) {
-  .notebook-toast {
-    top: calc(max(12px, env(safe-area-inset-top)) + 50px);
   }
 }
 

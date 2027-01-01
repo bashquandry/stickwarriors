@@ -1,6 +1,7 @@
 import { SparringAI } from '../ai/SparringAI';
 import { FIGHTS_PER_LEVEL, TRAINING_PARTNER, type FightPlan } from '../data/career';
 import { BASE_MAX_HP } from '../data/gameDesign';
+import type { PlaceBox } from '../input/InputController';
 import type { LevelResult, OpponentBuild } from '../progression/Career';
 import { ArenaMatch } from '../sim/ArenaMatch';
 import type { Fighter } from '../sim/Fighter';
@@ -24,7 +25,7 @@ const CROWD_INKS = [
   { inkColor: 0x7c2d12, accentColor: 0xc2410c },
   { inkColor: 0x3b0764, accentColor: 0x9333ea },
 ] as const;
-const COUNT_WORDS = ['', 'a', 'two', 'three'] as const;
+const COUNT_WORDS = ['', 'One', 'Two', 'Three'] as const;
 
 interface Rival {
   fighter: Fighter;
@@ -165,13 +166,14 @@ export class CareerScene extends DuelScene {
   }
 
   private introduce(): void {
-    const { career, plan } = this;
+    const { plan } = this;
     if (this.isTraining) {
       this.inputController.showToast(trainingTip(this.playerStyle));
       return;
     }
-    const crowd = plan.opponents > 1 ? `: ${COUNT_WORDS[plan.opponents]} at once!` : '';
-    this.inputController.showToast(`Level ${career.level}, fight ${career.fight} of ${FIGHTS_PER_LEVEL}${crowd}`);
+    if (plan.opponents > 1) {
+      this.inputController.showToast(`${COUNT_WORDS[plan.opponents]} at once!`);
+    }
   }
 
   protected stepFight(playerInput: InputState): void {
@@ -307,6 +309,15 @@ export class CareerScene extends DuelScene {
     const { career } = this;
     const where = this.isTraining ? 'training' : `fight ${career.fight} of ${FIGHTS_PER_LEVEL}`;
     return `Level ${career.level}, ${where}: ${super.roundText.toLowerCase()}`;
+  }
+
+  protected get place(): readonly PlaceBox[] {
+    const { career } = this;
+    return [
+      { label: 'Level', value: career.level },
+      this.isTraining ? { label: 'Training' } : { label: 'Fight', value: career.fight },
+      ...super.place,
+    ];
   }
 
   /** The first fight begins from the menu. After that, a fight can't be taken back by starting over. */

@@ -17,10 +17,16 @@ import { SPECIAL_COST } from '../data/gameDesign';
 import { MAPPED_BUTTONS, type PadAction } from '../data/padButtons';
 import type { PlayerProfile } from '../progression/PlayerProfile';
 import type { GameMode, InputState, RightStickSector } from '../types';
+import { make } from '../ui/dom';
 import { GamepadMenu } from '../ui/GamepadMenu';
 import { MainMenu, type MainMenuCallbacks } from '../ui/MainMenu';
 import { CareerPages } from '../ui/CareerPages';
 import { SkillPointsPage, type SkillPointsPrompt } from '../ui/SkillPointsPage';
+
+export interface PlaceBox {
+  label: string;
+  value?: number;
+}
 
 export interface HudSnapshot {
   p1Style: string;
@@ -46,6 +52,8 @@ export interface HudSnapshot {
   p2StoredSpecials: number;
   p2Hobbles: string[];
   roundText: string;
+  /** The small boxes at the top center, such as level, fight and round. */
+  place: readonly PlaceBox[];
   bannerText: string;
 }
 
@@ -85,6 +93,7 @@ interface HudDomRefs {
   roundBanner: HTMLElement | null;
   roundBannerText: HTMLElement | null;
 
+  fightPlace: HTMLElement | null;
   waveCounter: HTMLElement | null;
   waveNumber: HTMLElement | null;
   waveLeft: HTMLElement | null;
@@ -151,6 +160,8 @@ interface HudRenderCache {
   waveText: string;
   waveLeftText: string;
   roundText: string;
+  /** Null until the first time, so that boxes left by another mode are cleared. */
+  placeText: string | null;
   bannerText: string;
   bannerVisible: boolean;
 }
@@ -492,6 +503,7 @@ export class InputController {
       roundBanner: document.getElementById('round-banner'),
       roundBannerText: document.getElementById('round-banner-text'),
 
+      fightPlace: document.getElementById('fight-place'),
       waveCounter: document.getElementById('wave-counter'),
       waveNumber: document.getElementById('wave-number'),
       waveLeft: document.getElementById('wave-left'),
@@ -561,6 +573,7 @@ export class InputController {
       waveText: '',
       waveLeftText: '',
       roundText: '',
+      placeText: null,
       bannerText: '',
       bannerVisible: false,
     };
@@ -852,6 +865,24 @@ export class InputController {
     }
   }
 
+  private showPlace(boxes: readonly PlaceBox[]): void {
+    const text = boxes.map(({ label, value }) => (value === undefined ? label : `${label} ${value}`)).join(', ');
+    const { fightPlace } = this.dom;
+    if (text === this.cache.placeText || !fightPlace) {
+      return;
+    }
+    this.cache.placeText = text;
+    fightPlace.hidden = boxes.length === 0;
+    fightPlace.replaceChildren(
+      ...boxes.map(({ label, value }) =>
+        make('span', 'fight-place__box', [
+          make('span', '', label),
+          ...(value === undefined ? [] : [make('strong', '', String(value))]),
+        ]),
+      ),
+    );
+  }
+
   public updateHud(snapshot: HudSnapshot): void {
     for (const key of ['p1Style', 'p1Rank', 'p2Style', 'p2Rank'] as const) {
       if (snapshot[key] !== this.cache[key]) {
@@ -1041,6 +1072,7 @@ export class InputController {
     }
 
     // Match status in the menu & center Transient Round Banner
+    this.showPlace(snapshot.place);
     if (snapshot.roundText !== this.cache.roundText) {
       this.cache.roundText = snapshot.roundText;
       this.menu.setStatus(snapshot.roundText);

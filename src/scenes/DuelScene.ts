@@ -1,3 +1,4 @@
+import type { PlaceBox } from '../input/InputController';
 import type { ArenaMatch } from '../sim/ArenaMatch';
 import type { Fighter } from '../sim/Fighter';
 import { STEP_SEC } from '../sim/FixedStepper';
@@ -62,6 +63,10 @@ export abstract class DuelScene extends FightScene {
       return label;
     }
     return `${label} (${p1Wins}-${p2Wins})`;
+  }
+
+  protected get place(): readonly PlaceBox[] {
+    return [{ label: 'Round', value: this.match.roundNumber }];
   }
 
   private getRoundLabel(roundNum: number): string {

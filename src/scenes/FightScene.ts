@@ -11,7 +11,7 @@ import { NotebookStage } from '../world/NotebookStage';
 import { ObstacleField } from '../world/Obstacles';
 import { ItemPickups } from '../world/ItemPickups';
 import { StickFighter } from '../entities/StickFighter';
-import { InputController } from '../input/InputController';
+import { InputController, type PlaceBox } from '../input/InputController';
 import { DuelCameraController } from '../camera/DuelCameraController';
 import type { Fighter } from '../sim/Fighter';
 import { FightSim, type FightEvent } from '../sim/FightSim';
@@ -114,6 +114,11 @@ export abstract class FightScene extends Phaser.Scene {
   /** The opponent shown on the right-hand gauge. */
   protected abstract get shownOpponent(): Fighter | null;
   protected abstract get roundText(): string;
+
+  /** The small boxes at the top center that say where the player is. */
+  protected get place(): readonly PlaceBox[] {
+    return [];
+  }
 
   public create(): void {
     this.profile = PlayerProfile.load();
@@ -841,6 +846,7 @@ export abstract class FightScene extends Phaser.Scene {
       p2StoredSpecials: rival?.storedSpecials ?? 0,
       p2Hobbles: rival?.getActiveHobbleLabels() ?? [],
       roundText: this.roundText,
+      place: this.place,
       bannerText: this.shownBanner,
     });
   }
