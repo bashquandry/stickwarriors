@@ -347,7 +347,7 @@ export abstract class FightScene extends Phaser.Scene {
 
   private showPropHit({ fighter, hit }: EventOf<'prop'>): void {
     this.obstacles.showHit(hit);
-    if (hit.prop.kind === 'car') {
+    if (hit.prop.dents.length > 0) {
       this.cameraController.addShake(6);
       this.spawnCallout(hit.x, hit.y + 22, 'CRUNCH!', '#b45309', true);
       return;

@@ -78,11 +78,11 @@ export class Pen {
     SketchGraphics.sketchCircle(this.g, x, this.groundY - up, radius, color, thickness, x + up, alpha);
   }
 
-  public shape(points: readonly (readonly [number, number])[], fill: number, color = INK, thickness = 2): void {
+  public shape(points: readonly (readonly [number, number])[], fill: number, color = INK, thickness = 2, g = this.g): void {
     const at = points.map(([x, up]) => ({ x, y: this.groundY - up }));
-    this.g.fillStyle(fill, 1);
-    this.g.fillPoints(at, true);
-    SketchGraphics.sketchPolyline(this.g, at, color, thickness, points[0][0], 0.85, true, false);
+    g.fillStyle(fill, 1);
+    g.fillPoints(at, true);
+    SketchGraphics.sketchPolyline(g, at, color, thickness, points[0][0], 0.85, true, false);
   }
 
   public text(x: number, up: number, words: string, size: number, color: string, angle = 0): Phaser.GameObjects.Text {
@@ -210,6 +210,13 @@ export class Pen {
         limb([0, neck - 4], [-5, neck - 17], [10, neck + 4 + lift]);
         break;
       }
+      case 'cash':
+      case 'cash_high': {
+        const lift = pose === 'cash' ? 0 : 9;
+        limb([0, neck - 4], [14, neck], [19, neck + 20 + lift]);
+        limb([0, neck - 4], [-13, neck - 14], [-20, neck + 2 - lift]);
+        break;
+      }
       case 'yell':
         limb([0, neck - 4], [-17, neck + 1], [-15, neck + 24]);
         limb([0, neck - 4], [15, neck - 8], [30, neck - 2]);
@@ -236,7 +243,15 @@ export class Pen {
     g.fillStyle(color, 1);
     g.fillCircle(headX - 3 * scale, y - scale, 1.5 * scale);
     g.fillCircle(headX + 5 * scale, y - scale, 1.5 * scale);
-    if (pose === 'yell' || pose === 'yell_wide') {
+    if (pose === 'cash' || pose === 'cash_high') {
+      // A fan of bills
+      const handUp = up + (neck + (pose === 'cash' ? 20 : 29)) * scale;
+      for (const lean of [-8, 0, 8]) {
+        const tip = x + (19 + lean) * scale;
+        drawBill(g, x + 19 * scale, this.toY(handUp), tip, this.toY(handUp + 17 * scale), scale);
+      }
+    }
+    if (pose === 'yell' || pose === 'yell_wide' || pose === 'cash_high') {
       g.fillEllipse(headX + scale, y + 5 * scale, 7 * scale, 6 * scale);
     }
     if (pose === 'film' || pose === 'film_high') {
@@ -250,4 +265,10 @@ export class Pen {
   }
 }
 
-export type Pose = 'watch' | 'film' | 'film_high' | 'yell' | 'yell_wide' | 'sit' | 'sit_point';
+/** One banknote held at its foot. */
+function drawBill(g: Phaser.GameObjects.Graphics, x: number, y: number, tipX: number, tipY: number, scale: number): void {
+  g.lineStyle(8 * scale, GREEN, 1).lineBetween(x, y, tipX, tipY);
+  g.lineStyle(5 * scale, 0xbfe3c6, 1).lineBetween(x, y - 1.5, tipX, tipY + 1.5);
+}
+
+export type Pose = 'watch' | 'cash' | 'cash_high' | 'film' | 'film_high' | 'yell' | 'yell_wide' | 'sit' | 'sit_point';

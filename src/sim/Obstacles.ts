@@ -1,6 +1,8 @@
 import { MAX_DENTS, PLACE_PROPS, PROP_KINDS, type CarLook, type PropKind, type PropSpec, type PropTop } from '../data/places';
 import type { AttackBox, ItemKind, ItemSpawn, StageConfig } from '../types';
 
+/** What a junk car starts out with. */
+const JUNK_DENTS = 2;
 const HIT_COOLDOWN_MS = 180;
 const DROP_CYCLE: readonly ItemKind[] = ['special_charge', 'speed_boost'];
 
@@ -18,7 +20,7 @@ export interface Prop {
   /** Infinite for what never breaks. */
   hp: number;
   lastHitMs: number;
-  /** How badly each part of the top is dented, in the order of `tops`. Only cars dent. */
+  /** How badly each part of a car is dented, in the order of `tops`. Empty for anything else. */
   dents: number[];
 }
 
@@ -54,7 +56,7 @@ export class Obstacles {
         look,
         hp: hp ?? Infinity,
         lastHitMs: -1000,
-        dents: freshDents(tops, look),
+        dents: freshDents(PROP_KINDS[kind].tops, look),
       };
     });
   }
@@ -136,7 +138,7 @@ export class Obstacles {
   /** Dents the part of a car that someone at this spot is on. Null when they are on anything else. */
   public dent(x: number, feetY: number, pushDir: 1 | -1, timeMs: number): PropHit | null {
     for (const prop of this.props) {
-      if (prop.kind !== 'car') {
+      if (prop.dents.length === 0) {
         continue;
       }
       // Past an edge but still held up by it counts as the nearest part
@@ -171,11 +173,11 @@ export class Obstacles {
     for (const prop of this.props) {
       prop.hp = prop.maxHp ?? Infinity;
       prop.lastHitMs = -1000;
-      prop.dents = freshDents(prop.tops, prop.look);
+      prop.dents = prop.dents.map(() => (prop.look === 'junk' ? JUNK_DENTS : 0));
     }
   }
 }
 
-function freshDents(tops: readonly PropTop[], look: CarLook | null): number[] {
-  return tops.map(() => (look === 'junk' ? 2 : 0));
+function freshDents(carParts: readonly PropTop[] | undefined, look: CarLook | null): number[] {
+  return (carParts ?? []).map(() => (look === 'junk' ? JUNK_DENTS : 0));
 }

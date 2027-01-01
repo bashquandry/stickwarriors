@@ -15,62 +15,14 @@ import {
   WOOD,
   YELLOW,
   type Pen,
-  type Pose,
 } from './placePen';
+import { drawBricks, drawChainLink, drawCrowd, drawDog, drawSlabs, drawSpeech, starPoints } from './placeParts';
 
 const BRICK = 0xd9a892;
 const BROWNSTONE = 0xc9a083;
 const CONCRETE = 0xdcd8ce;
 const DIRT = 0xd8c19c;
 const COFFEE = 0xb98d66;
-
-/** Poses for a crowd, swapping between two drawings. */
-function drawCrowd(
-  pen: Pen,
-  crowd: readonly { x: number; up?: number; color: number; poses: readonly [Pose, Pose]; scale?: number }[],
-  everyMs: number,
-): void {
-  pen.animate(
-    [0, 1].map((i) => {
-      const g = pen.makeGraphics();
-      for (const { x, up = 0, color, poses, scale } of crowd) {
-        pen.person(g, x, up, color, poses[i], scale);
-      }
-      return g;
-    }),
-    everyMs,
-  );
-}
-
-function drawSlabs(pen: Pen, color: number): void {
-  const { left, right } = pen;
-  pen.wash(left - BEYOND, -FLOOR_DEPTH, right - left + BEYOND * 2, FLOOR_DEPTH, color, 0.35);
-  for (let x = left; x <= right; x += 120) {
-    pen.line(x + 8, -3, x - 10, -FLOOR_DEPTH, INK, 1.5, 0.5);
-  }
-}
-
-/** Runs of short lines that read as brickwork without drawing every brick. */
-function drawBricks(pen: Pen, x: number, up: number, width: number, height: number, color: number): void {
-  for (let row = 0; row * 26 < height - 14; row++) {
-    for (let at = (row % 3) * 31 + 12; at < width - 34; at += 96) {
-      pen.line(x + at, up + 12 + row * 26, x + at + 24, up + 12 + row * 26, color, 1.2, 0.35);
-    }
-  }
-}
-
-function drawChainLink(pen: Pen, from: number, to: number, height: number): void {
-  for (let x = from; x < to; x += 16) {
-    const end = Math.min(to, x + height);
-    pen.line(x, 0, end, end - x, PENCIL, 1, 0.4);
-    const start = Math.max(from, x - height);
-    pen.line(x, 0, start, x - start, PENCIL, 1, 0.4);
-  }
-  for (let x = from; x <= to; x += 150) {
-    pen.line(x, 0, x, height + 6, INK, 3.4);
-  }
-  pen.line(from, height, to, height, INK, 2.8);
-}
 
 // --- Fight 1: in front of brownstones -----------------------------------------------------------
 
@@ -190,7 +142,8 @@ export function drawEmptyLot(pen: Pen): void {
   // The milk crate one of them sits on
   pen.box(-156, 0, 30, 20, 0x9fb7d9, INK, 2);
 
-  drawDog(pen, 188);
+  // Tied to the fence
+  drawDog(pen, 188, { coat: COFFEE, ink: 0x7c4a21, words: 'WOOF!', leash: [[-40, 14], [-78, 60]] });
 
   // Junk: an old mattress, a washing machine, bags, cans and weeds
   pen.shape([[-760, 0], [-742, 128], [-694, 122], [-716, 0]], WHITE, INK, 2.4);
@@ -208,44 +161,6 @@ export function drawEmptyLot(pen: Pen): void {
       pen.line(x, 0, x + dx, high, GREEN, 2, 0.75);
     }
   }
-}
-
-/** Barks with its whole body. */
-function drawDog(pen: Pen, x: number): void {
-  const frames = [0, 1].map((i) => {
-    const g = pen.makeGraphics();
-    const line = (x1: number, up1: number, x2: number, up2: number, width = 3.4): void =>
-      pen.line(x + x1, up1, x + x2, up2, 0x7c4a21, width, 0.95, g);
-    const lift = i * 5;
-    g.fillStyle(COFFEE, 1);
-    g.fillEllipse(x + 2, pen.toY(33 + lift * 0.5), 58, 21);
-    line(-26, 36, 28, 37 + lift, 4);
-    line(-25, 27, 26, 27 + lift, 3);
-    for (const [leg, foot] of [[-23, -27], [-17, -14], [20, 19], [26, 30]]) {
-      line(leg, 29, foot, leg > 0 ? lift : 0);
-    }
-    // Tail up, head forward, and the jaw open on the bark
-    line(-27, 37, -40, 56 + lift);
-    g.fillStyle(COFFEE, 1);
-    g.fillCircle(x - 38 + 76, pen.toY(50 + lift), 12);
-    line(28, 38 + lift, 32, 59 + lift);
-    line(32, 60 + lift, 46, 58 + lift);
-    line(46, 58 + lift, 62, 52 + lift);
-    line(62, 52 + lift, 45, 47 + lift);
-    line(45, 46 + lift, i ? 58 : 60, i ? 36 + lift : 46);
-    line(i ? 58 : 60, i ? 36 + lift : 46, 36, 40 + lift);
-    line(32, 60 + lift, 27, 70 + lift);
-    line(27, 70 + lift, 39, 61 + lift);
-    g.fillStyle(INK, 1);
-    g.fillCircle(x + 45, pen.toY(54 + lift), 2);
-    g.fillCircle(x + 62, pen.toY(52 + lift), 2.6);
-    return g;
-  });
-  const bark = pen.text(x + 92, 84, 'WOOF!', 24, '#b91c1c', -8);
-  pen.animate([frames[0], [frames[1], bark]], 340);
-  // Tied to the fence
-  pen.line(x + 28, 40, x - 40, 14, INK, 1.6, 0.7);
-  pen.line(x - 40, 14, x - 78, 60, INK, 1.6, 0.7);
 }
 
 // --- Fight 3: a graffiti tunnel -----------------------------------------------------------------
@@ -325,14 +240,6 @@ export function drawTunnel(pen: Pen): void {
   for (const [x, way] of [[left, -1], [right, 1]] as const) {
     pen.wash(way < 0 ? x - BEYOND : x + 13, 0, BEYOND - 13, CEILING - 46, WHITE, 0.45);
   }
-}
-
-function starPoints(x: number, up: number, radius: number): [number, number][] {
-  return Array.from({ length: 10 }, (_, i) => {
-    const angle = (i * Math.PI) / 5 + Math.PI / 2;
-    const reach = i % 2 === 0 ? radius : radius * 0.45;
-    return [x + Math.cos(angle) * reach, up + Math.sin(angle) * reach];
-  });
 }
 
 // --- Fight 4: a construction site ---------------------------------------------------------------
@@ -488,23 +395,7 @@ export function drawCoffeeShop(pen: Pen): void {
   // The barista shouts from behind the bar
   const barista = -60;
   drawCrowd(pen, [{ x: barista, up: 50, color: GREEN, poses: ['yell', 'yell_wide'], scale: 1.1 }], 360);
-  const lines = ['HEY! TAKE IT OUTSIDE!', "I'M CALLING THE COPS!", 'NOT THE TABLES!'];
-  pen.animate(
-    lines.map((words) => {
-      const g = pen.makeGraphics();
-      const width = words.length * 9.4 + 26;
-      const from = barista + 36;
-      g.fillStyle(WHITE, 1);
-      g.fillRoundedRect(from, pen.toY(204), width, 34, 9);
-      g.lineStyle(2.4, INK, 0.9);
-      g.strokeRoundedRect(from, pen.toY(204), width, 34, 9);
-      g.fillTriangle(from + 12, pen.toY(172), from + 28, pen.toY(172), from + 4, pen.toY(158));
-      pen.line(from + 12, 170, from + 4, 158, INK, 2.4, 0.9, g);
-      pen.line(from + 4, 158, from + 28, 170, INK, 2.4, 0.9, g);
-      return [g, pen.text(from + width / 2, 187, words, 20, '#b91c1c').setDepth(g.depth + 0.1)];
-    }),
-    2100,
-  );
+  drawSpeech(pen, barista + 36, 170, ['HEY! TAKE IT OUTSIDE!', "I'M CALLING THE COPS!", 'NOT THE TABLES!'], 2100);
 
   const counter = pen.makeGraphics();
   counter.fillStyle(0xd2ae85, 1).fillRect(bar, pen.toY(82), barWidth, 82);

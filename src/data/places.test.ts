@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FIGHTS_PER_LEVEL, LEVELS } from './career';
-import { PLACE_PROPS, placeOf, themeOf } from './places';
+import { PLACE_PROPS, PROP_KINDS, placeOf, themeOf } from './places';
 
 describe('places', () => {
   it('sets level 1 in the schoolyard, one place per fight', () => {
@@ -13,6 +13,12 @@ describe('places', () => {
     expect(themeOf(2)?.name).toBe('The Streets');
     const places = Array.from({ length: FIGHTS_PER_LEVEL }, (_, i) => placeOf(2, i + 1));
     expect(places).toEqual(['sidewalk', 'empty_lot', 'tunnel', 'construction', 'coffee_shop']);
+  });
+
+  it('sets level 3 underground', () => {
+    expect(themeOf(3)?.name).toBe('Underground');
+    const places = Array.from({ length: FIGHTS_PER_LEVEL }, (_, i) => placeOf(3, i + 1));
+    expect(places).toEqual(['warehouse', 'junkyard', 'ring', 'car_meet', 'rooftop']);
   });
 
   it('gives every themed level a place for each fight', () => {
@@ -32,7 +38,7 @@ describe('places', () => {
   it('keeps anything solid away from where fighters start', () => {
     for (const props of Object.values(PLACE_PROPS)) {
       for (const prop of props) {
-        expect(Math.abs(prop.x) >= 300 || prop.kind === 'desk').toBe(true);
+        expect(Math.abs(prop.x) >= 300 || !PROP_KINDS[prop.kind].isSolid).toBe(true);
       }
     }
   });

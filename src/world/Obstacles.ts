@@ -35,7 +35,9 @@ const COLOR_GLASS = 0xcfe2f0;
 const COLOR_RUBBER = 0x6b7280;
 const COLOR_BRICK = 0xdfae98;
 const COLOR_BARREL = 0xf2b27c;
-const CAR_PAINT: Readonly<Record<CarLook, number>> = { blue: 0xa9c3e6, taxi: 0xf7d36b, junk: 0xd3b9a0 };
+const CAR_PAINT: Readonly<Record<CarLook, number>> = { blue: 0xa9c3e6, taxi: 0xf7d36b, junk: 0xd3b9a0, flames: 0xd9534f, bolt: 0xa78bdb };
+/** The glow under a show car. Only those have one. */
+const CAR_GLOW: Readonly<Partial<Record<CarLook, number>>> = { flames: 0xf59e0b, bolt: 0x22d3ee };
 /** How far each dent pushes a part of a car down. */
 const DENT_PX = 3.6;
 
@@ -238,8 +240,14 @@ export class ObstacleField {
         case 'bricks':
           this.drawBricks(g, prop);
           break;
+        case 'ac_unit':
+          this.drawAirConditioner(g, prop);
+          break;
         case 'car':
           this.drawCar(g, prop, shake);
+          break;
+        case 'sports_car':
+          this.drawSportsCar(g, prop, shake);
           break;
       }
     }
@@ -460,18 +468,7 @@ export class ObstacleField {
     const [trunk, roof, hood] = prop.dents;
     const isJunk = prop.look === 'junk';
     const paint = CAR_PAINT[prop.look ?? 'blue'];
-    const at = (dx: number, up: number): { x: number; y: number } => ({ x: prop.x + dx + shake, y: groundY - up });
-    const line = (x1: number, up1: number, x2: number, up2: number, color = COLOR_MAIN_INK, width = 2): void => {
-      const from = at(x1, up1);
-      const to = at(x2, up2);
-      SketchGraphics.sketchLine(g, from.x, from.y, to.x, to.y, color, width, x1 * 0.3 + up1 + x2 * 0.1, 0.92, false);
-    };
-    const shape = (points: readonly (readonly [number, number])[], fill: number, width: number): void => {
-      const corners = points.map(([dx, up]) => at(dx, up));
-      g.fillStyle(fill, 1);
-      g.fillPoints(corners, true);
-      SketchGraphics.sketchPolyline(g, corners, COLOR_MAIN_INK, width, points[0][0], 0.94, true, false);
-    };
+    const { at, line, shape } = this.carPen(g, prop, shake);
     const roofSag = roof * DENT_PX;
     const trunkSag = trunk * DENT_PX;
     const hoodSag = hood * DENT_PX;
@@ -539,7 +536,7 @@ export class ObstacleField {
       SketchGraphics.sketchCircle(g, wheel.x, wheel.y, 9, COLOR_MAIN_INK, 1.7, 135 + dx, 0.9);
     }
 
-    this.drawCarDamage(line, trunk, roof, hood);
+    this.drawCarDamage(line, prop, [[-58, 74, -78, 80], [-58, 74, -40, 66], [18, 72, 2, 64], [18, 72, 36, 80], [-58, 74, -70, 63], [-58, 74, -46, 82], [18, 72, 12, 82], [18, 72, 44, 64]]);
     if (isJunk) {
       for (const [dx, up] of [[-130, 44], [-60, 30], [20, 26], [84, 44]]) {
         const { x, y } = at(dx, up);
@@ -549,25 +546,146 @@ export class ObstacleField {
     }
   }
 
+  /** The paint job on a show car. */
+  private drawCarArt(
+    shape: (points: readonly (readonly [number, number])[], fill: number, width: number) => void,
+    look: CarLook | null,
+  ): void {
+    switch (look) {
+      case 'flames':
+        shape([[152, 27], [124, 38], [92, 44], [50, 45], [70, 38], [14, 41], [46, 33], [-34, 31], [30, 26], [14, 19], [70, 23], [152, 16]], 0xf7c64b, 1.8);
+        shape([[152, 23], [122, 32], [88, 36], [70, 34], [88, 29], [60, 28], [96, 23], [152, 18]], 0xf28c38, 1.4);
+        break;
+      case 'bolt':
+        shape([[-148, 46], [-52, 42], [-60, 34], [34, 40], [26, 31], [146, 33], [40, 21], [48, 29], [-44, 22], [-36, 31], [-146, 34]], 0xfbe36a, 1.8);
+        break;
+    }
+  }
+
+  /** A rooftop air conditioner. */
+  private drawAirConditioner(g: Phaser.GameObjects.Graphics, prop: Prop): void {
+    const { groundY } = this.config;
+    const left = prop.x - prop.width / 2;
+    const top = groundY - prop.height;
+    g.fillStyle(COLOR_PAPER_SHADOW, 0.5);
+    g.fillEllipse(prop.x, groundY + 2, prop.width * 1.04, 9);
+    for (const at of [10, prop.width - 20]) {
+      g.fillStyle(COLOR_GRAPHITE, 1);
+      g.fillRect(left + at, groundY - 6, 10, 6);
+    }
+    g.fillStyle(COLOR_METAL, 1);
+    g.fillRect(left, top, prop.width, prop.height - 6);
+    SketchGraphics.sketchRect(g, left, top, prop.width, prop.height - 6, COLOR_MAIN_INK, 2.5, 141, 0.94, false);
+    SketchGraphics.sketchLine(g, left, top + 7, left + prop.width, top + 7, COLOR_MAIN_INK, 1.6, 143, 0.8, false);
+    const fan = { x: left + 34, y: top + 30 };
+    g.fillStyle(0xfdfbf4, 1);
+    g.fillCircle(fan.x, fan.y, 18);
+    SketchGraphics.sketchCircle(g, fan.x, fan.y, 18, COLOR_MAIN_INK, 2, 145, 0.9);
+    for (let i = 0; i < 4; i++) {
+      const angle = (i * Math.PI) / 2 + 0.5;
+      SketchGraphics.sketchLine(g, fan.x, fan.y, fan.x + Math.cos(angle) * 15, fan.y + Math.sin(angle) * 15, COLOR_MAIN_INK, 2.6, 147 + i, 0.8, false);
+    }
+    for (let y = top + 15; y < groundY - 12; y += 7) {
+      SketchGraphics.sketchLine(g, left + 64, y, left + prop.width - 10, y, COLOR_GRAPHITE, 1.6, y, 0.8, false);
+    }
+  }
+
+  /** Draws from the middle of a car's base, with distances up from the ground. */
+  private carPen(g: Phaser.GameObjects.Graphics, prop: Prop, shake: number) {
+    const { groundY } = this.config;
+    const at = (dx: number, up: number): { x: number; y: number } => ({ x: prop.x + dx + shake, y: groundY - up });
+    const line = (x1: number, up1: number, x2: number, up2: number, color = COLOR_MAIN_INK, width = 2): void => {
+      const from = at(x1, up1);
+      const to = at(x2, up2);
+      SketchGraphics.sketchLine(g, from.x, from.y, to.x, to.y, color, width, x1 * 0.3 + up1 + x2 * 0.1, 0.92, false);
+    };
+    const shape = (points: readonly (readonly [number, number])[], fill: number, width: number): void => {
+      const corners = points.map(([dx, up]) => at(dx, up));
+      g.fillStyle(fill, 1);
+      g.fillPoints(corners, true);
+      SketchGraphics.sketchPolyline(g, corners, COLOR_MAIN_INK, width, points[0][0], 0.94, true, false);
+    };
+    return { at, line, shape };
+  }
+
+  /** A low show car with a wing, big wheels, a paint job and a glow. It dents like any other car. */
+  private drawSportsCar(g: Phaser.GameObjects.Graphics, prop: Prop, shake: number): void {
+    const { at, line, shape } = this.carPen(g, prop, shake);
+    const [trunk, roof, hood] = prop.dents;
+    const look = prop.look ?? 'flames';
+    const paint = CAR_PAINT[look];
+    const roofSag = roof * DENT_PX;
+    const trunkSag = trunk * DENT_PX;
+    const hoodSag = hood * DENT_PX;
+    const shadow = at(0, 3);
+    g.fillStyle(CAR_GLOW[look] ?? COLOR_PAPER_SHADOW, 0.5);
+    g.fillEllipse(shadow.x, shadow.y, prop.width * 0.96, 26);
+
+    // The wing stands up off the trunk
+    line(-130, 52 - trunkSag, -136, 72 - trunkSag, COLOR_MAIN_INK, 3.4);
+    line(-112, 52 - trunkSag, -117, 72 - trunkSag, COLOR_MAIN_INK, 3.4);
+    shape([[-163, 76 - trunkSag], [-159, 83 - trunkSag], [-103, 77 - trunkSag], [-103, 71 - trunkSag]], paint, 2.4);
+
+    // A low cabin that slopes into the tail
+    shape(
+      [[-108, 50], [-72, 74], [-58, 80], [-38, 80 - roofSag * 0.7], [-22, 80 - roofSag], [0, 80 - roofSag * 0.6], [18, 79], [30, 75], [74, 48]],
+      paint, 2.7,
+    );
+    const windowTop = 73 - roofSag * 0.85;
+    shape([[-90, 51], [-64, 70], [-28, windowTop], [-28, 51]], 0x8fa3b8, 2);
+    shape([[-19, 51], [-19, windowTop], [22, 72], [57, 50]], 0x8fa3b8, 2);
+    line(-10, 55, 4, 68, 0xfdfbf4, 3);
+
+    // A long hood that drops to the nose
+    shape(
+      [
+        [-152, 18], [-157, 44], [-147, 54], [-124, 54 - trunkSag], [-100, 52], [60, 50], [84, 50 - hoodSag * 0.5], [106, 48 - hoodSag], [130, 41 - hoodSag * 0.3], [153, 29], [158, 14], [150, 11], [-146, 11],
+      ],
+      paint, 2.8,
+    );
+    this.drawCarArt(shape, look);
+    line(-19, 50, -15, 16, COLOR_MAIN_INK, 1.8);
+    line(54, 49, 48, 16, COLOR_MAIN_INK, 1.8);
+    line(-10, 41, 4, 41, COLOR_MAIN_INK, 3);
+    line(-62, 12, 66, 12, COLOR_MAIN_INK, 4);
+    line(140, 10, 164, 8 - hood, COLOR_MAIN_INK, 4.5);
+    line(-155, 41, -153, 34, COLOR_RED_PEN, 6);
+    line(-150, 14, -165, 14 - trunk, COLOR_GRAPHITE, 5);
+    shape([[124, 37], [142, 31], [147, 25], [128, 29]], hood >= 2 ? COLOR_GRAPHITE : 0xfff4c2, 1.8);
+
+    for (const dx of [-102, 98]) {
+      const wheel = at(dx, 21);
+      g.fillStyle(0x4b5563, 1);
+      g.fillCircle(wheel.x, wheel.y, 21);
+      SketchGraphics.sketchCircle(g, wheel.x, wheel.y, 21, COLOR_MAIN_INK, 2.8, 133 + dx, 0.94);
+      g.fillStyle(0xf3f4f6, 1);
+      g.fillCircle(wheel.x, wheel.y, 15);
+      SketchGraphics.sketchCircle(g, wheel.x, wheel.y, 15, COLOR_MAIN_INK, 1.7, 135 + dx, 0.9);
+      for (let spoke = 0; spoke < 5; spoke++) {
+        const angle = (spoke * Math.PI * 2) / 5 + 0.3;
+        line(dx, 21, dx + Math.cos(angle) * 14, 21 + Math.sin(angle) * 14, COLOR_MAIN_INK, 2.2);
+      }
+    }
+    this.drawCarDamage(line, prop, [[-86, 62, -66, 66], [-46, 60, -34, 70], [2, 62, 22, 58], [2, 62, -12, 54], [-46, 60, -60, 54], [2, 62, 10, 70], [-46, 60, -34, 53], [2, 62, 36, 64]]);
+  }
+
   private drawCarDamage(
     line: (x1: number, up1: number, x2: number, up2: number, color?: number, width?: number) => void,
-    trunk: number,
-    roof: number,
-    hood: number,
+    prop: Prop,
+    cracks: readonly (readonly [number, number, number, number])[],
   ): void {
     // Creases spread from the middle of each dent
-    for (const [x, up, dents] of [[-128, 64, trunk], [-18, 94, roof], [112, 57, hood]]) {
-      const low = up - dents * DENT_PX;
+    prop.tops.forEach(({ from, to, height }, part) => {
+      const x = (from + to) / 2;
+      const dents = prop.dents[part];
+      const low = height - dents * DENT_PX;
       for (let i = 0; i < dents; i++) {
         const side = i % 2 === 0 ? 1 : -1;
         line(x + side * (2 + i), low - 2, x + side * (13 + i * 4), low - 7 - i * 2, COLOR_MAIN_INK, 1.9);
       }
-    }
+    });
     // Then the glass goes
-    const cracks: readonly (readonly [number, number, number, number])[] = [
-      [-58, 74, -78, 80], [-58, 74, -40, 66], [18, 72, 2, 64], [18, 72, 36, 80],
-      [-58, 74, -70, 63], [-58, 74, -46, 82], [18, 72, 12, 82], [18, 72, 44, 64],
-    ];
+    const [, roof, hood] = prop.dents;
     for (const [x1, up1, x2, up2] of cracks.slice(0, roof * 2)) {
       line(x1, up1 - roof * 1.5, x2, up2 - roof * 1.5, COLOR_MAIN_INK, 1.5);
     }

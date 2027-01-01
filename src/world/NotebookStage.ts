@@ -15,7 +15,7 @@ const COLOR_BLUE_PEN = 0x1d3f7a;
 const COLOR_RED_PEN = 0xc63636;
 
 /** Outdoors away from the school, with only the far skyline behind. */
-const SKYLINE_PLACES: readonly PlaceId[] = ['sidewalk', 'empty_lot', 'construction'];
+const SKYLINE_PLACES: readonly PlaceId[] = ['sidewalk', 'empty_lot', 'construction', 'junkyard', 'car_meet', 'rooftop'];
 
 /**
  * Multi-layer parallax hand-drawn stage on plain paper.

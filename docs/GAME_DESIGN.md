@@ -51,7 +51,7 @@ The main mode (`career`), and the one the game opens in. The numbers and the ord
 - **Training**: after any fight the player can train for `3` rounds first, and then the next fight follows however it went. Street Fighting trains by boxing, and every other style has its own place (`src/world/trainingPlaces.ts`). Training once in a style unlocks its combination kicks for good. Training pays a third of the points.
 - **Opponents** use about 75% to 110% of the player's own power and know about as many moves, easiest first (`FIGHT_PLANS`). Fight 3 is against two at once, or three in Street Fighting from level 4. They take turns, and each has less health. Each failed try at a level makes its opponents slightly easier.
 
-- **Places** (`src/data/places.ts`): each level has a theme, and each of its fights has its own place. Level 1 is the **Schoolyard**: basketball court, school bathroom, hallway, bus stop, classroom. Level 2 is **The Streets**: sidewalk in front of brownstones, empty lot, graffiti tunnel, construction site, coffee shop. The theme's name shows in the menu, on the level's result and where a level is picked, never in the fight. Levels without a theme yet use the basketball court.
+- **Places** (`src/data/places.ts`): each level has a theme, and each of its fights has its own place. Level 1 is the **Schoolyard**: basketball court, school bathroom, hallway, bus stop, classroom. Level 2 is **The Streets**: sidewalk in front of brownstones, empty lot, graffiti tunnel, construction site, coffee shop. Level 3 is **Underground**: warehouse, junkyard, betting ring, car meet, rooftop. The theme's name shows in the menu, on the level's result and where a level is picked, never in the fight. Levels without a theme yet use the basketball court.
 
 **Points** (`POINTS`): each different move that lands cleanly in a round earns `1`, and a move from the latest set earns `2`. Repeating a move earns nothing more. `8` points fill one slot, about one a round. Points are always whole numbers. After every round they are spent on power or skill, and what is left carries over.
 
@@ -121,12 +121,12 @@ A style decides which move each press gives, how strong it is, and how the fight
 | Trash can | Yes | `24` |
 | Desk, café table | No | `14` |
 | Steel drum | Yes | `30` |
-| Tires, pallet of bricks | No | Never breaks |
-| Car | No | Never breaks, but dents |
+| Tires, pallet of bricks, air conditioner | No | Never breaks |
+| Car, sports car | No | Never breaks, but dents |
 
   Strikes break them, and so does a fighter who is knocked or thrown into one fast enough (`CRASH_PX_PER_STEP`). Some hold an item.
 - **Cars**: the trunk, roof and hood are each their own height to stand on. Fights on the ground walk past a car and leave it alone. Anyone who lands knocked down on it, or is finished with a ground move there, dents the part they are on, up to `MAX_DENTS` times. The roof caves in and the windows crack, and the hood crumples. Cars are mended each round. The computer jumps up after a player who stands on something, and comes back down after them.
-- **Places**: the court is part of the page (`NotebookStage` and `src/world/court.ts`, with a hoop at each end), and the others are in `src/world/schoolPlaces.ts` and `src/world/streetPlaces.ts`, drawn with `src/world/placePen.ts`. A layer of paper fades each place so the fighters stand out. The students in the bus windows cheer by swapping between two drawings.
+- **Places**: the court is part of the page (`NotebookStage` and `src/world/court.ts`, with a hoop at each end), and the others are in `src/world/schoolPlaces.ts`, `src/world/streetPlaces.ts` and `src/world/undergroundPlaces.ts`, drawn with `src/world/placePen.ts`. A layer of paper fades each place so the fighters stand out. The students in the bus windows cheer by swapping between two drawings.
 - **Motion (`NotebookStage`)**: outdoors the trees sway, the flags ripple and the clouds drift.
 
 ### 1.7 Full Avatar Customization & Stage-1 vs. Armored Silhouette
