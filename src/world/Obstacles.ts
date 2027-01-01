@@ -1,16 +1,6 @@
 import type Phaser from 'phaser';
 import { SketchGraphics } from '../rendering/SketchGraphics';
-import {
-  BENCH_HEIGHT,
-  BENCH_WIDTH,
-  BENCH_X,
-  CRATE_HEIGHT,
-  CRATE_MAX_HP,
-  CRATE_WIDTH,
-  CRATE_X,
-  type CrateHit,
-  type Obstacles,
-} from '../sim/Obstacles';
+import type { Obstacles, Prop, PropHit } from '../sim/Obstacles';
 import type { StageConfig } from '../types';
 
 interface InkSplinter {
@@ -28,7 +18,7 @@ interface InkSplinter {
   salt: number;
 }
 
-const CRATE_SHUDDER_MS = 150;
+const SHUDDER_MS = 150;
 
 // Notebook ink & warm wood-wash palette matching NotebookStage
 const COLOR_MAIN_INK = 0x182030;
@@ -38,15 +28,10 @@ const COLOR_GRAPHITE = 0x525a66;
 const COLOR_BENCH_WOOD = 0xead9b5;
 const COLOR_CRATE_WOOD = 0xe6d1a4;
 const COLOR_CRATE_TRIM = 0xd7be8a;
+const COLOR_METAL = 0xdfe3e6;
 const COLOR_PAPER_SHADOW = 0xd8cfc0;
 
-/**
- * Dynamic 2D notebook arena structures:
- * 1. Pass-through wooden schoolyard bench platform at x = -460 (jump onto or run past).
- * 2. Solid destructible reinforced wooden crate barrier at x = 460 (blocks ground movement,
- *    supports standing on top, cracks progressively under attack, and shatters into ink splinters
- *    while spawning a power-up item pickup).
- */
+/** Draws the things on a stage that fighters can stand on and break, and the splinters that fly. */
 export class ObstacleField {
   private readonly config: StageConfig;
   private readonly state: Obstacles;
@@ -121,10 +106,9 @@ export class ObstacleField {
       }
     }
 
-    const shudderActive =
-      this.state.crateHp > 0 &&
-      this.state.lastCrateHitMs >= 0 &&
-      timeMs - this.state.lastCrateHitMs < CRATE_SHUDDER_MS;
+    const shudderActive = this.state.props.some(
+      ({ hp, lastHitMs }) => hp > 0 && lastHitMs >= 0 && timeMs - lastHitMs < SHUDDER_MS,
+    );
 
     if (this.wasShuddering && !shudderActive) {
       this.dirty = true;
@@ -139,24 +123,18 @@ export class ObstacleField {
     this.render(timeMs);
   }
 
-  /** Throws splinters where a strike landed on the crate, or across all of it when it breaks. */
-  public showCrateHit(hit: CrateHit): void {
+  /** Throws splinters where a strike landed, or across all of it when it breaks. */
+  public showHit({ prop, x, y, pushDir, isBroken }: PropHit): void {
     this.dirty = true;
-    if (hit.drop) {
-      this.spawnSplinters(
-        CRATE_X,
-        this.config.groundY - CRATE_HEIGHT * 0.5,
-        15,
-        hit.pushDir,
-        true,
-      );
+    if (isBroken) {
+      this.spawnSplinters(prop.x, this.config.groundY - prop.height * 0.5, 15, pushDir, true);
     } else {
-      this.spawnSplinters(hit.x, hit.y, 4, hit.pushDir, false);
+      this.spawnSplinters(x, y, 4, pushDir, false);
     }
   }
 
   /**
-   * Redraws the repaired crate and clears transient splinters.
+   * Redraws everything mended and clears transient splinters.
    */
   public reset(): void {
     this.splinters = [];
@@ -220,24 +198,27 @@ export class ObstacleField {
   private render(timeMs: number): void {
     const g = this.graphics;
     g.clear();
-    if (this.state.isBare) {
-      return;
-    }
 
-    this.drawPassThroughBench(g, 31);
-
-    if (this.state.crateHp > 0) {
-      let shudderX = 0;
-      if (this.state.lastCrateHitMs >= 0) {
-        const sinceHit = timeMs - this.state.lastCrateHitMs;
-        if (sinceHit >= 0 && sinceHit < CRATE_SHUDDER_MS) {
-          const decay = 1 - sinceHit / CRATE_SHUDDER_MS;
-          shudderX = Math.sin(sinceHit * 0.14) * 4.5 * decay;
-        }
+    for (const prop of this.state.props) {
+      const shake = this.shudderX(prop, timeMs);
+      switch (prop.kind) {
+        case 'bench':
+          this.drawBench(g, prop, 31);
+          break;
+        case 'crate':
+          if (prop.hp > 0) {
+            this.drawCrate(g, prop, 137, shake);
+          } else {
+            this.drawRemnants(g, prop, 193);
+          }
+          break;
+        case 'bin':
+          this.drawBin(g, prop, shake);
+          break;
+        case 'desk':
+          this.drawDesk(g, prop, shake);
+          break;
       }
-      this.drawDestructibleCrate(g, 137, shudderX);
-    } else {
-      this.drawBrokenCrateRemnants(g, 193);
     }
 
     if (this.splinters.length > 0) {
@@ -245,25 +226,114 @@ export class ObstacleField {
     }
   }
 
+  private shudderX({ lastHitMs }: Prop, timeMs: number): number {
+    const sinceHit = timeMs - lastHitMs;
+    return lastHitMs >= 0 && sinceHit >= 0 && sinceHit < SHUDDER_MS
+      ? Math.sin(sinceHit * 0.14) * 4.5 * (1 - sinceHit / SHUDDER_MS)
+      : 0;
+  }
+
+  /** A metal trash can. It dents as it takes hits, and ends up flat on its side. */
+  private drawBin(g: Phaser.GameObjects.Graphics, prop: Prop, shake: number): void {
+    const { groundY } = this.config;
+    const { width, height } = prop;
+    const x = prop.x + shake;
+    if (prop.hp <= 0) {
+      g.fillStyle(COLOR_METAL, 1);
+      g.fillRect(x - 36, groundY - 17, 60, 17);
+      SketchGraphics.sketchRect(g, x - 36, groundY - 17, 60, 17, COLOR_MAIN_INK, 2, 61, 0.8, false);
+      for (const [dx, r] of [[36, 5], [46, 4], [-46, 5]]) {
+        SketchGraphics.sketchCircle(g, x + dx, groundY - r, r, COLOR_GRAPHITE, 1.5, dx, 0.8);
+      }
+      return;
+    }
+    const top = groundY - height;
+    const half = width / 2;
+    const damage = 1 - prop.hp / (prop.maxHp ?? 1);
+    const dent = damage * 11;
+    const outline = [
+      { x: x - half, y: top + 10 },
+      { x: x + half, y: top + 10 },
+      { x: x + half - dent, y: top + height * 0.5 },
+      { x: x + half - 6, y: groundY },
+      { x: x - half + 6, y: groundY },
+      { x: x - half + dent * 0.6, y: top + height * 0.6 },
+    ];
+    g.fillStyle(COLOR_PAPER_SHADOW, 0.5);
+    g.fillEllipse(x, groundY + 2, width * 1.1, 9);
+    g.fillStyle(COLOR_METAL, 1);
+    g.fillPoints(outline, true);
+    SketchGraphics.sketchPolyline(g, outline, COLOR_MAIN_INK, 2.3, 51, 0.92, true, false);
+    for (const offset of [-0.25, 0, 0.25]) {
+      SketchGraphics.sketchLine(
+        g, x + width * offset, top + 15, x + width * offset * 0.8, groundY - 5, COLOR_GRAPHITE, 1.4, 53 + offset * 8, 0.6, false,
+      );
+    }
+    // The lid, knocked askew by the first hit
+    const tilt = damage * 9;
+    SketchGraphics.sketchLine(g, x - half - 4, top + 9 - tilt, x + half + 4, top + 9 + tilt * 0.3, COLOR_MAIN_INK, 4, 57, 0.95, false);
+    SketchGraphics.sketchArc(g, x, top + 8 - tilt * 0.4, 8, Math.PI, Math.PI * 2, COLOR_MAIN_INK, 2, 59, 0.9);
+  }
+
+  /** A school desk, or what is left of it. */
+  private drawDesk(g: Phaser.GameObjects.Graphics, prop: Prop, shake: number): void {
+    const { groundY } = this.config;
+    const x = prop.x + shake;
+    const line = (x1: number, y1: number, x2: number, y2: number, color: number, width: number): void =>
+      SketchGraphics.sketchLine(g, x1, y1, x2, y2, color, width, prop.x + x1 * 0.3 + y2 * 0.7, 0.92, false);
+    if (prop.hp <= 0) {
+      // Both halves of the top in a V, with the legs beside them
+      line(x - 46, groundY - 15, x - 3, groundY - 2, COLOR_MAIN_INK, 5);
+      line(x + 46, groundY - 18, x + 4, groundY - 2, COLOR_MAIN_INK, 5);
+      line(x - 45, groundY - 15, x - 5, groundY - 3, COLOR_BENCH_WOOD, 2.4);
+      line(x + 45, groundY - 18, x + 6, groundY - 3, COLOR_BENCH_WOOD, 2.4);
+      line(x - 62, groundY - 2, x - 36, groundY - 5, COLOR_GRAPHITE, 2.4);
+      line(x + 34, groundY - 4, x + 64, groundY - 2, COLOR_GRAPHITE, 2.4);
+      return;
+    }
+    const top = groundY - prop.height;
+    const left = x - prop.width / 2;
+    g.fillStyle(COLOR_PAPER_SHADOW, 0.45);
+    g.fillEllipse(x, groundY + 2, prop.width, 8);
+    // Legs and the shelf for books
+    line(left + 12, top + 9, left + 5, groundY, COLOR_MAIN_INK, 2.5);
+    line(left + prop.width - 12, top + 9, left + prop.width - 5, groundY, COLOR_MAIN_INK, 2.5);
+    line(left + 9, groundY - 16, left + prop.width - 9, groundY - 16, COLOR_GRAPHITE, 1.8);
+    g.fillStyle(COLOR_CRATE_TRIM, 0.7);
+    g.fillRect(left + 14, top + 9, prop.width - 28, 12);
+    SketchGraphics.sketchRect(g, left + 14, top + 9, prop.width - 28, 12, COLOR_GRAPHITE, 1.4, 71, 0.8, false);
+    g.fillStyle(COLOR_BENCH_WOOD, 1);
+    g.fillRect(left, top, prop.width, 9);
+    SketchGraphics.sketchRect(g, left, top, prop.width, 9, COLOR_MAIN_INK, 2.3, 73, 0.95, false);
+    if (prop.hp < (prop.maxHp ?? 0)) {
+      SketchGraphics.sketchPolyline(
+        g,
+        [{ x: x - 8, y: top }, { x: x + 3, y: top + 5 }, { x: x - 2, y: top + 11 }, { x: x + 7, y: top + 20 }],
+        COLOR_RED_PEN, 2, 79, 0.9, false, false,
+      );
+    }
+  }
+
   /**
-   * Sketched wooden schoolyard bench / courtyard desk at x = -460 (pass-through platform).
+   * Sketched wooden bench. Fighters can walk past it.
    */
-  private drawPassThroughBench(g: Phaser.GameObjects.Graphics, seed: number): void {
+  private drawBench(g: Phaser.GameObjects.Graphics, prop: Prop, seed: number): void {
+    const { x: benchX, width: benchWidth } = prop;
     const groundY = this.config.groundY;
-    const left = BENCH_X - BENCH_WIDTH * 0.5;
-    const right = BENCH_X + BENCH_WIDTH * 0.5;
-    const topY = groundY - BENCH_HEIGHT;
+    const left = benchX - benchWidth * 0.5;
+    const right = benchX + benchWidth * 0.5;
+    const topY = groundY - prop.height;
     const plankH = 12;
 
     // Ground contact shadow beneath bench legs
     g.fillStyle(COLOR_PAPER_SHADOW, 0.45);
-    g.fillEllipse(BENCH_X, groundY + 2, BENCH_WIDTH * 0.96, 9);
+    g.fillEllipse(benchX, groundY + 2, benchWidth * 0.96, 9);
 
     // Backrest slat floating slightly behind seat so players clearly read it as a schoolyard bench
     const backrestH = 13;
     const backrestTopY = topY - 26;
     const backLeft = left + 10;
-    const backW = BENCH_WIDTH - 20;
+    const backW = benchWidth - 20;
 
     // Iron backrest support uprights (faint blue-gray pen behind fighters)
     const postLeftX = left + 26;
@@ -391,7 +461,7 @@ export class ObstacleField {
       g,
       postLeftX + 4,
       stretcherY,
-      BENCH_X - 18,
+      benchX - 18,
       topY + plankH,
       COLOR_BLUE_PEN,
       1.4,
@@ -403,7 +473,7 @@ export class ObstacleField {
       g,
       postRightX - 4,
       stretcherY,
-      BENCH_X + 18,
+      benchX + 18,
       topY + plankH,
       COLOR_BLUE_PEN,
       1.4,
@@ -414,12 +484,12 @@ export class ObstacleField {
 
     // Thick jumpable top wooden seat plank at topY = config.groundY - 58
     g.fillStyle(COLOR_BENCH_WOOD, 0.94);
-    g.fillRect(left, topY, BENCH_WIDTH, plankH);
+    g.fillRect(left, topY, benchWidth, plankH);
     SketchGraphics.sketchHatchRect(
       g,
       left + 3,
       topY + 2,
-      BENCH_WIDTH - 6,
+      benchWidth - 6,
       plankH - 3,
       11,
       COLOR_BLUE_PEN,
@@ -431,7 +501,7 @@ export class ObstacleField {
       g,
       left,
       topY,
-      BENCH_WIDTH,
+      benchWidth,
       plankH,
       COLOR_MAIN_INK,
       2.4,
@@ -445,7 +515,7 @@ export class ObstacleField {
       g,
       left + 10,
       topY + 5,
-      BENCH_X - 12,
+      benchX - 12,
       topY + 5,
       COLOR_MAIN_INK,
       1.05,
@@ -455,7 +525,7 @@ export class ObstacleField {
     );
     SketchGraphics.sketchLine(
       g,
-      BENCH_X + 16,
+      benchX + 16,
       topY + 7,
       right - 12,
       topY + 6,
@@ -473,44 +543,46 @@ export class ObstacleField {
   }
 
   /**
-   * Sketched reinforced wooden defense crate at x = 460 with progressive damage cracks.
+   * Sketched reinforced wooden crate with progressive damage cracks.
    */
-  private drawDestructibleCrate(
+  private drawCrate(
     g: Phaser.GameObjects.Graphics,
+    prop: Prop,
     seed: number,
     shudderX: number,
   ): void {
     const groundY = this.config.groundY;
-    const cx = CRATE_X + shudderX;
-    const left = cx - CRATE_WIDTH * 0.5;
-    const right = cx + CRATE_WIDTH * 0.5;
-    const topY = groundY - CRATE_HEIGHT;
+    const { width: crateWidth, height: crateHeight } = prop;
+    const cx = prop.x + shudderX;
+    const left = cx - crateWidth * 0.5;
+    const right = cx + crateWidth * 0.5;
+    const topY = groundY - crateHeight;
     const frameInset = 10;
 
-    const hpRatio = Math.max(0, Math.min(1, this.state.crateHp / CRATE_MAX_HP));
+    const hpRatio = Math.max(0, Math.min(1, prop.hp / (prop.maxHp ?? 1)));
     const damageRatio = 1 - hpRatio;
 
     // Ground shadow
     g.fillStyle(COLOR_PAPER_SHADOW, 0.55);
-    g.fillEllipse(cx, groundY + 2, CRATE_WIDTH * 1.08, 10);
+    g.fillEllipse(cx, groundY + 2, crateWidth * 1.08, 10);
 
     // Warm wooden crate fill + interior slat shading
     g.fillStyle(COLOR_CRATE_WOOD, 0.94);
-    g.fillRect(left, topY, CRATE_WIDTH, CRATE_HEIGHT);
+    g.fillRect(left, topY, crateWidth, crateHeight);
 
     // Outer perimeter border frame fill tint
     g.fillStyle(COLOR_CRATE_TRIM, 0.65);
-    g.fillRect(left, topY, CRATE_WIDTH, frameInset);
-    g.fillRect(left, groundY - frameInset, CRATE_WIDTH, frameInset);
-    g.fillRect(left, topY + frameInset, frameInset, CRATE_HEIGHT - frameInset * 2);
-    g.fillRect(right - frameInset, topY + frameInset, frameInset, CRATE_HEIGHT - frameInset * 2);
+    g.fillRect(left, topY, crateWidth, frameInset);
+    g.fillRect(left, groundY - frameInset, crateWidth, frameInset);
+    g.fillRect(left, topY + frameInset, frameInset, crateHeight - frameInset * 2);
+    g.fillRect(right - frameInset, topY + frameInset, frameInset, crateHeight - frameInset * 2);
 
     SketchGraphics.sketchHatchRect(
       g,
       left + frameInset,
       topY + frameInset,
-      CRATE_WIDTH - frameInset * 2,
-      CRATE_HEIGHT - frameInset * 2,
+      crateWidth - frameInset * 2,
+      crateHeight - frameInset * 2,
       10,
       COLOR_BLUE_PEN,
       0.95,
@@ -522,7 +594,7 @@ export class ObstacleField {
     const innerLeft = left + frameInset;
     const innerRight = right - frameInset;
     for (let s = 1; s <= 2; s++) {
-      const sy = topY + frameInset + ((CRATE_HEIGHT - frameInset * 2) * s) / 3;
+      const sy = topY + frameInset + ((crateHeight - frameInset * 2) * s) / 3;
       SketchGraphics.sketchLine(
         g,
         innerLeft,
@@ -568,8 +640,8 @@ export class ObstacleField {
       g,
       innerLeft,
       topY + frameInset,
-      CRATE_WIDTH - frameInset * 2,
-      CRATE_HEIGHT - frameInset * 2,
+      crateWidth - frameInset * 2,
+      crateHeight - frameInset * 2,
       COLOR_MAIN_INK,
       1.6,
       seed + 29,
@@ -580,8 +652,8 @@ export class ObstacleField {
       g,
       left,
       topY,
-      CRATE_WIDTH,
-      CRATE_HEIGHT,
+      crateWidth,
+      crateHeight,
       COLOR_MAIN_INK,
       2.5,
       seed + 35,
@@ -603,7 +675,7 @@ export class ObstacleField {
 
     // Progressive hand-drawn damage cracks as HP drops
     if (damageRatio > 0.05) {
-      const midY = topY + CRATE_HEIGHT * 0.5;
+      const midY = topY + crateHeight * 0.5;
 
       // Stage 1 cracks (any damage taken: 1..29 HP)
       SketchGraphics.sketchPolyline(
@@ -715,13 +787,13 @@ export class ObstacleField {
   /**
    * Subtle broken plank stubs on the floor where the shattered crate stood.
    */
-  private drawBrokenCrateRemnants(g: Phaser.GameObjects.Graphics, seed: number): void {
+  private drawRemnants(g: Phaser.GameObjects.Graphics, { x }: Prop, seed: number): void {
     const groundY = this.config.groundY;
     SketchGraphics.sketchLine(
       g,
-      CRATE_X - 28,
+      x - 28,
       groundY - 2,
-      CRATE_X - 9,
+      x - 9,
       groundY - 6,
       COLOR_GRAPHITE,
       2.0,
@@ -731,9 +803,9 @@ export class ObstacleField {
     );
     SketchGraphics.sketchLine(
       g,
-      CRATE_X + 7,
+      x + 7,
       groundY - 5,
-      CRATE_X + 27,
+      x + 27,
       groundY - 1,
       COLOR_GRAPHITE,
       2.0,

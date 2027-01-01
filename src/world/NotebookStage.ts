@@ -1,191 +1,18 @@
 import type Phaser from 'phaser';
 import { SketchGraphics } from '../rendering/SketchGraphics';
+import type { PlaceId } from '../data/places';
 import type { StageConfig } from '../types';
-
-type GlyphSegment = readonly [number, number, number, number];
-
-const GLYPH_STROKES: Readonly<Record<string, ReadonlyArray<GlyphSegment>>> = {
-  A: [
-    [0, 1, 0.5, 0],
-    [0.5, 0, 1, 1],
-    [0.2, 0.62, 0.8, 0.62],
-  ],
-  B: [
-    [0.08, 0, 0.08, 1],
-    [0.08, 0, 0.78, 0.08],
-    [0.78, 0.08, 0.82, 0.44],
-    [0.82, 0.44, 0.08, 0.5],
-    [0.08, 0.5, 0.88, 0.58],
-    [0.88, 0.58, 0.86, 0.92],
-    [0.86, 0.92, 0.08, 1],
-  ],
-  C: [
-    [0.92, 0.16, 0.28, 0.04],
-    [0.28, 0.04, 0.06, 0.5],
-    [0.06, 0.5, 0.28, 0.96],
-    [0.28, 0.96, 0.92, 0.84],
-  ],
-  E: [
-    [0.1, 0, 0.1, 1],
-    [0.1, 0, 0.9, 0],
-    [0.1, 0.5, 0.76, 0.5],
-    [0.1, 1, 0.92, 1],
-  ],
-  G: [
-    [0.9, 0.16, 0.26, 0.04],
-    [0.26, 0.04, 0.06, 0.5],
-    [0.06, 0.5, 0.26, 0.96],
-    [0.26, 0.96, 0.9, 0.88],
-    [0.9, 0.88, 0.9, 0.52],
-    [0.52, 0.52, 0.94, 0.52],
-  ],
-  H: [
-    [0.1, 0, 0.1, 1],
-    [0.9, 0, 0.9, 1],
-    [0.1, 0.5, 0.9, 0.5],
-  ],
-  I: [
-    [0.18, 0, 0.82, 0],
-    [0.5, 0, 0.5, 1],
-    [0.18, 1, 0.82, 1],
-  ],
-  K: [
-    [0.1, 0, 0.1, 1],
-    [0.88, 0, 0.14, 0.52],
-    [0.26, 0.44, 0.92, 1],
-  ],
-  L: [
-    [0.12, 0, 0.12, 1],
-    [0.12, 1, 0.92, 1],
-  ],
-  M: [
-    [0.06, 1, 0.1, 0],
-    [0.1, 0, 0.5, 0.62],
-    [0.5, 0.62, 0.9, 0],
-    [0.9, 0, 0.94, 1],
-  ],
-  N: [
-    [0.1, 1, 0.1, 0],
-    [0.1, 0, 0.9, 1],
-    [0.9, 1, 0.9, 0],
-  ],
-  P: [
-    [0.1, 0, 0.1, 1],
-    [0.1, 0, 0.84, 0.08],
-    [0.84, 0.08, 0.86, 0.46],
-    [0.86, 0.46, 0.1, 0.54],
-  ],
-  R: [
-    [0.1, 0, 0.1, 1],
-    [0.1, 0, 0.84, 0.08],
-    [0.84, 0.08, 0.84, 0.45],
-    [0.84, 0.45, 0.1, 0.52],
-    [0.44, 0.5, 0.92, 1],
-  ],
-  S: [
-    [0.88, 0.14, 0.22, 0.04],
-    [0.22, 0.04, 0.1, 0.42],
-    [0.1, 0.42, 0.88, 0.58],
-    [0.88, 0.58, 0.82, 0.94],
-    [0.82, 0.94, 0.1, 0.88],
-  ],
-  W: [
-    [0.04, 0, 0.24, 1],
-    [0.24, 1, 0.5, 0.38],
-    [0.5, 0.38, 0.76, 1],
-    [0.76, 1, 0.96, 0],
-  ],
-  X: [
-    [0.08, 0, 0.92, 1],
-    [0.92, 0, 0.08, 1],
-  ],
-  Y: [
-    [0.08, 0, 0.5, 0.52],
-    [0.92, 0, 0.5, 0.52],
-    [0.5, 0.52, 0.5, 1],
-  ],
-  '0': [
-    [0.22, 0.04, 0.78, 0.04],
-    [0.78, 0.04, 0.9, 0.5],
-    [0.9, 0.5, 0.78, 0.96],
-    [0.78, 0.96, 0.22, 0.96],
-    [0.22, 0.96, 0.1, 0.5],
-    [0.1, 0.5, 0.22, 0.04],
-  ],
-  '1': [
-    [0.22, 0.22, 0.52, 0],
-    [0.52, 0, 0.52, 1],
-    [0.2, 1, 0.84, 1],
-  ],
-  '2': [
-    [0.12, 0.22, 0.52, 0.02],
-    [0.52, 0.02, 0.88, 0.24],
-    [0.88, 0.24, 0.1, 1],
-    [0.1, 1, 0.92, 1],
-  ],
-  '3': [
-    [0.14, 0.12, 0.84, 0.06],
-    [0.84, 0.06, 0.78, 0.48],
-    [0.34, 0.48, 0.88, 0.54],
-    [0.88, 0.54, 0.82, 0.94],
-    [0.82, 0.94, 0.12, 0.9],
-  ],
-  '6': [
-    [0.82, 0.08, 0.24, 0.12],
-    [0.24, 0.12, 0.1, 0.88],
-    [0.1, 0.88, 0.82, 0.94],
-    [0.82, 0.94, 0.86, 0.56],
-    [0.86, 0.56, 0.14, 0.52],
-  ],
-  '7': [
-    [0.1, 0.04, 0.92, 0.04],
-    [0.92, 0.04, 0.34, 1],
-  ],
-  '9': [
-    [0.86, 0.48, 0.14, 0.46],
-    [0.14, 0.46, 0.16, 0.06],
-    [0.16, 0.06, 0.86, 0.08],
-    [0.86, 0.08, 0.76, 1],
-  ],
-  '+': [
-    [0.5, 0.2, 0.5, 0.8],
-    [0.16, 0.5, 0.84, 0.5],
-  ],
-  '-': [[0.18, 0.5, 0.82, 0.5]],
-  '=': [
-    [0.15, 0.36, 0.85, 0.36],
-    [0.15, 0.66, 0.85, 0.66],
-  ],
-  ':': [
-    [0.45, 0.26, 0.55, 0.34],
-    [0.45, 0.68, 0.55, 0.76],
-  ],
-  '!': [
-    [0.5, 0, 0.48, 0.7],
-    [0.46, 0.88, 0.54, 0.98],
-  ],
-  '²': [
-    [0.15, 0.1, 0.65, 0.02],
-    [0.65, 0.02, 0.72, 0.24],
-    [0.72, 0.24, 0.12, 0.48],
-    [0.12, 0.48, 0.78, 0.48],
-  ],
-};
+import { drawCourtEnds } from './court';
 
 // Plain warm paper & pen colors
 const COLOR_PAPER = 0xf6f2e7;
 const COLOR_PAPER_SHADOW = 0xe9e2d0;
-const COLOR_SMUDGE = 0x8f8b82;
 const COLOR_GRAPHITE_FAINT = 0x606670;
 const COLOR_MID_INK = 0x323f54;
 const COLOR_MID_BLUE = 0x2b4570;
 const COLOR_MAIN_INK = 0x182030;
 const COLOR_BLUE_PEN = 0x1d3f7a;
 const COLOR_RED_PEN = 0xc63636;
-const COLOR_RULER_FILL = 0xead9a7;
-const COLOR_BOOK_BLUE = 0xc9d7ea;
-const COLOR_BOOK_RED = 0xead0cc;
-const COLOR_BOOK_GREEN = 0xcfe0cc;
 
 /**
  * Multi-layer parallax hand-drawn stage on plain paper.
@@ -195,6 +22,7 @@ const COLOR_BOOK_GREEN = 0xcfe0cc;
 export class NotebookStage {
   private readonly scene: Phaser.Scene;
   private readonly config: StageConfig;
+  private readonly place: PlaceId;
   private readonly layer0Paper: Phaser.GameObjects.Graphics;
   private readonly layer1Distant: Phaser.GameObjects.Graphics;
   private readonly layer2Midground: Phaser.GameObjects.Graphics;
@@ -214,8 +42,9 @@ export class NotebookStage {
 
   private destroyed: boolean;
 
-  public constructor(scene: Phaser.Scene, config: StageConfig) {
+  public constructor(scene: Phaser.Scene, config: StageConfig, place: PlaceId = 'court') {
     this.scene = scene;
+    this.place = place;
     this.config = {
       worldLeft: config.worldLeft,
       worldRight: config.worldRight,
@@ -286,8 +115,11 @@ export class NotebookStage {
   private renderStaticLayers(): void {
     const staticSeed = 0;
     this.renderLayer0Paper();
-    this.renderLayer1Distant(staticSeed);
-    this.renderLayer2Midground(staticSeed);
+    // Indoors the walls hide everything further away
+    if (this.place === 'court' || this.place === 'bus_stop') {
+      this.renderLayer1Distant(staticSeed);
+      this.renderLayer2Midground(staticSeed);
+    }
     this.renderLayer3Arena(staticSeed);
     this.renderLayer4Foreground();
   }
@@ -317,7 +149,7 @@ export class NotebookStage {
 
   /**
    * Layer 0 (scrollFactor 0.05, depth 0):
-   * Plain warm paper #f6f2e7 with subtle erased pencil smudges.
+   * Plain warm paper #f6f2e7.
    */
   private renderLayer0Paper(): void {
     const g = this.layer0Paper;
@@ -332,31 +164,11 @@ export class NotebookStage {
     // Warm paper fill spanning full bounds
     g.fillStyle(COLOR_PAPER, 1);
     g.fillRect(left, top, right - left, bottom - top);
-
-    // Subtle erased graphite smudges where homework was rubbed out
-    const smudgeSpots: ReadonlyArray<readonly [number, number, number, number]> = [
-      [-320, -280, 110, 26],
-      [210, -210, 130, 32],
-      [-80, -90, 150, 28],
-      [390, -110, 95, 24],
-      [-430, 40, 105, 22],
-      [140, 75, 125, 25],
-    ];
-    for (let i = 0; i < smudgeSpots.length; i++) {
-      const [ox, oy, rx, ry] = smudgeSpots[i];
-      const sx = this.toLayerX(this.stageCenterX + ox, f);
-      const sy = this.toLayerY(this.config.groundY + oy, f);
-      g.fillStyle(COLOR_SMUDGE, 0.065);
-      g.fillEllipse(sx, sy, rx * 2, ry * 2);
-      g.fillStyle(COLOR_PAPER_SHADOW, 0.25);
-      g.fillEllipse(sx + 14, sy - 4, rx * 1.4, ry * 1.3);
-    }
   }
 
   /**
    * Layer 1 (scrollFactor 0.2, depth 2):
-   * Faint graphite distant classroom/rooftop skyline doodles, sketched wall clock
-   * stuck at 2:59, paper airplanes, clouds, and crossed-out algebra/geometry scribbles.
+   * Faint graphite skyline of school and town rooftops, with clouds.
    */
   private renderLayer1Distant(boilSeed: number): void {
     const g = this.layer1Distant;
@@ -513,102 +325,6 @@ export class NotebookStage {
       }
     }
 
-    // Sketched classroom wall clock stuck painfully at 2:59!
-    const clockX = centerLX + 280;
-    const clockY = this.toLayerY(this.config.groundY - 355, f);
-    const clockR = 54;
-    SketchGraphics.sketchCircle(g, clockX, clockY, clockR, COLOR_GRAPHITE_FAINT, 1.9, boilSeed + 401, 0.42);
-    SketchGraphics.sketchCircle(g, clockX, clockY, clockR + 5, COLOR_GRAPHITE_FAINT, 1.1, boilSeed + 403, 0.28);
-
-    // 12 hour ticks around clock face
-    for (let tick = 0; tick < 12; tick++) {
-      const ang = (tick * Math.PI) / 6 - Math.PI * 0.5;
-      const inner = tick % 3 === 0 ? clockR - 12 : clockR - 7;
-      SketchGraphics.sketchLine(
-        g,
-        clockX + Math.cos(ang) * inner,
-        clockY + Math.sin(ang) * inner,
-        clockX + Math.cos(ang) * (clockR - 2),
-        clockY + Math.sin(ang) * (clockR - 2),
-        COLOR_GRAPHITE_FAINT,
-        tick % 3 === 0 ? 1.5 : 1.0,
-        boilSeed + 410 + tick,
-        0.38,
-        false,
-      );
-    }
-
-    // Clock numerals 12, 3, 6, 9
-    this.drawSketchText(g, '12', clockX - 9, clockY - clockR + 15, 7, 10, COLOR_GRAPHITE_FAINT, 1.2, boilSeed + 430, 0.38);
-    this.drawSketchText(g, '3', clockX + clockR - 21, clockY - 5, 7, 10, COLOR_GRAPHITE_FAINT, 1.2, boilSeed + 432, 0.38);
-    this.drawSketchText(g, '6', clockX - 4, clockY + clockR - 24, 7, 10, COLOR_GRAPHITE_FAINT, 1.2, boilSeed + 434, 0.38);
-    this.drawSketchText(g, '9', clockX - clockR + 14, clockY - 5, 7, 10, COLOR_GRAPHITE_FAINT, 1.2, boilSeed + 436, 0.38);
-
-    // Hour hand just shy of 3 o'clock, minute hand stuck right at :59 (just left of 12)
-    const hourAngle = -0.04;
-    const minAngle = -Math.PI * 0.5 - 0.11;
-    SketchGraphics.sketchLine(
-      g,
-      clockX,
-      clockY,
-      clockX + Math.cos(hourAngle) * (clockR * 0.52),
-      clockY + Math.sin(hourAngle) * (clockR * 0.52),
-      COLOR_MAIN_INK,
-      2.3,
-      boilSeed + 440,
-      0.46,
-      true,
-    );
-    SketchGraphics.sketchLine(
-      g,
-      clockX,
-      clockY,
-      clockX + Math.cos(minAngle) * (clockR * 0.78),
-      clockY + Math.sin(minAngle) * (clockR * 0.78),
-      COLOR_MAIN_INK,
-      1.7,
-      boilSeed + 442,
-      0.46,
-      true,
-    );
-    // Tiny quiver ticks & "2:59!" margin note beside clock
-    SketchGraphics.sketchArc(
-      g,
-      clockX,
-      clockY,
-      clockR + 12,
-      -Math.PI * 0.65,
-      -Math.PI * 0.35,
-      COLOR_RED_PEN,
-      1.2,
-      boilSeed + 445,
-      0.34,
-    );
-    this.drawSketchText(
-      g,
-      '2:59!',
-      clockX + clockR + 14,
-      clockY - 12,
-      8,
-      12,
-      COLOR_RED_PEN,
-      1.25,
-      boilSeed + 448,
-      0.38,
-    );
-    this.drawSketchText(
-      g,
-      'BELL 3:00',
-      clockX + clockR + 14,
-      clockY + 6,
-      6.5,
-      9.5,
-      COLOR_GRAPHITE_FAINT,
-      1.05,
-      boilSeed + 450,
-      0.32,
-    );
-
     // Sketched puffy notebook clouds sitting statically on the page
     const cloudCoords: ReadonlyArray<readonly [number, number, number]> = [
       [-1050, -390, 1.1],
@@ -627,116 +343,6 @@ export class NotebookStage {
         boilSeed + 500 + i * 17,
       );
     }
-
-    // Folded paper airplane doodles drawn statically on the page with dashed loop trails
-    const airplaneDefs: ReadonlyArray<readonly [number, number, number, number]> = [
-      [-260, -310, 0.16, 1.0],
-      [95, -430, -0.22, 0.85],
-      [740, -305, -0.88, 0.95],
-    ];
-    for (let i = 0; i < airplaneDefs.length; i++) {
-      const [axOff, ayOff, baseAngle, scale] = airplaneDefs[i];
-      this.drawPaperAirplane(
-        g,
-        centerLX + axOff,
-        this.toLayerY(this.config.groundY + ayOff, f),
-        baseAngle,
-        scale,
-        boilSeed + 601 + i * 18,
-      );
-    }
-
-    // Crossed-out algebra & geometry margin scribbles!
-    const algX = centerLX - 435;
-    const algY = this.toLayerY(this.config.groundY - 355, f);
-    this.drawSketchText(g, '2X+7=19', algX, algY, 9, 13, COLOR_GRAPHITE_FAINT, 1.2, boilSeed + 701, 0.36);
-    this.drawSketchText(g, '2X=12', algX + 8, algY + 21, 9, 13, COLOR_GRAPHITE_FAINT, 1.2, boilSeed + 705, 0.34);
-    this.drawSketchText(g, 'X=6', algX + 16, algY + 42, 9, 13, COLOR_GRAPHITE_FAINT, 1.2, boilSeed + 709, 0.34);
-    // Impatient diagonal scratch-out lines over the algebra homework
-    for (let s = 0; s < 5; s++) {
-      SketchGraphics.sketchLine(
-        g,
-        algX - 8,
-        algY + s * 13,
-        algX + 92,
-        algY + 8 + s * 12,
-        COLOR_GRAPHITE_FAINT,
-        1.35,
-        boilSeed + 720 + s * 3.1,
-        0.38,
-        false,
-      );
-    }
-
-    // Crossed-out right-triangle geometry diagram & A²+B²=C² on right sky margin
-    const geoX = centerLX + 485;
-    const geoY = this.toLayerY(this.config.groundY - 330, f);
-    SketchGraphics.sketchPolyline(
-      g,
-      [
-        { x: geoX, y: geoY },
-        { x: geoX, y: geoY - 54 },
-        { x: geoX + 74, y: geoY },
-      ],
-      COLOR_GRAPHITE_FAINT,
-      1.3,
-      boilSeed + 750,
-      0.35,
-      true,
-      false,
-    );
-    // Right-angle corner square
-    SketchGraphics.sketchPolyline(
-      g,
-      [
-        { x: geoX, y: geoY - 11 },
-        { x: geoX + 11, y: geoY - 11 },
-        { x: geoX + 11, y: geoY },
-      ],
-      COLOR_GRAPHITE_FAINT,
-      1.0,
-      boilSeed + 755,
-      0.32,
-      false,
-      false,
-    );
-    this.drawSketchText(
-      g,
-      'A²+B²=C²',
-      geoX - 6,
-      geoY + 10,
-      8.5,
-      12,
-      COLOR_GRAPHITE_FAINT,
-      1.15,
-      boilSeed + 760,
-      0.35,
-    );
-    // Cross-out X over the geometry problem
-    SketchGraphics.sketchLine(
-      g,
-      geoX - 12,
-      geoY - 58,
-      geoX + 96,
-      geoY + 26,
-      COLOR_RED_PEN,
-      1.35,
-      boilSeed + 770,
-      0.32,
-      false,
-    );
-    SketchGraphics.sketchLine(
-      g,
-      geoX + 92,
-      geoY - 54,
-      geoX - 10,
-      geoY + 24,
-      COLOR_RED_PEN,
-      1.35,
-      boilSeed + 773,
-      0.32,
-      false,
-    );
   }
 
   /**
@@ -819,7 +425,7 @@ export class NotebookStage {
   /**
    * Layer 3 (scrollFactor 1.0, depth 10):
    * Bold double-inked ground line at config.groundY with a slim, subtle 22px diagonal
-   * cross-hatch band, distance tick marks, and sketched boundary barriers at worldLeft and worldRight.
+   * cross-hatch band, and on the court a basketball hoop at each end.
    */
   private renderLayer3Arena(boilSeed: number): void {
     const g = this.layer3Arena;
@@ -916,47 +522,23 @@ export class NotebookStage {
     }
     g.strokePath();
 
-    // Arena distance tick marks & center-stage duel marker (within 22px band)
     const centerArenaX = this.stageCenterX;
-    for (let offset = 0; offset <= arenaWidth * 0.5 - 20; offset += 50) {
-      const isMajor = offset % 100 === 0;
-      const tickH = offset === 0 ? 18 : isMajor ? 12 : 7;
-      const positions = offset === 0 ? [centerArenaX] : [centerArenaX - offset, centerArenaX + offset];
-
-      for (let p = 0; p < positions.length; p++) {
-        const tx = positions[p];
-        SketchGraphics.sketchLine(
-          g,
-          tx,
-          groundY - (offset === 0 ? 6 : 2),
-          tx,
-          groundY + tickH,
-          offset === 0 ? COLOR_RED_PEN : COLOR_MAIN_INK,
-          offset === 0 ? 2.4 : isMajor ? 1.8 : 1.1,
-          boilSeed + 1500 + offset + p,
-          offset === 0 ? 0.82 : 0.58,
-          false,
-        );
-      }
+    if (this.place === 'court') {
+      // Center-stage chalk/ink ring marker at stageCenterX
+      SketchGraphics.sketchArc(
+        g,
+        centerArenaX,
+        groundY + 1,
+        24,
+        Math.PI * 1.06,
+        Math.PI * 1.94,
+        COLOR_RED_PEN,
+        1.6,
+        boilSeed + 1599,
+        0.55,
+      );
+      drawCourtEnds(g, worldLeft, worldRight, groundY);
     }
-
-    // Center-stage chalk/ink ring marker at stageCenterX
-    SketchGraphics.sketchArc(
-      g,
-      centerArenaX,
-      groundY + 1,
-      24,
-      Math.PI * 1.06,
-      Math.PI * 1.94,
-      COLOR_RED_PEN,
-      1.6,
-      boilSeed + 1599,
-      0.55,
-    );
-
-    // Sketched boundary barricades at config.worldLeft and config.worldRight
-    this.drawBoundaryBarrier(g, worldLeft, groundY, 'left', boilSeed + 1610);
-    this.drawBoundaryBarrier(g, worldRight, groundY, 'right', boilSeed + 1710);
   }
 
   /**
@@ -1023,82 +605,6 @@ export class NotebookStage {
       seed + 6,
       0.32,
     );
-  }
-
-  private drawPaperAirplane(
-    g: Phaser.GameObjects.Graphics,
-    x: number,
-    y: number,
-    angle: number,
-    scale: number,
-    seed: number,
-  ): void {
-    const cos = Math.cos(angle) * scale;
-    const sin = Math.sin(angle) * scale;
-    const rot = (lx: number, ly: number): { x: number; y: number } => ({
-      x: x + lx * cos - ly * sin,
-      y: y + lx * sin + ly * cos,
-    });
-
-    const nose = rot(34, 0);
-    const leftWing = rot(-24, -15);
-    const rightWing = rot(-18, 14);
-    const foldTop = rot(-19, -2);
-    const keelBottom = rot(-14, 9);
-
-    SketchGraphics.sketchPolyline(
-      g,
-      [leftWing, nose, rightWing, foldTop, leftWing],
-      COLOR_BLUE_PEN,
-      1.35,
-      seed,
-      0.42,
-      false,
-      true,
-    );
-    SketchGraphics.sketchLine(g, nose.x, nose.y, foldTop.x, foldTop.y, COLOR_BLUE_PEN, 1.15, seed + 5, 0.38, false);
-    SketchGraphics.sketchLine(
-      g,
-      foldTop.x,
-      foldTop.y,
-      keelBottom.x,
-      keelBottom.y,
-      COLOR_BLUE_PEN,
-      1.15,
-      seed + 7,
-      0.38,
-      false,
-    );
-    SketchGraphics.sketchLine(
-      g,
-      keelBottom.x,
-      keelBottom.y,
-      nose.x,
-      nose.y,
-      COLOR_BLUE_PEN,
-      1.05,
-      seed + 9,
-      0.34,
-      false,
-    );
-
-    // Dashed flight loop trail behind the tail
-    for (let d = 1; d <= 5; d++) {
-      const p1 = rot(-28 - d * 18, Math.sin(d * 0.9) * 8);
-      const p2 = rot(-37 - d * 18, Math.sin((d + 0.5) * 0.9) * 8);
-      SketchGraphics.sketchLine(
-        g,
-        p1.x,
-        p1.y,
-        p2.x,
-        p2.y,
-        COLOR_GRAPHITE_FAINT,
-        1.05,
-        seed + 20 + d,
-        0.3,
-        false,
-      );
-    }
   }
 
   private drawBrickWallSection(
@@ -1645,280 +1151,6 @@ export class NotebookStage {
         g.lineTo(lx + h * 0.4 + chord * 0.65, ly + h * 0.5 - chord * 0.35);
       }
       g.strokePath();
-    }
-  }
-
-  /**
-   * Sketched boundary barricade at worldLeft or worldRight:
-   * Stacked school textbooks + tall vertical drafting ruler + "MARGIN WALL!" warning sign.
-   */
-  private drawBoundaryBarrier(
-    g: Phaser.GameObjects.Graphics,
-    boundaryX: number,
-    groundY: number,
-    side: 'left' | 'right',
-    seed: number,
-  ): void {
-    const outward = side === 'left' ? -1 : 1;
-
-    // 1. Vertical wooden 12-inch school ruler barricade standing flush against boundaryX
-    const rulerW = 26;
-    const rulerH = 235;
-    const rulerX = side === 'left' ? boundaryX - rulerW : boundaryX;
-    const rulerTopY = groundY - rulerH;
-
-    g.fillStyle(COLOR_RULER_FILL, 0.85);
-    g.fillRect(rulerX, rulerTopY, rulerW, rulerH);
-    SketchGraphics.sketchRect(g, rulerX, rulerTopY, rulerW, rulerH, COLOR_MAIN_INK, 2.3, seed, 0.88, true);
-
-    // Punched hanging hole near top of ruler
-    g.fillStyle(COLOR_PAPER, 1);
-    g.fillCircle(rulerX + rulerW * 0.5, rulerTopY + 18, 4.5);
-    SketchGraphics.sketchCircle(
-      g,
-      rulerX + rulerW * 0.5,
-      rulerTopY + 18,
-      4.5,
-      COLOR_MAIN_INK,
-      1.3,
-      seed + 6,
-      0.8,
-    );
-
-    // Ruler inch/cm graduation ticks along inner combat-facing edge
-    const innerEdgeX = boundaryX;
-    for (let ty = rulerTopY + 32; ty <= groundY - 8; ty += 12) {
-      const isInch = (ty - rulerTopY) % 24 === 0;
-      const tickLen = isInch ? 11 : 6;
-      SketchGraphics.sketchLine(
-        g,
-        innerEdgeX,
-        ty,
-        innerEdgeX + outward * tickLen,
-        ty,
-        COLOR_MAIN_INK,
-        isInch ? 1.5 : 1.0,
-        seed + ty,
-        0.72,
-        false,
-      );
-    }
-
-    // 2. Heavy stack of hardcover school textbooks bracing the ruler on the outer side
-    const stackBaseX = side === 'left' ? rulerX - 96 : rulerX + rulerW;
-    const books: ReadonlyArray<readonly [number, number, number, string]> = [
-      [94, 30, COLOR_BOOK_BLUE, 'ALGEBRA'],
-      [88, 28, COLOR_BOOK_RED, 'PHYSICS'],
-      [84, 26, COLOR_BOOK_GREEN, 'KEEP IN!'],
-      [78, 25, COLOR_BOOK_BLUE, 'ALGEBRA'],
-    ];
-
-    let curBookTop = groundY;
-    for (let i = 0; i < books.length; i++) {
-      const [bw, bh, fillCol, title] = books[i];
-      curBookTop -= bh;
-      const stagger = ((i % 2) * 5 - 2) * outward;
-      const bx = side === 'left' ? rulerX - bw + stagger : rulerX + rulerW + stagger;
-
-      g.fillStyle(fillCol, 0.88);
-      g.fillRect(bx, curBookTop, bw, bh);
-      SketchGraphics.sketchRect(g, bx, curBookTop, bw, bh, COLOR_MAIN_INK, 2.0, seed + 40 + i * 9, 0.86, true);
-
-      // Spine binding bands & handwritten textbook label
-      SketchGraphics.sketchLine(
-        g,
-        bx + 8,
-        curBookTop,
-        bx + 8,
-        curBookTop + bh,
-        COLOR_MAIN_INK,
-        1.4,
-        seed + 44 + i * 9,
-        0.7,
-        false,
-      );
-      SketchGraphics.sketchLine(
-        g,
-        bx + bw - 8,
-        curBookTop,
-        bx + bw - 8,
-        curBookTop + bh,
-        COLOR_MAIN_INK,
-        1.4,
-        seed + 46 + i * 9,
-        0.7,
-        false,
-      );
-      this.drawSketchText(
-        g,
-        title,
-        bx + 15,
-        curBookTop + bh * 0.5 - 4.5,
-        6.2,
-        9,
-        COLOR_BLUE_PEN,
-        1.2,
-        seed + 48 + i * 9,
-        0.78,
-      );
-    }
-
-    // Diagonal pencil brace propping up the ruler barricade
-    const braceFootX = side === 'left' ? stackBaseX - 16 : stackBaseX + 104;
-    SketchGraphics.sketchLine(
-      g,
-      braceFootX,
-      groundY,
-      boundaryX + outward * (rulerW * 0.5),
-      groundY - 165,
-      COLOR_MAIN_INK,
-      2.6,
-      seed + 90,
-      0.8,
-      true,
-    );
-
-    // 3. Hand-lettered red-pen warning placard: "MARGIN WALL!" taped above the barricade
-    const signW = 136;
-    const signH = 48;
-    const signX = side === 'left' ? boundaryX - signW - 6 : boundaryX + 6;
-    const signY = rulerTopY - 58;
-
-    // Sign post connecting placard to ruler
-    SketchGraphics.sketchLine(
-      g,
-      rulerX + rulerW * 0.5,
-      rulerTopY,
-      rulerX + rulerW * 0.5,
-      signY + signH,
-      COLOR_MAIN_INK,
-      2.2,
-      seed + 100,
-      0.82,
-      true,
-    );
-
-    // Torn-note placard background & double-inked border
-    g.fillStyle(0xfdf9ee, 0.94);
-    g.fillRect(signX, signY, signW, signH);
-    SketchGraphics.sketchRect(g, signX, signY, signW, signH, COLOR_RED_PEN, 2.2, seed + 105, 0.88, true);
-
-    // Sketched masking tape strips on top corners
-    SketchGraphics.sketchLine(
-      g,
-      signX - 6,
-      signY + 8,
-      signX + 14,
-      signY - 6,
-      COLOR_GRAPHITE_FAINT,
-      3.0,
-      seed + 111,
-      0.45,
-      false,
-    );
-    SketchGraphics.sketchLine(
-      g,
-      signX + signW - 14,
-      signY - 6,
-      signX + signW + 6,
-      signY + 8,
-      COLOR_GRAPHITE_FAINT,
-      3.0,
-      seed + 113,
-      0.45,
-      false,
-    );
-
-    // Bold hand-lettered "MARGIN" / "WALL!" text + inward bounce arrow
-    this.drawSketchText(
-      g,
-      'MARGIN',
-      signX + 18,
-      signY + 7,
-      11.5,
-      14,
-      COLOR_RED_PEN,
-      1.75,
-      seed + 120,
-      0.9,
-    );
-    this.drawSketchText(
-      g,
-      'WALL!',
-      signX + 26,
-      signY + 26,
-      12,
-      14,
-      COLOR_MAIN_INK,
-      1.85,
-      seed + 135,
-      0.9,
-    );
-
-    // Caution arrow pointing back toward the fighting arena
-    const arrowY = rulerTopY + 58;
-    const arrowStart = boundaryX + outward * 22;
-    const arrowTip = boundaryX - outward * 10;
-    SketchGraphics.sketchLine(g, arrowStart, arrowY, arrowTip, arrowY, COLOR_RED_PEN, 2.2, seed + 150, 0.82, true);
-    SketchGraphics.sketchPolyline(
-      g,
-      [
-        { x: arrowTip + outward * 9, y: arrowY - 7 },
-        { x: arrowTip, y: arrowY },
-        { x: arrowTip + outward * 9, y: arrowY + 7 },
-      ],
-      COLOR_RED_PEN,
-      2.2,
-      seed + 153,
-      0.82,
-      false,
-      false,
-    );
-  }
-
-  /**
-   * Renders hand-lettered notebook vector text using SketchGraphics strokes.
-   */
-  private drawSketchText(
-    g: Phaser.GameObjects.Graphics,
-    text: string,
-    x: number,
-    y: number,
-    charW: number,
-    charH: number,
-    color: number,
-    thickness: number,
-    seed: number,
-    alpha: number,
-  ): void {
-    const upper = text.toUpperCase();
-    const advance = charW * 1.32;
-
-    for (let i = 0; i < upper.length; i++) {
-      const ch = upper[i];
-      if (ch === ' ') {
-        continue;
-      }
-      const strokes = GLYPH_STROKES[ch];
-      if (!strokes) {
-        continue;
-      }
-      const gx = x + i * advance;
-      for (let s = 0; s < strokes.length; s++) {
-        const [x1, y1, x2, y2] = strokes[s];
-        SketchGraphics.sketchLine(
-          g,
-          gx + x1 * charW,
-          y + y1 * charH,
-          gx + x2 * charW,
-          y + y2 * charH,
-          color,
-          thickness,
-          seed + i * 11.3 + s * 3.7,
-          alpha,
-          false,
-        );
-      }
     }
   }
 }

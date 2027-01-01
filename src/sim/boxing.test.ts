@@ -13,7 +13,7 @@ const SECTORS = (Object.keys(STYLES.boxing.strikes) as StrikeSlot[]).filter(
 const RING = { ...STAGE, worldLeft: -400, worldRight: 400 };
 
 function duel(gap = 60, options: { canPerfectBlock?: boolean } = {}) {
-  const sim = new FightSim(RING, { random: noLuck, isBare: true });
+  const sim = new FightSim(RING, { random: noLuck, props: [] });
   const a = addFighter(sim, 'a', 1, -gap / 2, { style: 'boxing', facing: 1 });
   const b = addFighter(sim, 'b', 2, gap / 2, { style: 'boxing', facing: -1, ...options });
   return { sim, a, b };
@@ -105,7 +105,7 @@ describe('a boxer', () => {
 });
 
 it('has no bench or crate in the ring', () => {
-  const sim = new FightSim(STAGE, { random: noLuck, isBare: true });
+  const sim = new FightSim(STAGE, { random: noLuck, props: [] });
   const a = addFighter(sim, 'a', 1, 380, { style: 'boxing', facing: 1 });
   run(sim, 120, {}, { a: press({ moveX: 1 }) });
   expect(a.x).toBeGreaterThan(800);
@@ -118,7 +118,7 @@ it('computer boxers fight to a knockout with every punch, and nothing else', () 
   const fights = 40;
   for (let seed = 1; seed <= fights; seed++) {
     const random = seededRandom(seed);
-    const sim = new FightSim(RING, { random, isBare: true });
+    const sim = new FightSim(RING, { random, props: [] });
     const fighters = [1, 2].map((team) =>
       addFighter(sim, `f${team}`, team, team === 1 ? -180 : 180, { style: 'boxing' }),
     );

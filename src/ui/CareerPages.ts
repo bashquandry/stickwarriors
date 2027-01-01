@@ -6,6 +6,7 @@ import {
   styleLevel,
   WINS_TO_PASS,
 } from '../data/career';
+import { themeOf } from '../data/places';
 import { emptyStats } from '../data/gameDesign';
 import { STYLE_IDS, STYLES } from '../data/styles';
 import type { Career, Gains, LevelResult } from '../progression/Career';
@@ -32,6 +33,12 @@ interface PageButton {
   label: string;
   isMain?: boolean;
   onPress: () => void;
+}
+
+/** A level by number, and by where it is set if it has a theme. */
+export function levelName(level: number): string {
+  const theme = themeOf(level);
+  return theme ? `Level ${level}, ${theme.name}` : `Level ${level}`;
 }
 
 /** "Level 2", how far the player is in a style. */
@@ -89,7 +96,7 @@ export class CareerPages {
       lines.push(make('p', 'career-note', this.describeResult(result)));
     }
     this.open(
-      `Level ${result?.level ?? career.level}`,
+      levelName(result?.level ?? career.level),
       result ? this.resultTitle(result) : this.fightTitle(tally, career),
       lines,
       isChoice ? [train, next] : [next],
@@ -207,8 +214,10 @@ export class CareerPages {
   public showLevels(career: Career, onPick: (level: number) => void, onMenu: () => void): void {
     const buttons = Array.from({ length: LEVELS }, (_, i) => {
       const level = i + 1;
+      const theme = themeOf(level);
       const button = make('button', 'sketch-btn choice level-card', [
         make('strong', '', String(level)),
+        ...(theme ? [make('span', 'level-card__theme', theme.name)] : []),
         make('span', '', `${career.bestIn(level)} of ${FIGHTS_PER_LEVEL} won`),
       ]) as HTMLButtonElement;
       button.type = 'button';

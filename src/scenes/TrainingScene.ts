@@ -7,7 +7,7 @@ import { ArenaScene } from './ArenaScene';
 
 /** A closed-in place to train, with no bench, crate or items. */
 export function createTrainingSim(stage: StageConfig): FightSim {
-  return new FightSim({ ...stage, worldLeft: -RING_HALF_WIDTH, worldRight: RING_HALF_WIDTH }, { isBare: true });
+  return new FightSim({ ...stage, worldLeft: -RING_HALF_WIDTH, worldRight: RING_HALF_WIDTH }, { props: [] });
 }
 
 /** How a style is fought in its training. Street Fighting trains with boxing. */

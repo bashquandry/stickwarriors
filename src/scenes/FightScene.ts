@@ -2,12 +2,14 @@ import Phaser from 'phaser';
 import type { AttackBox, AvatarAppearance, FightingStyle, GameMode, InputState, MoveLock, StageConfig } from '../types';
 import { STYLES } from '../data/styles';
 import type { SparringMode } from '../ai/SparringAI';
+import { PLACE_PROPS, type PlaceId } from '../data/places';
 import { SETS_PER_STYLE, styleLevel } from '../data/career';
 import { GRAPPLE_MOVES } from '../data/gameDesign';
 import { PlayerProfile } from '../progression/PlayerProfile';
 import { TEST_SETTINGS } from '../progression/testSettings';
 import { SketchGraphics } from '../rendering/SketchGraphics';
 import { NotebookStage } from '../world/NotebookStage';
+import { drawPlace } from '../world/schoolPlaces';
 import { ObstacleField } from '../world/Obstacles';
 import { ItemPickups } from '../world/ItemPickups';
 import { StickFighter } from '../entities/StickFighter';
@@ -123,7 +125,8 @@ export abstract class FightScene extends Phaser.Scene {
   public create(): void {
     this.profile = PlayerProfile.load();
 
-    this.stage = new NotebookStage(this, this.stageConfig);
+    this.stage = new NotebookStage(this, this.stageConfig, this.placeId);
+    drawPlace(this, this.placeId, this.stageConfig);
 
     const sim = this.createSim();
     this.sim = sim;
@@ -200,7 +203,12 @@ export abstract class FightScene extends Phaser.Scene {
   }
 
   protected createSim(): FightSim {
-    return new FightSim(this.stageConfig);
+    return new FightSim(this.stageConfig, { props: PLACE_PROPS[this.placeId] });
+  }
+
+  /** Where this fight is. */
+  protected get placeId(): PlaceId {
+    return 'court';
   }
 
   /** How the player fights in this mode. */
@@ -324,8 +332,8 @@ export abstract class FightScene extends Phaser.Scene {
       case 'parried':
         this.showCaught(event.defender, event.x, event.y, 'OFF BALANCE!');
         break;
-      case 'crate':
-        this.showCrateHit(event);
+      case 'prop':
+        this.showPropHit(event);
         break;
       case 'pickup':
         this.showPickup(event);
@@ -337,14 +345,16 @@ export abstract class FightScene extends Phaser.Scene {
     return this.views.get(fighter)?.getAppearance() ?? this.profile.appearance;
   }
 
-  private showCrateHit({ attacker, hit }: EventOf<'crate'>): void {
-    this.obstacles.showCrateHit(hit);
-    if (hit.drop) {
-      const { x, y } = hit.drop;
-      const { inkColor } = this.appearanceOf(attacker);
+  private showPropHit({ fighter, hit }: EventOf<'prop'>): void {
+    this.obstacles.showHit(hit);
+    if (hit.isBroken) {
+      const { prop } = hit;
+      const { x } = prop;
+      const y = this.stageConfig.groundY - 36;
+      const { inkColor } = this.appearanceOf(fighter);
       this.cameraController.addShake(5);
       this.spawnImpactBurst(x, y, 38, 9, 0xd97706, inkColor, false);
-      this.spawnCallout(x, y - 25, 'CRATE SMASHED!', '#b45309', true);
+      this.spawnCallout(x, y - 25, `${prop.kind.toUpperCase()} SMASHED!`, '#b45309', true);
     }
   }
 

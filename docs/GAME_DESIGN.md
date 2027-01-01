@@ -51,6 +51,8 @@ The main mode (`career`), and the one the game opens in. The numbers and the ord
 - **Training**: after any fight the player can train for `3` rounds first, and then the next fight follows however it went. Street Fighting trains by boxing, and every other style has its own place (`src/world/trainingPlaces.ts`). Training once in a style unlocks its combination kicks for good. Training pays a third of the points.
 - **Opponents** use about 75% to 110% of the player's own power and know about as many moves, easiest first (`FIGHT_PLANS`). Fight 3 is against two at once, or three in Street Fighting from level 4. They take turns, and each has less health. Each failed try at a level makes its opponents slightly easier.
 
+- **Places** (`src/data/places.ts`): each level has a theme, and each of its fights has its own place. Level 1 is the **Schoolyard**: basketball court, school bathroom, hallway, bus stop, classroom. The theme's name shows in the menu, on the level's result and where a level is picked, never in the fight. Levels without a theme yet use the basketball court.
+
 **Points** (`POINTS`): each different move that lands cleanly in a round earns `1`, and a move from the latest set earns `2`. Repeating a move earns nothing more. `8` points fill one slot, about one a round. Points are always whole numbers. After every round they are spent on power or skill, and what is left carries over.
 
 **Power**: Speed, Strength, Endurance and Intuition each have `10` slots per level, added to a permanent total of up to `50`. Every `10` is a plus. Power works in steps, at `7` slots and at each plus, so each one can be felt. Each plus adds a little less than the one before. `PLUS_GAINS` turns power into these effects (`STAT_EFFECTS`):
@@ -110,10 +112,18 @@ A style decides which move each press gives, how strong it is, and how the fight
 - **Later**: jujitsu and mixed martial arts, a 1v1 tournament with ranks, and more to wear.
 
 ### 1.6 Dynamic 2D Stage Structures & Living 5-Layer Notebook Parallax
-- **Two Distinct 2D Obstacle Archetypes (`ObstacleField`)**:
-  1. **Pass-Through Elevated Platform (`bench` at `x = -460`)**: Fighters can sprint freely past it on the main ground plane or jump atop its surface (`groundY - 58`) for elevated skirmishing; walking off either edge smoothly hands control back to gravity.
-  2. **Solid Destructible Barrier (`crate` at `x = 460`, `30 HP`)**: Blocks ground movement (`clampHorizontal`) so fighters must vault over it, perch on top of it (`groundY - 74`), or smash through it (rendering progressive hand-drawn ink cracks and splinter bursts) to pop out an item pickup.
-- **Living Environmental Motion (`NotebookStage`)**: All 5 parallax layers (`scrollFactor 0.05` paper base through `1.22` foreground doodles) retain CPU-friendly ~9 fps boil caching while animating wind-swaying midground tree canopies, rippling rooftop & bleacher flags/pennants, and drifting paper clouds/airplanes.
+- **Things in the way** (`PROP_KINDS` and `PLACE_PROPS` in `src/data/places.ts`, rules in `src/sim/Obstacles.ts`). All of them can be stood on, and broken ones come back each round:
+
+| Kind | Blocks the way | Health |
+| :--- | :--- | :--- |
+| Bench | No | Never breaks |
+| Crate | Yes | `30` |
+| Trash can | Yes | `24` |
+| Desk | No | `14` |
+
+  Strikes break them, and so does a fighter who is knocked or thrown into one fast enough (`CRASH_PX_PER_STEP`). Some hold an item.
+- **Places**: the court is part of the page (`NotebookStage` and `src/world/court.ts`, with a hoop at each end), and the rest of the school is in `src/world/schoolPlaces.ts`. A layer of paper fades each place so the fighters stand out. The students in the bus windows cheer by swapping between two drawings.
+- **Motion (`NotebookStage`)**: outdoors the trees sway, the flags ripple and the clouds drift.
 
 ### 1.7 Full Avatar Customization & Stage-1 vs. Armored Silhouette
 - **5 Notebook Ink Swatches**: `Blue Pen`, `Red Pen`, `Graphite`, `Emerald Marker`, and `Black Ink`.

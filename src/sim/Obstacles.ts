@@ -1,161 +1,135 @@
+import { PLACE_PROPS, PROP_KINDS, type PropKind, type PropSpec } from '../data/places';
 import type { AttackBox, ItemKind, ItemSpawn, StageConfig } from '../types';
 
-export const BENCH_X = -460;
-export const BENCH_WIDTH = 170;
-export const BENCH_HEIGHT = 58;
+const HIT_COOLDOWN_MS = 180;
+const DROP_CYCLE: readonly ItemKind[] = ['special_charge', 'speed_boost'];
 
-export const CRATE_X = 460;
-export const CRATE_WIDTH = 74;
-export const CRATE_HEIGHT = 74;
-export const CRATE_MAX_HP = 30;
-const CRATE_HIT_COOLDOWN_MS = 180;
+/** One thing on the stage that can be stood on, and perhaps broken. */
+export interface Prop {
+  readonly kind: PropKind;
+  readonly x: number;
+  readonly width: number;
+  readonly height: number;
+  readonly isSolid: boolean;
+  readonly maxHp: number | null;
+  readonly hasItem: boolean;
+  /** Infinite for what never breaks. */
+  hp: number;
+  lastHitMs: number;
+}
 
-const CRATE_DROP_CYCLE: ReadonlyArray<ItemKind> = ['special_charge', 'speed_boost'];
-
-export interface CrateHit {
+export interface PropHit {
+  prop: Prop;
   x: number;
   y: number;
   pushDir: 1 | -1;
-  /** The item left behind when this hit broke the crate. */
+  isBroken: boolean;
+  /** The item left behind when this hit broke it. */
   drop: ItemSpawn | null;
 }
 
-/** Rules for the pass-through bench and the solid crate that breaks and drops an item. */
+/** Rules for the things on a stage: what can be stood on, what blocks the way, and what breaks. */
 export class Obstacles {
-  public crateHp = CRATE_MAX_HP;
-  public lastCrateHitMs = -1000;
-
-  /** True on a stage with no bench or crate. */
-  public readonly isBare: boolean;
-
+  public readonly props: readonly Prop[];
   private readonly groundY: number;
   private dropCycleIndex = 0;
 
-  public constructor(config: StageConfig, isBare = false) {
-    this.isBare = isBare;
+  public constructor(config: StageConfig, props: readonly PropSpec[] = PLACE_PROPS.court) {
     this.groundY = config.groundY;
+    this.props = props.map(({ kind, x, hasItem = false }) => {
+      const { width, height, isSolid, hp } = PROP_KINDS[kind];
+      return { kind, x, width, height, isSolid, maxHp: hp, hasItem, hp: hp ?? Infinity, lastHitMs: -1000 };
+    });
+  }
+
+  /** Everything breakable added up, for checking that two games agree. */
+  public get totalHp(): number {
+    return this.props.reduce((sum, { maxHp, hp }) => (maxHp === null ? sum : sum + hp), 0);
   }
 
   /**
-   * Returns top surface Y of the bench or alive crate when a fighter horizontally overlaps
-   * [obsLeft - halfWidth * 0.6, obsRight + halfWidth * 0.6] and lands onto or stands on topY.
-   * Returns null when no platform supports the fighter so walking off an edge drops naturally.
+   * The top of the highest thing a fighter lands on or stands on, a little past its edges too.
+   * Null when nothing holds the fighter up, so walking off an edge drops naturally.
    */
-  public getSupportY(
-    x: number,
-    halfWidth: number,
-    prevFeetY: number,
-    feetY: number,
-  ): number | null {
-    if (this.isBare) {
-      return null;
-    }
+  public getSupportY(x: number, halfWidth: number, prevFeetY: number, feetY: number): number | null {
     const margin = halfWidth * 0.6;
-    let bestTopY: number | null = null;
-
-    // 1. Pass-through schoolyard bench platform
-    const benchLeft = BENCH_X - BENCH_WIDTH * 0.5;
-    const benchRight = BENCH_X + BENCH_WIDTH * 0.5;
-    const benchTopY = this.groundY - BENCH_HEIGHT;
-
-    if (
-      x >= benchLeft - margin &&
-      x <= benchRight + margin &&
-      prevFeetY <= benchTopY + 14 &&
-      feetY >= benchTopY - 4
-    ) {
-      bestTopY = benchTopY;
-    }
-
-    // 2. Solid reinforced crate top surface (only while crate is alive)
-    if (this.crateHp > 0) {
-      const crateLeft = CRATE_X - CRATE_WIDTH * 0.5;
-      const crateRight = CRATE_X + CRATE_WIDTH * 0.5;
-      const crateTopY = this.groundY - CRATE_HEIGHT;
-
+    let best: number | null = null;
+    for (const prop of this.props) {
+      const topY = this.groundY - prop.height;
       if (
-        x >= crateLeft - margin &&
-        x <= crateRight + margin &&
-        prevFeetY <= crateTopY + 14 &&
-        feetY >= crateTopY - 4
+        prop.hp > 0 &&
+        Math.abs(x - prop.x) <= prop.width * 0.5 + margin &&
+        prevFeetY <= topY + 14 &&
+        feetY >= topY - 4
       ) {
-        bestTopY = bestTopY === null ? crateTopY : Math.min(bestTopY, crateTopY);
+        best = best === null ? topY : Math.min(best, topY);
       }
     }
-
-    return bestTopY;
+    return best;
   }
 
-  /**
-   * Prevents horizontal movement through the alive crate when feetY > crateTopY + 8.
-   * Never blocks the pass-through schoolyard bench!
-   */
-  public clampHorizontal(
-    prevX: number,
-    nextX: number,
-    feetY: number,
-    halfWidth: number,
-  ): number {
-    if (this.isBare || this.crateHp <= 0) {
-      return nextX;
+  /** Stops a fighter at the side of anything solid, unless their feet are above it. */
+  public clampHorizontal(prevX: number, nextX: number, feetY: number, halfWidth: number): number {
+    let x = nextX;
+    for (const prop of this.props) {
+      if (!prop.isSolid || prop.hp <= 0 || feetY <= this.groundY - prop.height + 8) {
+        continue;
+      }
+      const reach = prop.width * 0.5 + halfWidth;
+      x = prevX < prop.x ? Math.min(x, prop.x - reach) : Math.max(x, prop.x + reach);
     }
-
-    const crateTopY = this.groundY - CRATE_HEIGHT;
-    if (feetY <= crateTopY + 8) {
-      return nextX;
-    }
-
-    const crateLeft = CRATE_X - CRATE_WIDTH * 0.5;
-    const crateRight = CRATE_X + CRATE_WIDTH * 0.5;
-    const minBlockedX = crateLeft - halfWidth;
-    const maxBlockedX = crateRight + halfWidth;
-
-    if (prevX < CRATE_X) {
-      return nextX > minBlockedX ? minBlockedX : nextX;
-    }
-    return nextX < maxBlockedX ? maxBlockedX : nextX;
+    return x;
   }
 
-  /** Applies a strike to the crate, with a cooldown so one swing can't hit it on every step. */
-  public hitTest(box: AttackBox, timeMs: number): CrateHit | null {
-    if (this.isBare || this.crateHp <= 0) {
-      return null;
+  /** Applies a strike to what it reaches, with a cooldown so one swing can't hit it on every step. */
+  public hitTest(box: AttackBox, timeMs: number): PropHit | null {
+    for (const prop of this.props) {
+      if (prop.maxHp === null || prop.hp <= 0) {
+        continue;
+      }
+      const left = Math.max(box.x, prop.x - prop.width * 0.5);
+      const right = Math.min(box.x + box.width, prop.x + prop.width * 0.5);
+      const top = Math.max(box.y, this.groundY - prop.height);
+      const bottom = Math.min(box.y + box.height, this.groundY);
+      if (left >= right || top >= bottom || (prop.lastHitMs >= 0 && timeMs - prop.lastHitMs < HIT_COOLDOWN_MS)) {
+        continue;
+      }
+      const pushDir = box.knockbackX >= 0 ? 1 : -1;
+      return this.damage(prop, Math.max(1, box.damage), (left + right) * 0.5, (top + bottom) * 0.5, pushDir, timeMs);
     }
+    return null;
+  }
 
-    const crateLeft = CRATE_X - CRATE_WIDTH * 0.5;
-    const crateRight = CRATE_X + CRATE_WIDTH * 0.5;
-    const crateTopY = this.groundY - CRATE_HEIGHT;
-    const overlapLeft = Math.max(box.x, crateLeft);
-    const overlapRight = Math.min(box.x + box.width, crateRight);
-    const overlapTop = Math.max(box.y, crateTopY);
-    const overlapBottom = Math.min(box.y + box.height, this.groundY);
-    if (overlapLeft >= overlapRight || overlapTop >= overlapBottom) {
-      return null;
-    }
-    if (this.lastCrateHitMs >= 0 && timeMs - this.lastCrateHitMs < CRATE_HIT_COOLDOWN_MS) {
-      return null;
-    }
+  /** Breaks what a fighter is knocked or thrown into. Solid things stop them instead. */
+  public crash(x: number, feetY: number, halfWidth: number, pushDir: 1 | -1, timeMs: number): PropHit | null {
+    const prop = this.props.find(
+      ({ isSolid, maxHp, hp, x: propX, width, height }) =>
+        !isSolid &&
+        maxHp !== null &&
+        hp > 0 &&
+        Math.abs(x - propX) < width * 0.5 + halfWidth * 0.5 &&
+        feetY >= this.groundY - height - 4,
+    );
+    return prop ? this.damage(prop, prop.hp, prop.x, this.groundY - prop.height * 0.6, pushDir, timeMs) : null;
+  }
 
-    this.lastCrateHitMs = timeMs;
-    this.crateHp = Math.max(0, this.crateHp - Math.max(1, box.damage));
-
+  private damage(prop: Prop, amount: number, x: number, y: number, pushDir: 1 | -1, timeMs: number): PropHit {
+    prop.lastHitMs = timeMs;
+    prop.hp = Math.max(0, prop.hp - amount);
+    const isBroken = prop.hp <= 0;
     let drop: ItemSpawn | null = null;
-    if (this.crateHp <= 0) {
-      const kind = CRATE_DROP_CYCLE[this.dropCycleIndex];
-      this.dropCycleIndex = (this.dropCycleIndex + 1) % CRATE_DROP_CYCLE.length;
-      drop = { x: CRATE_X, y: this.groundY - 36, kind };
+    if (isBroken && prop.hasItem) {
+      drop = { x: prop.x, y: this.groundY - 36, kind: DROP_CYCLE[this.dropCycleIndex] };
+      this.dropCycleIndex = (this.dropCycleIndex + 1) % DROP_CYCLE.length;
     }
-    return {
-      x: (overlapLeft + overlapRight) * 0.5,
-      y: (overlapTop + overlapBottom) * 0.5,
-      pushDir: box.knockbackX >= 0 ? 1 : -1,
-      drop,
-    };
+    return { prop, x, y, pushDir, isBroken, drop };
   }
 
-  /** Repairs the crate. The order of drops carries on from where it was. */
+  /** Repairs everything. The order of drops carries on from where it was. */
   public reset(): void {
-    this.crateHp = CRATE_MAX_HP;
-    this.lastCrateHitMs = -1000;
+    for (const prop of this.props) {
+      prop.hp = prop.maxHp ?? Infinity;
+      prop.lastHitMs = -1000;
+    }
   }
 }

@@ -11,7 +11,8 @@ import { STEPS_PER_SEC, STEP_SEC } from './FixedStepper';
 import { chestOfFallen, GrappleSystem } from './GrappleSystem';
 import { neutralInput } from './input';
 import { clamp } from './math';
-import { Obstacles, type CrateHit } from './Obstacles';
+import type { PropSpec } from '../data/places';
+import { Obstacles, type PropHit } from './Obstacles';
 import { Pickups, type Pickup } from './Pickups';
 
 /** The furthest apart fighters can get, so a camera can always show all of them. */
@@ -19,6 +20,8 @@ export const MAX_SEPARATION = 1040;
 
 const STAGE_INNER_MARGIN = 50;
 const FIGHTER_COLLISION_HALF_WIDTH = 18;
+/** How fast a helpless fighter has to move to break a desk: 210 px a second. */
+const CRASH_PX_PER_STEP = 3.5;
 const MIN_BODY_GAP = 38;
 const SPEED_BOOST_MS = 6500;
 /** How far past a strike's reach a blocking fighter starts shaping its guard. */
@@ -53,7 +56,7 @@ export type FightEvent =
   | { type: 'parried'; defender: Fighter; attacker: Fighter; x: number; y: number }
   /** Someone was locked in a hold, or got out of one. */
   | { type: 'hold'; attacker: Fighter; victim: Fighter; change: 'start' | 'broken' }
-  | { type: 'crate'; attacker: Fighter; hit: CrateHit }
+  | { type: 'prop'; fighter: Fighter; hit: PropHit }
   | { type: 'pickup'; fighter: Fighter; pickup: Pickup };
 
 interface Strike {
@@ -69,8 +72,8 @@ export interface FightSimOptions {
   /** Source of chance, in [0, 1). Pass a seeded one to make a fight repeatable. */
   random?: () => number;
   maxSeparation?: number;
-  /** Leaves out the bench and the crate. */
-  isBare?: boolean;
+  /** What stands on the stage. Left out, it is the basketball court's bench and crate. */
+  props?: readonly PropSpec[];
 }
 
 /**
@@ -95,7 +98,7 @@ export class FightSim {
     this.stage = stage;
     this.random = options.random ?? Math.random;
     this.maxSeparation = options.maxSeparation ?? MAX_SEPARATION;
-    this.obstacles = new Obstacles(stage, options.isBare);
+    this.obstacles = new Obstacles(stage, options.props);
     this.grapples = new GrappleSystem({
       random: this.random,
       clampX: (fromX, toX, feetY) =>
@@ -254,7 +257,8 @@ export class FightSim {
       this.shapeGuard(fighter);
     }
     for (const fighter of turnOrder) {
-      this.strikeCrate(fighter);
+      this.strikeProp(fighter);
+      this.crashIntoProp(fighter);
     }
     for (const fighter of turnOrder) {
       this.collectPickup(fighter);
@@ -363,16 +367,32 @@ export class FightSim {
     }
   }
 
-  private strikeCrate(attacker: Fighter): void {
+  private strikeProp(attacker: Fighter): void {
     const attack = attacker.getActiveAttackBox();
     const hit = attack && this.obstacles.hitTest(attack, this.timeMs);
-    if (!hit) {
+    if (hit) {
+      this.reportPropHit(attacker, hit);
+    }
+  }
+
+  /** Someone knocked or thrown hard enough goes through what is in the way. */
+  private crashIntoProp(fighter: Fighter): void {
+    const { action, x, y, prevX, prevY } = fighter;
+    const isHelpless = action === 'hitstun' || action === 'knockdown' || action === 'grabbed' || action === 'ko';
+    if (!isHelpless || Math.abs(x - prevX) + Math.abs(y - prevY) < CRASH_PX_PER_STEP) {
       return;
     }
+    const hit = this.obstacles.crash(x, y, FIGHTER_COLLISION_HALF_WIDTH, x >= prevX ? 1 : -1, this.timeMs);
+    if (hit) {
+      this.reportPropHit(fighter, hit);
+    }
+  }
+
+  private reportPropHit(fighter: Fighter, hit: PropHit): void {
     if (hit.drop) {
       this.pickups.spawn(hit.drop);
     }
-    this.events.push({ type: 'crate', attacker, hit });
+    this.events.push({ type: 'prop', fighter, hit });
   }
 
   private collectPickup(fighter: Fighter): void {

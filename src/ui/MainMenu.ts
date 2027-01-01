@@ -7,7 +7,7 @@ import { RECORDED_STYLE_IDS, STYLE_IDS, STYLES } from '../data/styles';
 import type { PlayerProfile } from '../progression/PlayerProfile';
 import type { AvatarAppearance, FightingStyle, GameMode, HeadAccessory } from '../types';
 import { element, make } from './dom';
-import { levelText } from './CareerPages';
+import { levelName, levelText } from './CareerPages';
 import { plusMarks, SKILLS, slotMeter } from './skillMeter';
 
 export interface MainMenuCallbacks {
@@ -295,7 +295,7 @@ export class MainMenu {
       ? 'You start as a street fighter. Win 3 of 5 fights to move up a level.'
       : career.step === 'pick_level'
         ? 'All levels beaten! Play any of them again.'
-        : `Level ${career.level}${isPicking ? '' : `, ${STYLES[career.style].label}`}: fight ${career.fight} of ${FIGHTS_PER_LEVEL}, ${career.wins} won`;
+        : `${levelName(career.level)}${isPicking ? '' : `, ${STYLES[career.style].label}`}: fight ${career.fight} of ${FIGHTS_PER_LEVEL}, ${career.wins} won`;
     element('modes-note').hidden = this.profile.isModeOpen('arena');
   }
 

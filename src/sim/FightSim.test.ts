@@ -7,7 +7,7 @@ import type { RightStickSector } from '../types';
 import type { InputState } from '../types';
 import { FightSim, MAX_SEPARATION } from './FightSim';
 import { STEP_SEC } from './FixedStepper';
-import { CRATE_X } from './Obstacles';
+import { PLACE_PROPS } from '../data/places';
 import { seededRandom } from './random';
 import { addFighter, noLuck, press, run, STAGE } from './testHelpers';
 
@@ -258,20 +258,71 @@ describe('grapples', () => {
 describe('stage', () => {
   it('blocks the way with the crate until it breaks and drops an item', () => {
     const sim = new FightSim(STAGE, { random: noLuck });
-    const a = addFighter(sim, 'a', 1, CRATE_X - 120, { facing: 1 });
+    const crate = sim.obstacles.props.find(({ kind }) => kind === 'crate')!;
+    const a = addFighter(sim, 'a', 1, crate.x - 120, { facing: 1 });
     run(sim, 60, {}, { a: press({ moveX: 1 }) });
-    expect(a.x).toBeLessThan(CRATE_X - 37);
+    expect(a.x).toBeLessThan(crate.x - 37);
 
     const hits = [];
-    for (let i = 0; i < 8 && sim.obstacles.crateHp > 0; i++) {
+    for (let i = 0; i < 8 && crate.hp > 0; i++) {
       hits.push(...run(sim, 40, { a: PUNCH }));
     }
-    expect(sim.obstacles.crateHp).toBe(0);
-    expect(hits.at(-1)).toMatchObject({ type: 'crate', hit: { drop: { kind: 'special_charge' } } });
+    expect(crate.hp).toBe(0);
+    expect(hits.at(-1)).toMatchObject({ type: 'prop', hit: { isBroken: true, drop: { kind: 'special_charge' } } });
 
     const events = run(sim, 40, {}, { a: press({ moveX: 1 }) });
     expect(events[0]).toMatchObject({ type: 'pickup' });
     expect(a.storedSpecials).toBe(1);
+  });
+
+  describe('in the classroom', () => {
+    const classroom = () => {
+      const sim = new FightSim(STAGE, { random: noLuck, props: PLACE_PROPS.classroom });
+      return { sim, desk: sim.obstacles.props.find(({ x }) => x === 0)! };
+    };
+
+    it('lets fighters walk past a desk, or stand on it', () => {
+      const { sim, desk } = classroom();
+      const a = addFighter(sim, 'a', 1, -120);
+      run(sim, 60, {}, { a: press({ moveX: 1 }) });
+      expect(a.x).toBeGreaterThan(60);
+
+      const b = addFighter(sim, 'b', 1, 0);
+      b.y = STAGE.groundY - 120;
+      b.isGrounded = false;
+      b.action = 'fall';
+      run(sim, 60);
+      expect([b.y, desk.hp]).toEqual([STAGE.groundY - desk.height, desk.maxHp]);
+    });
+
+    it('breaks a desk someone is knocked into, and mends it for the next round', () => {
+      const { sim, desk } = classroom();
+      addFighter(sim, 'a', 1, -190);
+      const b = addFighter(sim, 'b', 2, -115);
+      const events = run(sim, 90, { a: press({ rightStickAttack: 'high_kick' }) });
+      b.vx = 400;
+      b.action = 'hitstun';
+      b.stateTimerMs = 500;
+      events.push(...run(sim, 30));
+      const broken = events.filter((event) => event.type === 'prop');
+      expect(broken).toHaveLength(1);
+      expect(broken[0]).toMatchObject({ fighter: b, hit: { isBroken: true, drop: null } });
+      expect(desk.hp).toBe(0);
+      sim.resetStage();
+      expect(desk.hp).toBe(desk.maxHp);
+    });
+
+    it('drops whoever stands on a desk when it is kicked away', () => {
+      const { sim, desk } = classroom();
+      addFighter(sim, 'a', 1, -95);
+      const b = addFighter(sim, 'b', 2, 20);
+      b.y = STAGE.groundY - desk.height;
+      for (let i = 0; i < 6 && desk.hp > 0; i++) {
+        run(sim, 50, { a: press({ rightStickAttack: 'leg_kick' }) });
+      }
+      run(sim, 60);
+      expect([desk.hp, b.y]).toEqual([0, STAGE.groundY]);
+    });
   });
 
   it('keeps fighters close enough for the camera', () => {

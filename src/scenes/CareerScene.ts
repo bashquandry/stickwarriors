@@ -1,5 +1,6 @@
 import { SparringAI } from '../ai/SparringAI';
 import { FIGHTS_PER_LEVEL, TRAINING_PARTNER, type FightPlan } from '../data/career';
+import { placeOf, type PlaceId } from '../data/places';
 import { BASE_MAX_HP } from '../data/gameDesign';
 import type { PlaceBox } from '../input/InputController';
 import type { LevelResult, OpponentBuild } from '../progression/Career';
@@ -57,6 +58,11 @@ export class CareerScene extends DuelScene {
 
   protected get playerStyle(): FightingStyle {
     return this.isTraining ? trainingStyle(this.career.style) : this.career.style;
+  }
+
+  protected get placeId(): PlaceId {
+    const { step, level, fight } = this.career;
+    return step === 'training' ? 'court' : placeOf(level, fight);
   }
 
   protected get playerLocked(): ReadonlySet<MoveLock> {
