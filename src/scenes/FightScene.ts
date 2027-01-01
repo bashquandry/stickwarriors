@@ -591,6 +591,18 @@ export abstract class FightScene extends Phaser.Scene {
         return 'IRON BROOM!';
       case 'butterfly_kick':
         return 'BUTTERFLY!';
+      case 'donkey_kick':
+        return 'DONKEY KICK!';
+      case 'jump_back_kick':
+        return 'BACK KICK!';
+      case 'wheel_kick':
+        return 'WHEEL KICK!';
+      case 'spin_axe_kick':
+        return 'AXE KICK!';
+      case 'spin_sweep':
+        return 'SWEPT!';
+      case 'spin_low_kick':
+        return 'CHOPPED!';
       case 'flying_knee':
         return 'FLYING KNEE!';
       case 'double_round_kick':

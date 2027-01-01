@@ -62,6 +62,13 @@ export interface StyleSpec {
   /** What the same press gives when it comes straight after the strike on the left. */
   followUps: Readonly<Partial<Record<AttackKind, AttackKind>>>;
   /**
+   * The bigger kick that comes out when a hit is followed straight away by a kick at the same height:
+   * left then right on the stick. Left out for a style without kicks.
+   */
+  comboKicks?: Readonly<Record<'high' | 'mid' | 'low', AttackKind>>;
+  /** Dodges by leaning out of the way instead of stepping, which stays close enough to hit back. */
+  slips?: boolean;
+  /**
    * Quick kicks, from low to high, that keep the front leg up. Pressing the same spot again plays
    * the next one, and any other kick can follow without putting the foot down.
    */
@@ -200,6 +207,12 @@ export const STRIKE_NAMES: Readonly<Record<AttackKind, string>> = {
   windmill_fist: 'Windmill fist',
   iron_broom: 'Iron broom sweep',
   butterfly_kick: 'Butterfly kick',
+  donkey_kick: 'Donkey kick',
+  jump_back_kick: 'Jumping back kick',
+  wheel_kick: 'Wheel kick',
+  spin_axe_kick: 'Spinning axe kick',
+  spin_sweep: 'Spinning sweep',
+  spin_low_kick: 'Spinning low kick',
 };
 
 export const GRAPPLE_NAMES: Readonly<Record<GrappleMove, string>> = {
@@ -254,6 +267,8 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     kickCatchChance: 0.05,
     strikes: { ...BASIC_STRIKES, higher_kick: 'high_kick' },
     followUps: { jab: 'cross' },
+    slips: true,
+    comboKicks: { high: 'hook_kick', mid: 'donkey_kick', low: 'spin_sweep' },
     surprises: [],
     grapples: {
       hit_high: 'headbutt',
@@ -277,10 +292,11 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       midRangePx: 120,
       midChance: 0.03,
       close: [
-        { weight: 34, cooldownMs: 520, strike: 'straight_punch', then: ['straight_punch'] },
-        { weight: 18, cooldownMs: 640, strike: 'hook' },
+        { weight: 34, cooldownMs: 620, strike: 'straight_punch', then: ['straight_punch'] },
+        { weight: 18, cooldownMs: 880, strike: 'hook', then: ['higher_kick'] },
         { weight: 14, cooldownMs: 740, strike: 'uppercut' },
-        { weight: 10, cooldownMs: 560, strike: 'body_shot' },
+        { weight: 10, cooldownMs: 840, strike: 'body_shot', then: ['leg_kick'] },
+        { weight: 12, cooldownMs: 900, strike: 'elbow', then: ['straight_kick'] },
         { weight: 9, cooldownMs: 600, strike: 'stomp' },
         { weight: 9, cooldownMs: 680, strike: 'low_sweep', crouch: true },
         { weight: 10, cooldownMs: 900, grab: true },
@@ -320,6 +336,8 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       air_kick_mid: 'flying_knee',
     },
     followUps: { jab: 'cross' },
+    slips: true,
+    comboKicks: { high: 'wheel_kick', mid: 'back_kick', low: 'spin_low_kick' },
     surprises: [
       { replaces: ['jab', 'cross', 'chopping_elbow'], strike: 'spinning_elbow', chance: 0.12, withinPx: 64 },
     ],
@@ -347,8 +365,8 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       close: [
         { weight: 14, cooldownMs: 450, strike: 'straight_punch', then: ['hook'] },
         { weight: 14, cooldownMs: 470, strike: 'hook', then: ['uppercut'] },
-        { weight: 9, cooldownMs: 590, strike: 'elbow' },
-        { weight: 13, cooldownMs: 570, strike: 'body_shot' },
+        { weight: 9, cooldownMs: 590, strike: 'elbow', then: ['straight_kick'] },
+        { weight: 13, cooldownMs: 570, strike: 'body_shot', then: ['leg_kick'] },
         { weight: 16, cooldownMs: 550, strike: 'leg_kick' },
         { weight: 10, cooldownMs: 590, strike: 'lower_kick' },
         { weight: 24, cooldownMs: 790, grab: true },
@@ -392,6 +410,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     },
     followUps: {},
     raisedLeg: ['cut_kick', 'quick_kick', 'quick_high_kick'],
+    comboKicks: { high: 'spin_axe_kick', mid: 'jump_back_kick', low: 'spin_low_kick' },
     surprises: [{ replaces: ['quick_kick'], strike: 'double_round_kick', chance: 0.08 }],
     grapples: {
       hit_high: 'spin_pull',
@@ -419,7 +438,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
         { weight: 24, cooldownMs: 700, strike: 'hook', then: ['lower_kick'] },
         { weight: 14, cooldownMs: 560, strike: 'elbow', then: ['leg_kick', 'leg_kick'] },
         { weight: 10, cooldownMs: 700, strike: 'uppercut', then: ['high_kick'] },
-        { weight: 8, cooldownMs: 600, strike: 'body_shot' },
+        { weight: 8, cooldownMs: 600, strike: 'body_shot', then: ['leg_kick'] },
         { weight: 14, cooldownMs: 600, strike: 'leg_kick', then: ['leg_kick', 'leg_kick'] },
         { weight: 16, cooldownMs: 860, grab: true },
       ],
@@ -459,6 +478,8 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       stomp: 'foot_sweep',
     },
     followUps: {},
+    slips: true,
+    comboKicks: { high: 'hook_kick', mid: 'back_kick', low: 'spin_sweep' },
     surprises: [],
     grapples: {
       hit_high: 'palm_strike',
@@ -486,7 +507,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
         { weight: 18, cooldownMs: 600, strike: 'hook', then: ['body_shot'] },
         { weight: 17, cooldownMs: 740, strike: 'body_shot' },
         { weight: 12, cooldownMs: 680, strike: 'uppercut' },
-        { weight: 10, cooldownMs: 660, strike: 'elbow' },
+        { weight: 10, cooldownMs: 660, strike: 'elbow', then: ['straight_kick'] },
         { weight: 16, cooldownMs: 640, strike: 'straight_kick', then: ['hook'] },
         { weight: 14, cooldownMs: 700, strike: 'leg_kick' },
         { weight: 13, cooldownMs: 780, grab: true },
@@ -526,7 +547,9 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       air_kick_high: 'flip_kick',
     },
     followUps: {},
-    flowMoves: ['low_spin', 'handstand_kick', 'crescent_kick', 'compass_kick', 'cartwheel', 'flip_kick'],
+    flowMoves: ['low_spin', 'handstand_kick', 'crescent_kick', 'compass_kick', 'cartwheel', 'flip_kick', 'wheel_kick', 'donkey_kick', 'spin_sweep'],
+    slips: true,
+    comboKicks: { high: 'wheel_kick', mid: 'donkey_kick', low: 'spin_sweep' },
     surprises: [],
     grapples: {
       hit_high: 'headbutt',
@@ -553,9 +576,9 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
         { weight: 20, cooldownMs: 1090, strike: 'leg_kick', then: ['straight_kick', 'higher_kick'] },
         { weight: 18, cooldownMs: 1110, strike: 'straight_kick', then: ['high_kick', 'leg_kick'] },
         { weight: 14, cooldownMs: 1150, strike: 'body_shot', then: ['higher_kick'] },
-        { weight: 12, cooldownMs: 1030, strike: 'hook' },
+        { weight: 12, cooldownMs: 1030, strike: 'hook', then: ['high_kick'] },
         { weight: 9, cooldownMs: 1130, strike: 'uppercut' },
-        { weight: 6, cooldownMs: 1030, strike: 'elbow' },
+        { weight: 6, cooldownMs: 1030, strike: 'elbow', then: ['straight_kick'] },
         { weight: 9, cooldownMs: 1270, strike: 'stomp' },
         { weight: 10, cooldownMs: 1290, grab: true },
       ],
@@ -617,9 +640,12 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       'iron_broom',
       'tiger_tail',
       'butterfly_kick',
+      'wheel_kick',
+      'back_kick',
     ],
     rootsAtMomentum: 2,
     hasIronArms: true,
+    comboKicks: { high: 'wheel_kick', mid: 'back_kick', low: 'iron_broom' },
     surprises: [],
     grapples: {
       hit_high: 'palm_strike',
@@ -643,19 +669,20 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
       midRangePx: 128,
       midChance: 0.045,
       close: [
-        { weight: 22, cooldownMs: 1190, strike: 'elbow', then: ['elbow', 'hook'] },
-        { weight: 18, cooldownMs: 1190, strike: 'leg_kick', then: ['low_punch', 'elbow'] },
-        { weight: 15, cooldownMs: 1210, strike: 'hook', then: ['hook', 'body_shot'] },
-        { weight: 6, cooldownMs: 1210, strike: 'body_shot' },
-        { weight: 10, cooldownMs: 1230, strike: 'uppercut', then: ['uppercut', 'lower_kick'] },
-        { weight: 9, cooldownMs: 1190, strike: 'low_punch', then: ['elbow'] },
-        { weight: 10, cooldownMs: 1190, strike: 'leg_kick', then: ['leg_kick'] },
-        { weight: 10, cooldownMs: 1230, grab: true },
+        { weight: 22, cooldownMs: 1040, strike: 'elbow', then: ['elbow', 'hook'] },
+        { weight: 6, cooldownMs: 1040, strike: 'elbow', then: ['straight_kick', 'hook'] },
+        { weight: 18, cooldownMs: 1000, strike: 'leg_kick', then: ['low_punch', 'elbow'] },
+        { weight: 15, cooldownMs: 1020, strike: 'hook', then: ['hook', 'body_shot'] },
+        { weight: 6, cooldownMs: 1020, strike: 'body_shot' },
+        { weight: 10, cooldownMs: 1040, strike: 'uppercut', then: ['uppercut', 'lower_kick'] },
+        { weight: 9, cooldownMs: 1000, strike: 'low_punch', then: ['elbow'] },
+        { weight: 10, cooldownMs: 1000, strike: 'leg_kick', then: ['leg_kick'] },
+        { weight: 10, cooldownMs: 1040, grab: true },
       ],
       mid: [
-        { weight: 34, cooldownMs: 1190, strike: 'straight_punch', then: ['elbow', 'elbow'] },
-        { weight: 18, cooldownMs: 1210, strike: 'lower_kick' },
-        { weight: 16, cooldownMs: 1230, strike: 'high_kick', then: ['high_kick'] },
+        { weight: 34, cooldownMs: 1000, strike: 'straight_punch', then: ['elbow', 'elbow'] },
+        { weight: 18, cooldownMs: 1020, strike: 'lower_kick' },
+        { weight: 16, cooldownMs: 1040, strike: 'high_kick', then: ['high_kick'] },
       ],
       antiAir: 'uppercut',
     },
@@ -671,6 +698,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
     limpMs: 4200,
     kickCatchChance: 0,
     fistsOnly: true,
+    slips: true,
     strikes: {
       // The air strikes in here never come out, because boxers don't jump
       ...BASIC_STRIKES,
@@ -733,7 +761,7 @@ export const STYLES: Readonly<Record<FightingStyle, StyleSpec>> = {
 
 /** A style's moves in the order they sit on the right stick, for the menu. */
 export function describeMoves(style: FightingStyle): { label: string; moves: string }[] {
-  const { strikes, followUps, raisedLeg, surprises, grapples, autoCombo } = STYLES[style];
+  const { strikes, followUps, comboKicks, slips, raisedLeg, surprises, grapples, autoCombo } = STYLES[style];
   const list = (slots: readonly StrikeSlot[]): string => {
     const names = slots.map((slot) => {
       const next = followUps[strikes[slot]];
@@ -761,6 +789,13 @@ export function describeMoves(style: FightingStyle): { label: string; moves: str
       moves: autoCombo.moves.map((kind) => STRIKE_NAMES[kind]).join(', '),
     },
   ];
+  if (comboKicks) {
+    lines.splice(2, 0, {
+      label: 'Hit, then kick at the same height',
+      moves: [comboKicks.high, comboKicks.mid, comboKicks.low].map((kind) => STRIKE_NAMES[kind]).join(', '),
+    });
+  }
+  lines.push({ label: 'Flick down', moves: slips ? 'Slip' : 'Dodge' });
   if (raisedLeg) {
     lines.splice(2, 0, {
       label: 'Same kick again',

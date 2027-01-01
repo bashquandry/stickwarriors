@@ -294,11 +294,11 @@ export class FightSim {
 
   /**
    * Gently pushes overlapping fighters apart so bodies don't stack on one spot, while still
-   * letting dodges, rolls, backflips and cartwheels pass through. A boxer's slip doesn't.
+   * letting dodges, rolls, backflips and cartwheels pass through. A slip doesn't.
    */
   private separateBodies(): void {
     const isSolid = (fighter: Fighter): boolean =>
-      (fighter.action !== 'dodge' || fighter.styleSpec.fistsOnly === true) &&
+      (fighter.action !== 'dodge' || fighter.styleSpec.slips === true) &&
       fighter.action !== 'roll' &&
       fighter.action !== 'backflip' &&
       fighter.action !== 'ko' &&

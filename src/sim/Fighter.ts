@@ -28,7 +28,7 @@ import {
   emptyStats,
 } from '../data/gameDesign';
 import { BASIC_STRIKES, STYLES, type StrikeSlot, type StyleSpec } from '../data/styles';
-import { aimSpotOf } from './input';
+import { aimSpotOf, SPOTS } from './input';
 import { ATTACK_SPECS, type AttackSpec } from './attackSpecs';
 import { clamp, lerp, moveToward } from './math';
 import { varyAttack } from './moveVariety';
@@ -127,7 +127,7 @@ const DODGE_STAMINA_COST = 20;
 
 /** How fast a boxer's perfect block pulls the puncher forward. */
 const PARRY_PULL_SPEED = 90;
-/** A boxer's slip covers this share of a dodge's ground, which leaves them close enough to counter. */
+/** A slip covers this share of a dodge's ground, which leaves them close enough to counter. */
 const SLIP_SPEED = 0.42;
 /** Share of a punch's lift that is left in boxing, where fighters stay on the floor. */
 const BOXING_LIFT = 0.5;
@@ -259,6 +259,8 @@ export class Fighter {
   public currentAttack: ActiveAttackState | null = null;
   private followUpFrom: AttackKind | null = null;
   private followUpMs = 0;
+  /** How high the current or latest strike hit, if it came from the hit side. */
+  private lastHitHeight: 'high' | 'mid' | 'low' | null = null;
   /** Quick kicks since the front foot last touched the ground, and the spot last pressed for one. */
   private raisedKicks = 0;
   private raisedPress: AttackKind | null = null;
@@ -690,7 +692,7 @@ export class Fighter {
       // Pressed together, they mean an air attack
       this.rememberAttackInput(input);
     } else if (triggeredAttack !== null) {
-      this.startAttack(triggeredAttack.kind, triggeredAttack.pressed);
+      this.startAttack(triggeredAttack.kind, triggeredAttack.pressed, triggeredAttack.slot);
       this.attackPress = { ...input, jumpJustPressed: false };
       this.integratePhysics(dt);
       return;
@@ -1412,7 +1414,7 @@ export class Fighter {
 
   private getEffectiveDodgeSpeed(): number {
     const speedStatMult = 1 + this.stats.speed * STAT_EFFECTS.speed.moveMultPerPt;
-    return DODGE_SPEED * speedStatMult * (this.styleSpec.fistsOnly ? SLIP_SPEED : 1);
+    return DODGE_SPEED * speedStatMult * (this.styleSpec.slips ? SLIP_SPEED : 1);
   }
 
   private getEffectiveJumpVy(): number {
@@ -1684,19 +1686,24 @@ export class Fighter {
   private selectTriggeredAttack(
     input: InputState,
     crouching = this.isCrouching || input.crouchHeld,
-  ): { kind: AttackKind; pressed: AttackKind } | null {
+  ): { kind: AttackKind; pressed: AttackKind; slot: StrikeSlot } | null {
     const slot = this.selectStrikeSlot(input, crouching);
     if (slot === null) {
       return null;
     }
-    const { strikes, followUps, raisedLeg } = this.styleSpec;
+    const { strikes, followUps, raisedLeg, comboKicks } = this.styleSpec;
     const pressed = strikes[slot];
+    const isStraightAfter = this.currentAttack !== null || this.followUpFrom !== null;
+    const side = sideAndHeight(slot);
+    if (comboKicks && isStraightAfter && side?.isKick && side.height === this.lastHitHeight) {
+      return { kind: comboKicks[side.height], pressed, slot };
+    }
     const { raisedKick } = this;
     if (raisedLeg && raisedKick !== null && pressed === this.raisedPress) {
       const next = (raisedLeg.indexOf(raisedKick) + 1) % raisedLeg.length;
-      return { kind: raisedLeg[next], pressed };
+      return { kind: raisedLeg[next], pressed, slot };
     }
-    return { kind: (this.followUpFrom === pressed && followUps[pressed]) || pressed, pressed };
+    return { kind: (this.followUpFrom === pressed && followUps[pressed]) || pressed, pressed, slot };
   }
 
   private selectStrikeSlot(input: InputState, crouching: boolean): StrikeSlot | null {
@@ -1743,11 +1750,13 @@ export class Fighter {
     return null;
   }
 
-  private startAttack(chosenKind: AttackKind, pressed = chosenKind): void {
+  private startAttack(chosenKind: AttackKind, pressed = chosenKind, slot: StrikeSlot | null = null): void {
     const distance = Math.abs(this.opponentX - this.x);
     const kind = varyAttack(chosenKind, this.styleSpec.surprises, distance, this.random);
     const spec = ATTACK_SPECS[kind];
     const fromRaisedLeg = this.raisedKick !== null;
+    const side = slot && sideAndHeight(slot);
+    this.lastHitHeight = side && !side.isKick ? side.height : null;
     this.raisedKicks = this.isRaisedLegKick(kind) ? (fromRaisedLeg ? this.raisedKicks : 0) + 1 : 0;
     this.raisedPress = pressed;
     this.buildMomentum(kind);
@@ -2154,7 +2163,7 @@ export class Fighter {
           this.raisedKick === null;
         if (next && nextKind !== undefined && nextKind !== currentKind && !mustLand) {
           this.clearBufferedInput();
-          this.startAttack(nextKind, next.pressed);
+          this.startAttack(nextKind, next.pressed, next.slot);
           this.integratePhysics(dt);
           return;
         }
@@ -2341,6 +2350,15 @@ export class Fighter {
       }
     }
   }
+}
+
+/** Which half of the stick a standing strike is on, and how high. Null for air strikes. */
+function sideAndHeight(slot: StrikeSlot): { isKick: boolean; height: 'high' | 'mid' | 'low' } | null {
+  if (!(slot in SPOTS)) {
+    return null;
+  }
+  const [side, height] = SPOTS[slot as RightStickSector].split('_');
+  return { isKick: side === 'kick', height: height as 'high' | 'mid' | 'low' };
 }
 
 function hasAttackIntent(input: InputState): boolean {

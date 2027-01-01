@@ -1,6 +1,6 @@
 import type { AimSpot, InputState, RightStickSector } from '../types';
 
-const SPOTS: Readonly<Record<RightStickSector, AimSpot>> = {
+export const SPOTS: Readonly<Record<RightStickSector, AimSpot>> = {
   uppercut: 'hit_high',
   hook: 'hit_high',
   elbow: 'hit_mid',

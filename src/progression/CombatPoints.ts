@@ -84,6 +84,12 @@ const BASE_HIT_POINTS: Record<AttackKind, number> = {
   windmill_fist: 11,
   iron_broom: 10,
   butterfly_kick: 12,
+  donkey_kick: 13,
+  jump_back_kick: 13,
+  wheel_kick: 13,
+  spin_axe_kick: 14,
+  spin_sweep: 10,
+  spin_low_kick: 11,
 };
 
 /**

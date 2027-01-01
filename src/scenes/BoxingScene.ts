@@ -26,6 +26,6 @@ export class BoxingScene extends ArenaScene {
   }
 
   protected introduceRival(): void {
-    this.inputController.showToast('Left: quick hand. Right: power hand. Up: slip.');
+    this.inputController.showToast('Left: quick hand. Right: power hand. Up, or flick down: slip.');
   }
 }

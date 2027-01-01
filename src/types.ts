@@ -82,7 +82,13 @@ export type AttackKind =
   | 'crane_wing'
   | 'windmill_fist'
   | 'iron_broom'
-  | 'butterfly_kick';
+  | 'butterfly_kick'
+  | 'donkey_kick'
+  | 'jump_back_kick'
+  | 'wheel_kick'
+  | 'spin_axe_kick'
+  | 'spin_sweep'
+  | 'spin_low_kick';
 
 /**
  * How a push or pull leaves its target off balance: dragged forward, or turned half around. They
