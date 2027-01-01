@@ -1,16 +1,19 @@
 import Phaser from 'phaser';
-import type { AttackBox, AvatarAppearance, FightingStyle, GameMode, InputState, StageConfig } from '../types';
+import type { AttackBox, AvatarAppearance, FightingStyle, GameMode, InputState, MoveLock, StageConfig } from '../types';
 import { STYLES } from '../data/styles';
 import type { SparringMode } from '../ai/SparringAI';
-import { GRAPPLE_MOVES, MAX_STAT, POINTS_PER_SKILL_POINT } from '../data/gameDesign';
-import { skillPointsFromUnused } from '../progression/CombatPoints';
+import { PLACE_PROPS, type PlaceId } from '../data/places';
+import { SETS_PER_STYLE, styleLevel } from '../data/career';
+import { GRAPPLE_MOVES } from '../data/gameDesign';
 import { PlayerProfile } from '../progression/PlayerProfile';
+import { TEST_SETTINGS } from '../progression/testSettings';
 import { SketchGraphics } from '../rendering/SketchGraphics';
 import { NotebookStage } from '../world/NotebookStage';
+import { drawPlace } from '../world/drawPlace';
 import { ObstacleField } from '../world/Obstacles';
 import { ItemPickups } from '../world/ItemPickups';
 import { StickFighter } from '../entities/StickFighter';
-import { InputController } from '../input/InputController';
+import { InputController, type PlaceBox } from '../input/InputController';
 import { DuelCameraController } from '../camera/DuelCameraController';
 import type { Fighter } from '../sim/Fighter';
 import { FightSim, type FightEvent } from '../sim/FightSim';
@@ -48,8 +51,10 @@ export const OPEN_ONLINE_EVENT = 'open-online';
 
 /** Scene keys by play mode. */
 export const MODE_SCENES: Readonly<Record<GameMode, string>> = {
+  career: 'CareerScene',
   arena: 'ArenaScene',
   boxing: 'BoxingScene',
+  training: 'TrainingScene',
   horde: 'HordeScene',
   online: 'OnlineScene',
 };
@@ -57,7 +62,7 @@ export const MODE_SCENES: Readonly<Record<GameMode, string>> = {
 /**
  * Everything the play modes share. The fight itself runs in src/sim. This scene feeds it input
  * in fixed steps, draws its state, turns its events into effects, and handles the player's saved
- * profile and Skill allocation. Each mode adds its own opponents and flow.
+ * profile. Each mode adds its own opponents and flow.
  */
 export abstract class FightScene extends Phaser.Scene {
   public readonly stageConfig: StageConfig = {
@@ -76,6 +81,8 @@ export abstract class FightScene extends Phaser.Scene {
   public cameraController!: DuelCameraController;
 
   protected readonly views = new Map<Fighter, StickFighter>();
+  /** How many sets of moves each fighter has learned, for the level beside their gauge. */
+  protected readonly learned = new Map<Fighter, number>();
   protected bannerText = '';
   protected bannerTimerSec = 0;
 
@@ -110,10 +117,16 @@ export abstract class FightScene extends Phaser.Scene {
   protected abstract get shownOpponent(): Fighter | null;
   protected abstract get roundText(): string;
 
+  /** The small boxes at the top center that say where the player is. */
+  protected get place(): readonly PlaceBox[] {
+    return [];
+  }
+
   public create(): void {
     this.profile = PlayerProfile.load();
 
-    this.stage = new NotebookStage(this, this.stageConfig);
+    this.stage = new NotebookStage(this, this.stageConfig, this.placeId);
+    drawPlace(this, this.placeId, this.stageConfig);
 
     const sim = this.createSim();
     this.sim = sim;
@@ -136,13 +149,13 @@ export abstract class FightScene extends Phaser.Scene {
       onChangeStyle: (style: FightingStyle) => {
         this.profile.setStyle(style);
         if (this.canChangeFighter) {
-          this.p1.style = this.playerStyle;
+          this.applyProfile();
         }
       },
       drawFighter: (canvas) =>
         StickFighter.drawPortrait(this, canvas, this.profile.appearance, this.profile.style),
     });
-    this.inputController.setMode(this.mode);
+    this.inputController.setMode(this.mode, STYLES[this.playerStyle].fistsOnly);
 
     this.cameraController = new DuelCameraController(this.cameras.main, this.stageConfig);
 
@@ -190,12 +203,23 @@ export abstract class FightScene extends Phaser.Scene {
   }
 
   protected createSim(): FightSim {
-    return new FightSim(this.stageConfig);
+    return new FightSim(this.stageConfig, { props: PLACE_PROPS[this.placeId] });
+  }
+
+  /** Where this fight is. */
+  protected get placeId(): PlaceId {
+    return 'court';
   }
 
   /** How the player fights in this mode. */
   protected get playerStyle(): FightingStyle {
-    return this.profile.style;
+    const { profile } = this;
+    return profile.isStyleOpen(profile.style) ? profile.style : 'street';
+  }
+
+  /** What the player hasn't learned yet. */
+  protected get playerLocked(): ReadonlySet<MoveLock> {
+    return TEST_SETTINGS.isAllOpen ? new Set() : this.profile.career.lockedIn(this.playerStyle);
   }
 
   /** Adds the fighter controlled on this device, with their saved progress. */
@@ -207,14 +231,11 @@ export abstract class FightScene extends Phaser.Scene {
       startX: -180,
       facing: 1,
       style: this.playerStyle,
-      stats: this.profile.stats,
+      stats: this.profile.career.stats,
+      locked: this.playerLocked,
       canPerfectBlock: true,
     });
     player.storedSpecials = this.profile.storedSpecials;
-    if (this.profile.totalXp > 0) {
-      player.skillLevel = this.profile.level;
-      player.xp = this.profile.totalXp % 100;
-    }
     return player;
   }
 
@@ -294,7 +315,7 @@ export abstract class FightScene extends Phaser.Scene {
     this.inputController.setHolding(this.p1.holdGrip !== null);
   }
 
-  private showEvent(event: FightEvent): void {
+  protected showEvent(event: FightEvent): void {
     switch (event.type) {
       case 'strike':
         this.showStrike(event);
@@ -311,8 +332,8 @@ export abstract class FightScene extends Phaser.Scene {
       case 'parried':
         this.showCaught(event.defender, event.x, event.y, 'OFF BALANCE!');
         break;
-      case 'crate':
-        this.showCrateHit(event);
+      case 'prop':
+        this.showPropHit(event);
         break;
       case 'pickup':
         this.showPickup(event);
@@ -324,14 +345,21 @@ export abstract class FightScene extends Phaser.Scene {
     return this.views.get(fighter)?.getAppearance() ?? this.profile.appearance;
   }
 
-  private showCrateHit({ attacker, hit }: EventOf<'crate'>): void {
-    this.obstacles.showCrateHit(hit);
-    if (hit.drop) {
-      const { x, y } = hit.drop;
-      const { inkColor } = this.appearanceOf(attacker);
+  private showPropHit({ fighter, hit }: EventOf<'prop'>): void {
+    this.obstacles.showHit(hit);
+    if (hit.prop.dents.length > 0) {
+      this.cameraController.addShake(6);
+      this.spawnCallout(hit.x, hit.y + 22, 'CRUNCH!', '#b45309', true);
+      return;
+    }
+    if (hit.isBroken) {
+      const { prop } = hit;
+      const { x } = prop;
+      const y = this.stageConfig.groundY - 36;
+      const { inkColor } = this.appearanceOf(fighter);
       this.cameraController.addShake(5);
       this.spawnImpactBurst(x, y, 38, 9, 0xd97706, inkColor, false);
-      this.spawnCallout(x, y - 25, 'CRATE SMASHED!', '#b45309', true);
+      this.spawnCallout(x, y - 25, `${prop.kind.toUpperCase()} SMASHED!`, '#b45309', true);
     }
   }
 
@@ -348,48 +376,17 @@ export abstract class FightScene extends Phaser.Scene {
     }
   }
 
-  /** Gives the player's fighter its saved look, style, Skills and stored specials. */
+  /** Gives the player's fighter its saved look, style, power, moves and stored specials. */
   protected applyProfile(): void {
     this.views.get(this.p1)?.setAppearance(this.profile.appearance);
     this.p1.style = this.playerStyle;
-    this.p1.applySkillStats(this.profile.stats);
-    this.p1.storedSpecials = this.profile.storedSpecials;
-  }
-
-  protected saveXp(): void {
-    this.profile.totalXp = Math.max(0, (this.p1.skillLevel - 1) * 100 + this.p1.xp);
-    this.profile.save();
-  }
-
-  /**
-   * Offers Skill Points for unspent Combat Points, then calls `onDone`. The player keeps the Combat
-   * Points for any they don't spend.
-   */
-  protected spendCombatPoints(onDone: () => void): void {
-    const { stats } = this.profile;
-    const remainingStatCap =
-      MAX_STAT * 4 - (stats.speed + stats.strength + stats.endurance + stats.intuition);
-    const earnedSkillPts = Math.min(
-      Math.max(0, remainingStatCap),
-      skillPointsFromUnused(this.p1.combatPoints),
+    this.p1.applySkillStats(this.profile.career.stats);
+    this.p1.locked = this.playerLocked;
+    this.learned.set(
+      this.p1,
+      TEST_SETTINGS.isAllOpen ? SETS_PER_STYLE : this.profile.career.learnedIn(this.playerStyle),
     );
-    if (earnedSkillPts <= 0) {
-      onDone();
-      return;
-    }
-
-    this.p1.addCombatPoints(-earnedSkillPts * POINTS_PER_SKILL_POINT);
-    this.pushHudSnapshot();
-    this.inputController.showSkillPoints({
-      points: earnedSkillPts,
-      currentStats: { ...stats },
-      onDone: (added) => {
-        const spent = added.speed + added.strength + added.endurance + added.intuition;
-        this.p1.addCombatPoints((earnedSkillPts - spent) * POINTS_PER_SKILL_POINT);
-        this.profile.applyStatPoints(added);
-        onDone();
-      },
-    });
+    this.p1.storedSpecials = this.profile.storedSpecials;
   }
 
   private showGrapple(event: EventOf<'grapple'>): void {
@@ -591,6 +588,18 @@ export abstract class FightScene extends Phaser.Scene {
         return 'IRON BROOM!';
       case 'butterfly_kick':
         return 'BUTTERFLY!';
+      case 'donkey_kick':
+        return 'DONKEY KICK!';
+      case 'jump_back_kick':
+        return 'BACK KICK!';
+      case 'wheel_kick':
+        return 'WHEEL KICK!';
+      case 'spin_axe_kick':
+        return 'AXE KICK!';
+      case 'spin_sweep':
+        return 'SWEPT!';
+      case 'spin_low_kick':
+        return 'CHOPPED!';
       case 'flying_knee':
         return 'FLYING KNEE!';
       case 'double_round_kick':
@@ -821,9 +830,10 @@ export abstract class FightScene extends Phaser.Scene {
     return this.bannerText;
   }
 
-  /** The rank shown beside a fighter's gauge. */
+  /** The style level or rank shown beside a fighter's gauge. */
   protected rankOf(fighter: Fighter): string {
-    return `Level ${fighter.skillLevel}`;
+    const learned = this.learned.get(fighter) ?? 0;
+    return `Level ${styleLevel(learned)}`;
   }
 
   protected pushHudSnapshot(): void {
@@ -851,6 +861,7 @@ export abstract class FightScene extends Phaser.Scene {
       p2StoredSpecials: rival?.storedSpecials ?? 0,
       p2Hobbles: rival?.getActiveHobbleLabels() ?? [],
       roundText: this.roundText,
+      place: this.place,
       bannerText: this.shownBanner,
     });
   }

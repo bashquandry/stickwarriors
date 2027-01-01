@@ -22,6 +22,13 @@ const KO_FREEZE_SEC = 0.085;
 const ROUNDS_TO_WIN = 2;
 const FINAL_ROUND = 3;
 
+export interface ArenaMatchOptions {
+  /** How a match starts: a short 'intro', or a full 'countdown' like later rounds. */
+  opening?: 'intro' | 'countdown';
+  /** Fights all three rounds, whoever wins them, as training does. */
+  playsEveryRound?: boolean;
+}
+
 /** Arena rounds: a fight until one team is left, a countdown between rounds, and best of three. */
 export class ArenaMatch {
   public readonly sim: FightSim;
@@ -32,18 +39,19 @@ export class ArenaMatch {
 
   private readonly positions: readonly StartPosition[];
   private readonly opening: 'intro' | 'countdown';
+  private readonly playsEveryRound: boolean;
   private readonly wins = new Map<number, number>();
   private phaseTimerSec = 0;
 
-  /** @param opening How a match starts: a short 'intro', or a full 'countdown' like later rounds. */
   public constructor(
     sim: FightSim,
     positions: readonly StartPosition[],
-    opening: 'intro' | 'countdown' = 'intro',
+    { opening = 'intro', playsEveryRound = false }: ArenaMatchOptions = {},
   ) {
     this.sim = sim;
     this.positions = positions;
     this.opening = opening;
+    this.playsEveryRound = playsEveryRound;
     this.startRound(opening);
   }
 
@@ -53,6 +61,14 @@ export class ArenaMatch {
 
   public hasWonMatch(team: number): boolean {
     return this.roundsWon(team) >= ROUNDS_TO_WIN;
+  }
+
+  /** True once the match has been decided, from the K.O. that did it. */
+  public get isOver(): boolean {
+    const isRoundOver = this.phase === 'ko' || this.phase === 'between_rounds';
+    return this.playsEveryRound
+      ? isRoundOver && this.roundNumber >= FINAL_ROUND
+      : [...this.wins.keys()].some((team) => this.hasWonMatch(team));
   }
 
   /** Whether the next step will act on input. AI players only need to think when it will. */
@@ -85,7 +101,7 @@ export class ArenaMatch {
 
   /** Counts down to the next round, or to a new match if someone has won this one. */
   public startNextRound(): void {
-    if ([...this.wins.keys()].some((team) => this.hasWonMatch(team))) {
+    if (this.isOver) {
       this.wins.clear();
       this.roundNumber = 1;
     } else {

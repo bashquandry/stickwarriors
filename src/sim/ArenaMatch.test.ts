@@ -113,9 +113,29 @@ describe('ArenaMatch', () => {
 
   it('can open with a full countdown', () => {
     const { match: arenaMatch } = arena();
-    const match = new ArenaMatch(arenaMatch.sim, [], 'countdown');
+    const match = new ArenaMatch(arenaMatch.sim, [], { opening: 'countdown' });
     expect(match.countdown).toBe(3);
     match.restart();
     expect(match.countdown).toBe(3);
+  });
+
+  it('fights all three rounds of training, whoever wins them', () => {
+    const { match: arenaMatch, b } = arena();
+    const match = new ArenaMatch(
+      arenaMatch.sim,
+      arenaMatch.sim.fighters.map((fighter, i) => ({ fighter, x: i * 360 - 180, facing: i === 0 ? 1 : -1 })),
+      { playsEveryRound: true },
+    );
+    for (let round = 1; round <= 3; round++) {
+      expect([match.roundNumber, match.isOver]).toEqual([round, false]);
+      stepUntil(match, 'fight');
+      b.hp = 0;
+      match.step(new Map());
+      expect(match.isOver).toBe(round === 3);
+      stepUntil(match, 'between_rounds');
+      if (round < 3) {
+        match.startNextRound();
+      }
+    }
   });
 });

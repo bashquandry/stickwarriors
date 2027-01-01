@@ -19,7 +19,13 @@ export interface GrappleHooks {
   /** Limits a sideways move at walls, crates and the edge of the stage. */
   clampX: (fromX: number, toX: number, feetY: number) => number;
   /** Called at the instant each hit lands. A move's last hit is the one that lets go. */
-  onStrike: (attacker: Fighter, victim: Fighter, move: GrappleMove, isLastHit: boolean) => void;
+  onStrike: (
+    attacker: Fighter,
+    victim: Fighter,
+    move: GrappleMove,
+    isLastHit: boolean,
+    floorStunMs?: number,
+  ) => void;
   onHold: (attacker: Fighter, victim: Fighter, change: 'start' | 'broken') => void;
 }
 
@@ -39,6 +45,8 @@ interface ActiveGrapple {
   floorY: number;
   /** Height the victim was caught at, which is above floorY for air attacks. */
   caughtY: number;
+  /** How long the victim lies stunned afterwards, when it isn't the move's usual time. */
+  floorStunMs?: number;
   /** Set while the attacker is holding on and choosing moves. */
   hold: HoldState | null;
 }
@@ -58,6 +66,8 @@ export const GROUND_SEAT_PX = { ground_pound: 8, down_punch: -16, head_smash: 8 
 const STOMP_REACH_PX = 34;
 const STOMP_STEP_BACK_PX = 30;
 const POUND_STEP_OFF_PX = 50;
+/** How long a dizzy opponent who was pulled down lies there, open to a ground move. */
+const DIZZY_PULL_STUN_MS = 1700;
 /** How far into a throw an attacker who turns their back has done so. */
 const TURN_AROUND_AT = 0.16;
 /** Share of the recovery an attacker who went down spends lying there. */
@@ -215,6 +225,10 @@ export class GrappleSystem {
     const victim = downed ? null : this.findVictim(attacker, fighters);
     if (downed) {
       this.startGroundMove(attacker, downed);
+    } else if (victim?.action === 'stunned' && attacker.pullsDownDizzy) {
+      const grapple = this.grab(attacker, victim);
+      grapple.floorStunMs = DIZZY_PULL_STUN_MS;
+      this.startMove(grapple, 'arm_drag');
     } else if (victim) {
       this.grab(attacker, victim).hold = {
         heldMs: 0,
@@ -379,7 +393,7 @@ export class GrappleSystem {
           // A fallen fighter's head points away from where they face
           victim.facing = victim.facing === 1 ? -1 : 1;
         }
-        this.hooks.onStrike(attacker, victim, move, true);
+        this.hooks.onStrike(attacker, victim, move, true, grapple.floorStunMs);
       }
     }
 
@@ -415,7 +429,7 @@ export class GrappleSystem {
     if (hold.next === null) {
       return;
     }
-    const move = attacker.styleSpec.grapples[hold.next];
+    const move = attacker.grappleFor(hold.next);
     if (GRAPPLE_MOVES[move].isThrow && hold.heldMs < HOLD.throwAfterMs) {
       return;
     }

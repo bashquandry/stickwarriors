@@ -121,6 +121,9 @@
         <span id="wave-left" class="wave-counter__left"></span>
       </div>
 
+      <!-- Where the player is: level, fight and round -->
+      <div id="fight-place" class="fight-place" hidden></div>
+
       <!-- Non-Blocking Sketched Notebook Toast -->
       <div id="notebook-toast" class="notebook-toast" role="status" aria-live="polite">
         <span id="notebook-toast-text" class="notebook-toast__text"></span>
@@ -245,14 +248,21 @@
 
           <section class="menu-page menu-page--fight" data-menu-page="fight" aria-label="Fight">
             <h3 class="menu-label">Mode</h3>
-            <div class="choices">
+            <div class="choices mode-choices">
+              <button type="button" class="sketch-btn choice" data-mode="career">Levels</button>
               <button type="button" class="sketch-btn choice" data-mode="arena">1v1</button>
               <button type="button" class="sketch-btn choice" data-mode="boxing">Boxing</button>
+              <button type="button" class="sketch-btn choice" data-mode="training">Training</button>
               <button type="button" class="sketch-btn choice" data-mode="horde">Horde</button>
               <!-- OnlineLobby shows this once the relay server answers -->
               <button id="btn-mode-online" type="button" class="sketch-btn choice" data-mode="online" hidden>
                 Online
               </button>
+            </div>
+            <div id="career-progress" class="career-progress">
+              <div id="career-levels" class="level-steps" role="img"></div>
+              <p id="career-progress-text" class="career-note"></p>
+              <p id="modes-note" class="career-note">Beat all 10 levels to open the other modes.</p>
             </div>
             <div id="style-setting">
               <h3 class="menu-label">Style</h3>
@@ -276,11 +286,11 @@
           <section class="menu-page menu-page--stats" data-menu-page="stats" aria-label="Stats" hidden>
             <div id="stat-tiles" class="stat-tiles"></div>
             <div>
-              <h3 class="menu-label">Wins by style</h3>
+              <h3 class="menu-label">Style level and fights won</h3>
               <div id="stat-styles"></div>
             </div>
             <div>
-              <h3 class="menu-label">Skills</h3>
+              <h3 class="menu-label">Power</h3>
               <div id="stat-skills"></div>
             </div>
           </section>
@@ -314,8 +324,10 @@
               <dl>
                 <dt>&#8592;</dt><dd>Hit</dd>
                 <dt>&#8594;</dt><dd>Kick</dd>
+                <dt>&#8592; &#8594;</dt><dd>Both: big kick</dd>
                 <dt>&#8593;</dt><dd>Hold: combo</dd>
-                <dt>&#8595;</dt><dd>Block</dd>
+                <dt>&#8595;</dt><dd>Hold: block</dd>
+                <dt>&#8595; &#8592;</dt><dd>Block, back: dodge</dd>
                 <dt>&#9675;</dt><dd>Tap: grab</dd>
               </dl>
               <div id="controls-pad" class="controls-pad" hidden>
@@ -372,7 +384,7 @@
           </dl>
           <svg class="horde-tally" aria-hidden="true"><path id="horde-tally" class="ink-line" /></svg>
           <div class="notebook-sheet__footer horde-result__actions">
-            <button id="btn-horde-leave" type="button" class="sketch-btn">Back to Arena</button>
+            <button id="btn-horde-leave" type="button" class="sketch-btn">Back to levels</button>
             <button id="btn-horde-retry" type="button" class="sketch-btn sketch-btn--cta">
               TRY AGAIN &#x21bb;
             </button>
@@ -443,14 +455,35 @@
       >
         <div class="notebook-sheet skill-sheet">
           <div class="skill-sheet__top">
-            <h2 id="skill-points-title" class="sheet-title">SPEND YOUR POINTS</h2>
-            <span class="points-left" role="status"><strong id="skill-points-left">0</strong> left</span>
+            <div>
+              <span id="skill-points-earned" class="sheet-kicker"></span>
+              <h2 id="skill-points-title" class="sheet-title">SPEND YOUR POINTS</h2>
+            </div>
+            <span class="points-left" role="status"><strong id="skill-points-left">0</strong> to place</span>
           </div>
           <div id="skill-points-rows" class="skill-rows"></div>
           <div class="skill-sheet__actions">
-            <button id="btn-skills-skip" type="button" class="sketch-btn">Skip</button>
-            <button id="btn-skills-save" type="button" class="sketch-btn sketch-btn--cta">Save</button>
+            <button id="btn-skills-save" type="button" class="sketch-btn sketch-btn--cta">Done</button>
           </div>
+        </div>
+      </div>
+
+      <!-- The pages around the fights of a level. Filled in by src/ui/CareerPages.ts. -->
+      <div
+        id="career-modal"
+        class="notebook-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="career-title"
+        hidden
+      >
+        <div class="notebook-sheet career-sheet">
+          <div>
+            <span id="career-kicker" class="sheet-kicker"></span>
+            <h2 id="career-title" class="sheet-title"></h2>
+          </div>
+          <div id="career-body" class="career-body"></div>
+          <div id="career-actions" class="career-actions"></div>
         </div>
       </div>
     </div>

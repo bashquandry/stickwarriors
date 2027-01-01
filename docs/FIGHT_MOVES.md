@@ -2,7 +2,9 @@
 
 Every move a fighter can do now. When you add or change a move, update this page too: `npm test` fails if a strike or grapple is missing here or shows the wrong damage.
 
-The numbers are for a fighter with no Skill points, and an opponent who isn't blocking. The fighter starts with `200` health.
+In the levels, a fighter starts with some of their style's moves and learns the rest. A press for a move they don't know yet plays the nearest one they do. The order is in `STYLE_CAREERS` in `src/data/career.ts`, and everything here is for a fighter who knows it all.
+
+The numbers are for a fighter with no power added, and an opponent who isn't blocking. The fighter starts with `200` health.
 
 ## Fighting styles
 
@@ -22,9 +24,13 @@ Each fighter has one of six styles. The controls are the same in all of them, an
 | Lower kick | Lower kick, called a rib kick | **Rib shin kick** | **Back kick** | **Side kick** | Push kick | **Tiger tail kick** |
 | Leg kick spot | Leg kick | **Low shin kick**, with a longer limp | **Cut kick** | **Foot sweep** | **Low spin** | **No-shadow kick** |
 | Stomp spot | Stomp | **Low shin kick** | **Cut kick** | **Foot sweep** | **Scissor takedown** | Stomp |
+| Hit, then kick, both high | **Spinning hook kick** | **Wheel kick** | **Spinning axe kick** | **Spinning hook kick** | **Wheel kick** | **Wheel kick** |
+| Hit, then kick, both middle | **Donkey kick** | **Back kick** | **Jumping back kick** | **Back kick** | **Donkey kick** | **Back kick** |
+| Hit, then kick, both low | **Spinning sweep** | **Spinning low kick** | **Spinning low kick** | **Spinning sweep** | **Spinning sweep** | **Iron broom** |
+| Dodge | Slip | Slip | Step | Slip | Slip | Step |
 | Surprise strikes | None | Spinning elbow | Double round kick | None | None | None |
 
-Sweeps while crouching, slides and all defense are shared.
+Sweeps while crouching, slides and all defense except the dodge are shared.
 
 | | Street Fighting | Muay Thai | Taekwondo | Karate | Capoeira | Kung Fu |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -36,6 +42,16 @@ Sweeps while crouching, slides and all defense are shared.
 | Blocked kicks caught | 5% | 15% | 5% | 8% | 2% | 5% |
 
 The damage in the tables below is before these percentages. Everything above is set in `src/data/styles.ts`, and the numbers are first guesses.
+
+### Combination kicks
+
+Press a hit on the left of the right stick, then straight away a kick at the same height on the right. A bigger kick comes out in place of the usual one.
+
+- High is the uppercut or hook, then either of the top two kicks. Middle is the elbow or straight punch, then the straight or lower kick. Low is the body shot or low hit, then the leg kick, stomp or sweep.
+- A kick at any other height is the usual one, so a jab can still lead into a leg kick.
+- The hit doesn't have to land. The kick has to be pressed during it, or within `270` ms of its end.
+- In the keyboard controls it is `J` then `K`, both with `W`, both with `S`, or both with neither.
+- Each style's three are set as `comboKicks` in `src/data/styles.ts`. Boxing has none.
 
 ### In the air
 
@@ -142,7 +158,7 @@ Taekwondo's arm pull drags the opponent forward. Its turning push, and spinning 
 A block stops every strike until the guard wears out. See [How long a block lasts](#how-long-a-block-lasts).
 
 - A press made during another move is remembered and plays next. Moves marked "chains early" let a different move follow sooner.
-- Strikes fill the opponent's stun meter. A full meter leaves them dizzy for `1.1` seconds.
+- Strikes fill the opponent's stun meter. A full meter leaves them dizzy for `1.1` seconds. A fighter who knows no throw yet pulls a dizzy opponent to the ground by grabbing them.
 - A **limp** slows walking and weakens kicks for `4.2` seconds, or longer from a Muay Thai fighter. A **numb arm** weakens punches for `3.6` seconds.
 
 ## Punches
@@ -188,7 +204,7 @@ Boxing is a mode, not a style in the picker. Both fighters wear gloves, and the 
 | Kick side, top to bottom | Overhand, hook, cross, body shot, liver shot |
 | Auto combo | Jab, cross, liver shot, lead hook, uppercut |
 
-- Jumping, rolling and sliding all become a **slip**: a short lean that punches go through. It uses the same stamina as a dodge, and leaves the fighter close enough to counter.
+- Jumping, rolling and sliding all become a **slip**, as does pulling the left stick back while blocking: a short lean that punches go through. It uses the same stamina as a dodge, and leaves the fighter close enough to counter.
 - Grabs do nothing.
 - A block stops every punch, including the liver shot, until the guard wears out.
 - A perfect block doesn't take anyone down here. It pulls the puncher off balance, open to a counter for about half a second (`boxingOpenMs`).
@@ -226,8 +242,8 @@ These are taekwondo's hit side. They do little damage, and make room or an openi
 | Quick kick | `quick_kick` | Taekwondo: kick side, straight | `K` | Mid | 7 | 50 ms | The front foot stays up afterwards. Chains early. |
 | Quick high kick | `quick_high_kick` | Taekwondo: the same spot again after a quick kick | `K` after a quick kick | High | 8 | 56 ms | The front foot stays up afterwards. Chains early. |
 | High kick | `high_kick` | Kick side, top | `W`+`K` | High | 12 | 88 ms | Numbs the arm. |
-| Spinning hook kick | `hook_kick` | Taekwondo: kick side, top | `W`+`K` | High | 16 | 122 ms | Fills the stun meter quickly. |
-| Back kick | `back_kick` | Taekwondo: kick side, below straight | None | Mid | 15 | 104 ms | Pushes back further than any other kick. |
+| Spinning hook kick | `hook_kick` | Taekwondo: kick side, top. Street Fighting and Karate: hit, then kick, both high | `W`+`K` | High | 16 | 122 ms | Fills the stun meter quickly. |
+| Back kick | `back_kick` | Taekwondo: kick side, below straight. Muay Thai, Karate and Kung Fu: hit, then kick, both middle | None | Mid | 15 | 104 ms | Pushes them far back. |
 | Roundhouse kick | `roundhouse_kick` | Karate: kick side, top, or between high and straight | `W`+`K` or `O` | High | 15 | 106 ms | Pushes the opponent well back and numbs the arm. |
 | Axe kick | `axe_kick` | Taekwondo: kick side, between high and straight | `O` | High | 15 | 124 ms | The heel drops from above, so it reaches jumping opponents. Slow, but fills the stun meter quickly. |
 | Higher kick | `higher_kick` | Kick side, between high and straight | `O` | High | 14 | 102 ms | Reaches jumping opponents. Numbs the arm. |
@@ -244,7 +260,13 @@ These are taekwondo's hit side. They do little damage, and make room or an openi
 | Scissor takedown | `scissor_takedown` | Capoeira: kick side, bottom | `N` | Low | 11 | 126 ms | Knocks them down, stunned for up to `1` second. Slow to get up from. |
 | No-shadow kick | `shadow_kick` | Kung Fu: kick side, near the bottom | `M` | Low | 6 | 58 ms | The hands flash high to hide it. Causes a limp. Chains early. |
 | Tiger tail kick | `tiger_tail` | Kung Fu: kick side, below straight | None | Mid | 12 | 106 ms | Both hands on the floor, heel out behind. Very long reach. |
-| Iron broom | `iron_broom` | Kung Fu: no-shadow kick again | `M`, `M` | Low | 7 | 90 ms | Drops down and sweeps the leg all the way round. Knocks them down. Ducks under high attacks. |
+| Iron broom | `iron_broom` | Kung Fu: no-shadow kick again, or hit, then kick, both low | `M`, `M` | Low | 7 | 90 ms | Drops down and sweeps the leg all the way round. Knocks them down. Ducks under high attacks. |
+| Donkey kick | `donkey_kick` | Street Fighting and Capoeira: hit, then kick, both middle | `J`, `K` | Mid | 16 | 118 ms | Hands on the floor, both heels out behind. Pushes back further than any other kick. Slow to recover. |
+| Jumping back kick | `jump_back_kick` | Taekwondo: hit, then kick, both middle | `J`, `K` | Mid | 16 | 112 ms | Hops in with a turn. Long reach. |
+| Wheel kick | `wheel_kick` | Muay Thai, Capoeira and Kung Fu: hit, then kick, both high | `W`+`J`, `W`+`K` | High | 15 | 116 ms | The straight leg wheels over the top. Fills the stun meter quickly. |
+| Spinning axe kick | `spin_axe_kick` | Taekwondo: hit, then kick, both high | `W`+`J`, `W`+`K` | High | 17 | 128 ms | Turns, then the heel drops from above. Fills the stun meter quickly. |
+| Spinning sweep | `spin_sweep` | Street Fighting, Karate and Capoeira: hit, then kick, both low | `S`+`J`, `S`+`K` | Low | 10 | 98 ms | Knocks them down. Ducks under high attacks. |
+| Spinning low kick | `spin_low_kick` | Muay Thai and Taekwondo: hit, then kick, both low | `S`+`J`, `S`+`K` | Low | 12 | 102 ms | A full turn into the thigh. Causes a limp. |
 | Leg kick | `leg_kick` | Kick side, near the bottom | `M` | Low | 8 | 64 ms | Causes a limp. Chains early. |
 | Sweep | `low_sweep` | Straight, lower or leg kick while crouching | `S`+`K` or `Ctrl`+`K` | Low | 10 | 88 ms | Knocks down and causes a limp. Ducks under high attacks. |
 | Stomp | `stomp` | Kick side, bottom | `N` | Low | 9 | 54 ms | Short reach, but fills the stun meter quickly. Chains early. |
@@ -324,7 +346,8 @@ Computer opponents use all of these, and break out of holds.
 | Block | Hold the right stick down | Hold `L` | Stops 90% of the damage from any strike, until the guard weakens. Grabs still get through. |
 | Perfect block | Block as the attack is being thrown | The same, with `L` | No damage. Grabs the leg or arm and takes the attacker to the ground, or only off balance in Boxing. Computer opponents can't do this. |
 | Auto-guard | Automatic | Automatic | Each point of Intuition adds a 4.5% chance to block while standing or walking. Stops 70% of the damage. |
-| Dodge | None | Tap `L` | A quick step that attacks pass through. |
+| Dodge | Hold the right stick down to block, then push the left stick back | Hold `L`, then press back. Or tap `L` | A quick step that attacks pass through. |
+| Slip | The same, in Street Fighting, Muay Thai, Karate, Capoeira and Boxing | The same | Takes the place of the dodge. A short lean that attacks pass through, which stays close enough to hit back. |
 | Roll | Left stick down and back | `S`+`A`/`D`, away from the opponent | Rolls away. Attacks pass through for most of it. |
 | Backflip | Left stick up and back | `Space` while moving away | Flips away. Attacks pass through at the start. An air attack can follow. |
 | Crouch | Left stick down | `S` or `Ctrl` | Ducks under high attacks. |

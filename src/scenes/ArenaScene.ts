@@ -1,13 +1,14 @@
-import { STYLE_IDS, STYLES } from '../data/styles';
-import type { AvatarAppearance, FightingStyle, GameMode, InputState } from '../types';
 import { SparringAI, type SparringMode } from '../ai/SparringAI';
+import { FREE_RIVAL } from '../data/career';
+import { STYLE_IDS, STYLES } from '../data/styles';
 import { ArenaMatch } from '../sim/ArenaMatch';
 import { STEP_SEC } from '../sim/FixedStepper';
+import type { AvatarAppearance, FightingStyle, GameMode, InputState } from '../types';
 import { DuelScene } from './DuelScene';
 
-const RIVAL_TEAM = 2;
+export const RIVAL_TEAM = 2;
 
-function rivalAppearance(roundNumber: number): AvatarAppearance {
+export function rivalAppearance(roundNumber: number): AvatarAppearance {
   // Rival visual progression on Round 2+ (armored torso + hand shapes + helmet)
   return {
     inkColor: 0x7f1d1d,
@@ -18,7 +19,7 @@ function rivalAppearance(roundNumber: number): AvatarAppearance {
   };
 }
 
-/** Arena: one rival, best of three rounds, with Skill allocation between rounds. */
+/** Free 1v1: one rival as strong as the player, best of three rounds. Nothing is earned. */
 export class ArenaScene extends DuelScene {
   public sparringAi!: SparringAI;
   /** Whether the rival has held back at any point in this match. */
@@ -49,11 +50,7 @@ export class ArenaScene extends DuelScene {
       { fighter: this.p2, x: 180, facing: -1 },
     ]);
     this.onRoundStart();
-    if (this.profile.hasChosenStyle) {
-      this.introduceRival();
-    } else {
-      this.inputController.showWelcomeMenu();
-    }
+    this.introduceRival();
   }
 
   protected introduceRival(): void {
@@ -70,11 +67,13 @@ export class ArenaScene extends DuelScene {
   }
 
   protected onRoundOver(): void {
-    this.spendCombatPoints(() => this.advanceToNextRound());
+    this.match.startNextRound();
+    this.onRoundStart();
+    this.pushHudSnapshot();
   }
 
   protected restart(): void {
-    // Reset session-only Combat Points while preserving persistent profile stats, style, appearance & stored specials
+    // Reset session-only Combat Points while preserving the saved profile & stored specials
     this.p1.addCombatPoints(-this.p1.combatPoints);
     this.p2.addCombatPoints(-this.p2.combatPoints);
     this.p2.storedSpecials = 0;
@@ -107,20 +106,10 @@ export class ArenaScene extends DuelScene {
       this.isPractice = this.sparringAi.getMode() !== 'ai_brawler';
     }
     this.applyProfile();
+    const rival = this.profile.career.buildOpponent(FREE_RIVAL, this.p2.style, this.p1.style);
+    this.p2.applySkillStats(rival.stats);
+    this.p2.locked = rival.locked;
+    this.learned.set(this.p2, rival.learned);
     this.views.get(this.p2)?.setAppearance(rivalAppearance(this.match.roundNumber));
-  }
-
-  private advanceToNextRound(): void {
-    if (this.match.phase !== 'between_rounds') {
-      return;
-    }
-    this.match.startNextRound();
-    this.onRoundStart();
-    this.pushHudSnapshot();
-  }
-
-  protected showKo(): void {
-    super.showKo();
-    this.saveXp();
   }
 }

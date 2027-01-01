@@ -18,7 +18,7 @@ export const HORDE = {
   eliteEveryWaves: 5,
   /** Enemies gain a point in every Skill each time this many waves pass, scaled by rank. */
   wavesPerSkillPoint: 4,
-  /** Skill Points are handed out, and the crate is replaced, each time this many waves pass. */
+  /** There is a longer rest, and the crate is replaced, each time this many waves pass. */
   wavesPerBreak: 3,
   /** Share of full health the player gets back after a wave, and after a wave with a break. */
   healAfterWave: 0.3,

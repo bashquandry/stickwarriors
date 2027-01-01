@@ -33,14 +33,37 @@ it('keeps fights per style, Horde bests and settings between visits', () => {
   expect(loaded.showSticks).toBe(false);
 });
 
-it('keeps the progress of a save from before there were stats', () => {
-  saved.set(KEY, JSON.stringify({ stats: { speed: 4 }, style: 'karate', totalXp: 250 }));
+it('starts the levels from nothing for an older save, and keeps a copy of it', () => {
+  const old = JSON.stringify({
+    stats: { speed: 4 },
+    style: 'karate',
+    totalXp: 250,
+    appearance: { headAccessory: 'cap' },
+    record: { styles: { karate: { fought: 5, won: 3 } } },
+  });
+  saved.set(KEY, old);
   const profile = PlayerProfile.load();
-  expect(profile.stats.speed).toBe(4);
-  expect(profile.level).toBe(3);
-  expect(profile.totalFights).toEqual({ fought: 0, won: 0 });
+  expect(profile.career.isNew).toBe(true);
+  expect(profile.career.powers.speed).toBe(0);
+  expect(profile.appearance.headAccessory).toBe('cap');
+  expect(profile.totalFights).toEqual({ fought: 5, won: 3 });
   expect(Object.keys(profile.record.styles)).toEqual([...RECORDED_STYLE_IDS]);
-  expect(profile.showSticks).toBe(true);
+  expect(saved.get('stickwarriors.fighting.before-levels')).toBe(old);
+
+  // The copy isn't replaced by later saves
+  profile.career.startLevel(1);
+  profile.save();
+  expect(PlayerProfile.load().career.isNew).toBe(false);
+  expect(saved.get('stickwarriors.fighting.before-levels')).toBe(old);
+});
+
+it('opens the free modes once every level is beaten', () => {
+  const profile = PlayerProfile.load();
+  const open = () => (['career', 'online', 'arena', 'boxing', 'training', 'horde'] as const).map((mode) => profile.isModeOpen(mode));
+  expect(open()).toEqual([true, true, false, false, false, false]);
+  profile.career.isBeaten = true;
+  expect(open()).toEqual([true, true, true, true, true, true]);
+  expect([profile.isStyleOpen('street'), profile.isStyleOpen('karate')]).toEqual([true, false]);
 });
 
 it('counts anything invalid in a saved record as zero', () => {

@@ -44,7 +44,7 @@ export class OnlineMatch {
         { fighter: this.fighters[0], x: -START_X, facing: 1 },
         { fighter: this.fighters[1], x: START_X, facing: -1 },
       ],
-      'countdown',
+      { opening: 'countdown' },
     );
   }
 
@@ -79,7 +79,7 @@ export class OnlineMatch {
 
   /** A number that differs as soon as two copies of the fight do. */
   public checksum(): number {
-    const state = [this.match.roundNumber, this.sim.obstacles.crateHp, this.sim.pickups.active.length];
+    const state = [this.match.roundNumber, this.sim.obstacles.totalHp, this.sim.pickups.active.length];
     for (const f of this.fighters) {
       state.push(f.x, f.y, f.vx, f.vy, f.facing, f.hp, f.stamina, f.combatPoints, f.stunMeter, f.guard);
       state.push(f.stateTimerMs, f.comboCount, f.storedSpecials, f.hobbles.limpMs);

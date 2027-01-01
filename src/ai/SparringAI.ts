@@ -29,6 +29,12 @@ const HOLD_SPOTS: readonly (readonly [AimSpot, RightStickSector])[] = [
   ['kick_low', 'leg_kick'],
 ];
 
+/** A difference in height this big puts most moves out of reach. */
+const CLIMB_PX = 26;
+/** How far away a jump can start and still land beside them. */
+const CLIMB_REACH_PX = 215;
+const CLIMB_PAUSE_MS = 900;
+
 export class SparringAI {
   private mode: SparringMode;
 
@@ -300,6 +306,19 @@ export class SparringAI {
       return input;
     }
 
+    // Follow someone up onto a car or a bench, or down off it
+    const climbPx = self.y - opponent.y;
+    if (!this.isWaiting && opponent.isGrounded && Math.abs(climbPx) > CLIMB_PX) {
+      input.moveX = dist > 20 ? dirToOpponent : self.facing;
+      if (climbPx > 0 && dist < CLIMB_REACH_PX && this.obstacleJumpCooldownMs <= 0) {
+        this.obstacleJumpCooldownMs = CLIMB_PAUSE_MS;
+        input.jumpJustPressed = true;
+      }
+      if (climbPx < 0 || dist > this.plan.closeRangePx || input.jumpJustPressed) {
+        return input;
+      }
+    }
+
     // 5. Footsies horizontal movement & occasional spacing dashes/jumps
     switch (this.phase) {
       case 'engage': {
@@ -418,10 +437,11 @@ export class SparringAI {
     }
     // Hits while the grip is good, then ends with something before it runs out
     const wantsFinish = self.holdGrip < 0.7 && this.random() < 0.5;
-    const { grapples } = self.styleSpec;
-    const spots = HOLD_SPOTS.filter(
-      ([spot]) => wantsFinish !== (GRAPPLE_MOVES[grapples[spot]].keepsHold === true),
+    const wanted = HOLD_SPOTS.filter(
+      ([spot]) => wantsFinish !== (GRAPPLE_MOVES[self.grappleFor(spot)].keepsHold === true),
     );
+    // A beginner may have nothing to end a hold with
+    const spots = wanted.length > 0 ? wanted : HOLD_SPOTS;
     input.rightStickAttack = spots[Math.floor(this.random() * spots.length)][1];
   }
 
@@ -450,7 +470,7 @@ export class SparringAI {
     self: Fighter,
   ): void {
     this.followUps = strikes;
-    const { startupMs, activeMs } = ATTACK_SPECS[self.styleSpec.strikes[current]];
+    const { startupMs, activeMs } = ATTACK_SPECS[self.strikeFor(current)];
     this.comboFollowupMs = startupMs + activeMs;
   }
 

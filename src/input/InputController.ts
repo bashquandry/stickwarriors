@@ -17,9 +17,16 @@ import { SPECIAL_COST } from '../data/gameDesign';
 import { MAPPED_BUTTONS, type PadAction } from '../data/padButtons';
 import type { PlayerProfile } from '../progression/PlayerProfile';
 import type { GameMode, InputState, RightStickSector } from '../types';
+import { make } from '../ui/dom';
 import { GamepadMenu } from '../ui/GamepadMenu';
 import { MainMenu, type MainMenuCallbacks } from '../ui/MainMenu';
+import { CareerPages } from '../ui/CareerPages';
 import { SkillPointsPage, type SkillPointsPrompt } from '../ui/SkillPointsPage';
+
+export interface PlaceBox {
+  label: string;
+  value?: number;
+}
 
 export interface HudSnapshot {
   p1Style: string;
@@ -45,6 +52,8 @@ export interface HudSnapshot {
   p2StoredSpecials: number;
   p2Hobbles: string[];
   roundText: string;
+  /** The small boxes at the top center, such as level, fight and round. */
+  place: readonly PlaceBox[];
   bannerText: string;
 }
 
@@ -84,6 +93,7 @@ interface HudDomRefs {
   roundBanner: HTMLElement | null;
   roundBannerText: HTMLElement | null;
 
+  fightPlace: HTMLElement | null;
   waveCounter: HTMLElement | null;
   waveNumber: HTMLElement | null;
   waveLeft: HTMLElement | null;
@@ -150,6 +160,8 @@ interface HudRenderCache {
   waveText: string;
   waveLeftText: string;
   roundText: string;
+  /** Null until the first time, so that boxes left by another mode are cleared. */
+  placeText: string | null;
   bannerText: string;
   bannerVisible: boolean;
 }
@@ -356,6 +368,8 @@ export class InputController {
   private readonly profile: PlayerProfile;
   private readonly callbacks: HudCallbacks;
   private readonly menu: MainMenu;
+  /** The pages around the fights of a level. */
+  public readonly career = new CareerPages();
   private readonly skillPoints = new SkillPointsPage();
   private readonly gamepadMenu = new GamepadMenu();
   private readonly dom: HudDomRefs;
@@ -489,6 +503,7 @@ export class InputController {
       roundBanner: document.getElementById('round-banner'),
       roundBannerText: document.getElementById('round-banner-text'),
 
+      fightPlace: document.getElementById('fight-place'),
       waveCounter: document.getElementById('wave-counter'),
       waveNumber: document.getElementById('wave-number'),
       waveLeft: document.getElementById('wave-left'),
@@ -558,6 +573,7 @@ export class InputController {
       waveText: '',
       waveLeftText: '',
       roundText: '',
+      placeText: null,
       bannerText: '',
       bannerVisible: false,
     };
@@ -590,7 +606,7 @@ export class InputController {
 
     this.onHordeLeaveClickBound = (): void => {
       this.hideHordeResult();
-      this.callbacks.onStartMode('arena');
+      this.callbacks.onStartMode('career');
     };
 
     this.onSceneDestroyBound = (): void => {
@@ -605,12 +621,13 @@ export class InputController {
   }
 
   /**
-   * Returns true whenever any notebook overlay modal (menu, Skill points, Horde result or online) is open.
+   * Returns true whenever any notebook overlay modal (menu, points, levels, Horde result or online) is open.
    */
   public isModalOpen(): boolean {
     return (
       this.menu.isOpen ||
       this.skillPoints.isOpen ||
+      this.career.isOpen ||
       this.hordeModalOpen ||
       this.dom.onlineModal?.hidden === false
     );
@@ -694,17 +711,26 @@ export class InputController {
     this.menu.open(true);
   }
 
-  /** Opens the page where points are spent on Skills. */
-  public showSkillPoints(prompt: SkillPointsPrompt): void {
+  public showMenu(): void {
+    this.menu.open();
+  }
+
+  /** Forgets everything held or pressed, for when a page opens over the fight. */
+  public releaseControls(): void {
+    this.resetAllInputs();
+  }
+
+  /** Opens the page where points are spent. */
+  public showPoints(prompt: SkillPointsPrompt): void {
     this.menu.close();
     this.skillPoints.open(prompt);
     this.resetAllInputs();
   }
 
   /** Shows the parts of the page that belong to a play mode. */
-  public setMode(mode: GameMode): void {
+  public setMode(mode: GameMode, isFistsOnly = false): void {
     this.menu.setMode(mode);
-    this.dom.rightCombatStick?.classList.toggle('is-boxing', mode === 'boxing');
+    this.dom.rightCombatStick?.classList.toggle('is-boxing', isFistsOnly);
     if (this.dom.waveCounter) {
       this.dom.waveCounter.hidden = mode !== 'horde';
     }
@@ -837,6 +863,24 @@ export class InputController {
       this.rightStickLastFiredSector = null;
       this.setRightZone(null, performance.now());
     }
+  }
+
+  private showPlace(boxes: readonly PlaceBox[]): void {
+    const text = boxes.map(({ label, value }) => (value === undefined ? label : `${label} ${value}`)).join(', ');
+    const { fightPlace } = this.dom;
+    if (text === this.cache.placeText || !fightPlace) {
+      return;
+    }
+    this.cache.placeText = text;
+    fightPlace.hidden = boxes.length === 0;
+    fightPlace.replaceChildren(
+      ...boxes.map(({ label, value }) =>
+        make('span', 'fight-place__box', [
+          make('span', '', label),
+          ...(value === undefined ? [] : [make('strong', '', String(value))]),
+        ]),
+      ),
+    );
   }
 
   public updateHud(snapshot: HudSnapshot): void {
@@ -1028,6 +1072,7 @@ export class InputController {
     }
 
     // Match status in the menu & center Transient Round Banner
+    this.showPlace(snapshot.place);
     if (snapshot.roundText !== this.cache.roundText) {
       this.cache.roundText = snapshot.roundText;
       this.menu.setStatus(snapshot.roundText);

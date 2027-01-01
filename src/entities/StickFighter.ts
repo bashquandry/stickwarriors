@@ -85,6 +85,12 @@ const SPINNING_STRIKES: ReadonlySet<AttackKind> = new Set([
   'crescent_kick',
   'compass_kick',
   'crane_wing',
+  'donkey_kick',
+  'jump_back_kick',
+  'wheel_kick',
+  'spin_axe_kick',
+  'spin_sweep',
+  'spin_low_kick',
 ]);
 
 /** Where the hands and shoulders of kung fu's strikes travel on to once the strike has landed. */
@@ -1976,6 +1982,37 @@ export class StickFighter implements AfterimageListener {
         this.drawArc(g, 6, 60, 70, -2.2, 0.1, 3, seed + 289, alpha * 0.75);
         break;
       }
+      case 'donkey_kick': {
+        this.drawPushLines(g, pose.frontFoot, 46, seed + 290, alpha);
+        this.drawPushLines(g, pose.backFoot, 46, seed + 294, alpha);
+        this.drawArc(g, 64, 80, 36, -0.95, 0.95, 5, seed + 298, alpha);
+        break;
+      }
+      case 'jump_back_kick': {
+        this.drawSpinRing(g, 42, 60, seed + 300, alpha * 0.7);
+        this.drawPushLines(g, pose.frontFoot, 44, seed + 304, alpha);
+        this.drawArc(g, 64, 86, 34, -0.85, 0.85, 4, seed + 308, alpha);
+        break;
+      }
+      case 'wheel_kick': {
+        this.drawArc(g, 6, 66, 90, -2.3, -0.3, 4.6, seed + 310, alpha);
+        this.drawArc(g, 6, 66, 74, -2, -0.3, 2.6, seed + 312, alpha * 0.7);
+        break;
+      }
+      case 'spin_axe_kick': {
+        this.drawSpinRing(g, 50, 70, seed + 314, alpha * 0.6);
+        this.drawArc(g, 10, 74, 78, -1.45, 0, 5, seed + 318, alpha);
+        break;
+      }
+      case 'spin_sweep': {
+        this.drawSpinRing(g, 74, 10, seed + 320, alpha);
+        break;
+      }
+      case 'spin_low_kick': {
+        this.drawSpinRing(g, 66, 40, seed + 324, alpha);
+        this.drawArc(g, 24, 44, 58, -0.45, 0.4, 3.4, seed + 328, alpha);
+        break;
+      }
       case 'back_kick': {
         this.drawSpinRing(g, 40, 84, seed + 59, alpha * 0.7);
         this.drawPushLines(g, pose.frontFoot, 40, seed + 63, alpha);
@@ -2616,7 +2653,7 @@ export class StickFighter implements AfterimageListener {
         backFootTarget = { x: -21 - localDodge * 5, y: -3 };
         frontHandTarget = { x: localDodge > 0 ? 32 : 12, y: -89 };
         backHandTarget = { x: localDodge > 0 ? 9 : -11, y: -93 };
-        if (this.fighter.styleSpec.fistsOnly) {
+        if (this.fighter.styleSpec.slips) {
           // Bends the knees and leans, so the punch goes over the shoulder
           hipY = -44;
           shoulderX = localDodge * 21;
@@ -5149,6 +5186,140 @@ export class StickFighter implements AfterimageListener {
           backFootTarget: windup > 0
             ? { x: lerp(-14, 28, windup), y: lerp(-10, -128, windup) }
             : { x: lerp(-14, 34, ext), y: lerp(-10, -126 + swing * 74, ext) },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'donkey_kick': {
+        // Spins round, plants both hands on the floor, and both heels shoot out behind
+        const turn = this.spinTurn();
+        const isTurning = windup > 0;
+        return {
+          hipX: isTurning ? 2 : lerp(0, 26, ext),
+          hipY: isTurning ? -58 + windup * 10 : lerp(-50, -68, ext),
+          shoulderX: isTurning ? 8 * turn : lerp(0, -8, ext),
+          shoulderY: isTurning ? -94 + windup * 26 : lerp(-76, -44, ext),
+          headOffsetX: isTurning ? 4 * turn : lerp(0, -15, ext),
+          headOffsetY: isTurning ? lerp(-20, -10, windup) : lerp(-14, 6, ext),
+          frontHandTarget: isTurning ? { x: 24 * turn, y: lerp(-84, -34, windup) } : { x: lerp(10, -2, ext), y: lerp(-40, 0, ext) },
+          backHandTarget: isTurning ? { x: -20 * turn, y: lerp(-86, -34, windup) } : { x: lerp(-10, -26, ext), y: lerp(-40, 0, ext) },
+          frontFootTarget: isTurning ? { x: 17 * turn, y: 0 } : { x: lerp(17, 90, ext), y: lerp(0, -88, ext) },
+          backFootTarget: isTurning ? { x: -14 * turn, y: 0 } : { x: lerp(-14, 88, ext), y: lerp(0, -70, ext) },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'jump_back_kick': {
+        // Hops with the knees tucked while turning, then one heel drives straight back
+        const turn = this.spinTurn();
+        const isTurning = windup > 0;
+        return {
+          hipX: isTurning ? 2 : lerp(0, 24, ext),
+          hipY: isTurning ? lerp(-60, -78, windup) : lerp(-62, -84, ext),
+          shoulderX: isTurning ? 8 * turn : lerp(3, -12, ext),
+          shoulderY: isTurning ? lerp(-97, -112, windup) : lerp(-98, -98, ext),
+          headOffsetX: isTurning ? 5 * turn : lerp(2, -16, ext),
+          headOffsetY: lerp(-20, -11, ext),
+          frontHandTarget: isTurning ? { x: 30 * turn, y: -96 } : { x: lerp(20, -36, ext), y: lerp(-84, -72, ext) },
+          backHandTarget: isTurning ? { x: -26 * turn, y: -98 } : { x: lerp(4, -24, ext), y: lerp(-88, -64, ext) },
+          frontFootTarget: isTurning ? { x: 18 * turn, y: -windup * 44 } : { x: lerp(17, 90, ext), y: lerp(0, -86, ext) },
+          backFootTarget: isTurning ? { x: -16 * turn, y: -windup * 30 } : { x: lerp(-14, 10, ext), y: lerp(0, -34, ext) },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'wheel_kick': {
+        // Leans right back as the straight leg wheels over from behind to in front
+        const turn = this.spinTurn();
+        const isTurning = windup > 0;
+        const wheel = clamp((elapsed - spec.startupMs) / spec.activeMs, 0, 1);
+        return {
+          hipX: isTurning ? 0 : lerp(0, 15, ext),
+          hipY: isTurning ? -58 : lerp(-60, -64, ext),
+          shoulderX: isTurning ? 7 * turn : lerp(3, -25, ext),
+          shoulderY: isTurning ? -92 : lerp(-97, -78, ext),
+          headOffsetX: isTurning ? 5 * turn : lerp(2, -16, ext),
+          headOffsetY: lerp(-20, -11, ext),
+          frontHandTarget: isTurning ? { x: 46 * turn, y: -90 } : { x: lerp(20, -52, ext), y: lerp(-84, -28, ext) },
+          backHandTarget: isTurning ? { x: -42 * turn, y: -96 } : { x: lerp(4, 8, ext), y: lerp(-88, -52, ext) },
+          frontFootTarget: isTurning ? { x: 20 * turn, y: -windup * 20 } : { x: lerp(17, lerp(58, 78, wheel), ext), y: lerp(0, lerp(-124, -96, wheel), ext) },
+          backFootTarget: { x: isTurning ? -15 * turn : lerp(-14, 2, ext), y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'spin_axe_kick': {
+        // Turns with the leg climbing, then the heel chops down from above the head
+        const turn = this.spinTurn();
+        const isTurning = windup > 0;
+        const chop = clamp((elapsed - spec.startupMs) / (spec.activeMs * 0.8), 0, 1);
+        return {
+          hipX: isTurning ? 0 : lerp(0, 16, ext),
+          hipY: isTurning ? -62 : lerp(-62, -64, ext),
+          shoulderX: isTurning ? 7 * turn : lerp(3, -8, ext),
+          shoulderY: isTurning ? -98 : lerp(-99, -98, ext),
+          headOffsetX: isTurning ? 5 * turn : lerp(2, -5, ext),
+          headOffsetY: -19,
+          frontHandTarget: isTurning ? { x: 34 * turn, y: -96 } : { x: lerp(20, 14, ext), y: lerp(-90, -72, ext) },
+          backHandTarget: isTurning ? { x: -30 * turn, y: -100 } : { x: lerp(4, -44, ext), y: lerp(-90, -80, ext) },
+          frontFootTarget: isTurning ? { x: 20 * turn, y: -windup * 70 } : { x: lerp(17, lerp(40, 76, chop), ext), y: lerp(0, lerp(-130, -86, chop), ext) },
+          backFootTarget: { x: isTurning ? -14 * turn : lerp(-14, 2, ext), y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'spin_sweep': {
+        // Drops into the turn, and the long leg scythes round just off the floor
+        const turn = this.spinTurn();
+        const isTurning = windup > 0;
+        return {
+          hipX: isTurning ? 0 : lerp(0, 12, ext),
+          hipY: isTurning ? lerp(-58, -28, windup) : lerp(-50, -26, ext),
+          shoulderX: isTurning ? 8 * turn : lerp(3, -14, ext),
+          shoulderY: isTurning ? lerp(-95, -60, windup) : lerp(-86, -56, ext),
+          headOffsetX: isTurning ? 5 * turn : lerp(2, -8, ext),
+          headOffsetY: lerp(-20, -15, ext),
+          frontHandTarget: isTurning ? { x: 30 * turn, y: lerp(-84, -40, windup) } : { x: lerp(20, 20, ext), y: lerp(-84, -66, ext) },
+          backHandTarget: isTurning ? { x: -28 * turn, y: lerp(-86, -24, windup) } : { x: lerp(4, -36, ext), y: lerp(-70, 0, ext) },
+          frontFootTarget: isTurning ? { x: 50 * turn, y: -4 } : { x: lerp(17, 76, ext), y: -4 },
+          backFootTarget: { x: isTurning ? -14 * turn : lerp(-14, -4, ext), y: 0 },
+          frontElbowBend: 1,
+          backElbowBend: 1,
+          frontKneeBend: -1,
+          backKneeBend: -1,
+        };
+      }
+
+      case 'spin_low_kick': {
+        // A full turn on the toes that ends with the shin in the thigh
+        const turn = this.spinTurn();
+        const isTurning = windup > 0;
+        return {
+          hipX: isTurning ? 0 : lerp(0, 18, ext),
+          hipY: isTurning ? -58 : lerp(-60, -57, ext),
+          shoulderX: isTurning ? 8 * turn : lerp(3, -6, ext),
+          shoulderY: isTurning ? -94 : lerp(-97, -93, ext),
+          headOffsetX: isTurning ? 5 * turn : lerp(2, -3, ext),
+          headOffsetY: -19,
+          frontHandTarget: isTurning ? { x: 34 * turn, y: -88 } : { x: lerp(20, -28, ext), y: lerp(-84, -66, ext) },
+          backHandTarget: isTurning ? { x: -30 * turn, y: -92 } : { x: lerp(4, 22, ext), y: lerp(-88, -98, ext) },
+          frontFootTarget: isTurning ? { x: 20 * turn, y: -windup * 18 } : { x: lerp(17, 78, ext), y: lerp(0, -36, ext) },
+          backFootTarget: { x: isTurning ? -15 * turn : lerp(-14, 2, ext), y: 0 },
           frontElbowBend: 1,
           backElbowBend: 1,
           frontKneeBend: -1,

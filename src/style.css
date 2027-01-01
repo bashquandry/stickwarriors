@@ -426,7 +426,7 @@ html.is-page-zoomed :not(.touch-zone) {
 .notebook-toast {
   position: fixed;
   left: 50%;
-  top: max(14px, env(safe-area-inset-top));
+  top: calc(max(12px, env(safe-area-inset-top)) + 50px);
   transform: translate(-50%, -8px) rotate(-0.6deg);
   max-width: min(76vw, 460px);
   padding: 5px 14px;
@@ -477,12 +477,44 @@ html.is-page-zoomed :not(.touch-zone) {
   z-index: 15;
 }
 
+.fight-place {
+  position: fixed;
+  left: 50%;
+  top: max(8px, env(safe-area-inset-top));
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  pointer-events: none;
+  white-space: nowrap;
+  z-index: 15;
+}
+
+.fight-place__box {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 1px 5px;
+  font-family: var(--font-hand);
+  font-size: 0.68rem;
+  line-height: 1.15;
+  color: var(--ink-graphite);
+  background: var(--paper-pill);
+  border: 1.2px solid var(--ink-graphite);
+  border-radius: var(--radius-sketch-box);
+}
+
+.fight-place__box strong {
+  color: var(--ink-blue);
+}
+
+.fight-place[hidden],
 .wave-counter[hidden] {
   display: none;
 }
 
 /* Upright phones have no room for it between the gauges and their status badges */
 @media (orientation: portrait) {
+  .fight-place,
   .wave-counter {
     top: calc(max(12px, env(safe-area-inset-top)) + 64px);
   }
@@ -1302,22 +1334,18 @@ html.is-page-zoomed :not(.touch-zone) {
   white-space: nowrap;
 }
 
+.stat-line__note {
+  flex: 1;
+  overflow: hidden;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink-pencil);
+}
+
 .stat-line__value {
   min-width: 1.4em;
   text-align: right;
-}
-
-.win-track {
-  flex: 1;
-  border-left: 1.6px solid rgba(43, 43, 43, 0.4);
-}
-
-.win-bar {
-  display: block;
-  width: calc(100% * var(--share));
-  height: 11px;
-  background: var(--ink-blue-mid);
-  border-radius: 0 4px 4px 0;
 }
 
 .skill-meter {
@@ -1449,6 +1477,191 @@ html.is-page-zoomed :not(.touch-zone) {
   }
 }
 
+/* The pages around the fights of a level */
+.career-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(100%, 600px);
+}
+
+.career-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.career-tally {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 3px 18px;
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.career-tally dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink-blue);
+}
+
+.career-note {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.3;
+  color: var(--ink-pencil);
+}
+
+.career-note--summary {
+  min-height: 2.6em;
+}
+
+.career-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.career-actions .sketch-btn {
+  flex: 0 1 190px;
+  min-height: 46px;
+  font-size: 1.1rem;
+}
+
+.career-gains,
+.career-moves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+
+.career-gain,
+.career-move {
+  display: flex;
+  flex-direction: column;
+  padding: 5px 12px 7px;
+  line-height: 1.2;
+  border: 1.8px solid var(--ink-graphite);
+  border-radius: 13px 9px 14px 10px;
+}
+
+.career-gain strong,
+.career-move strong {
+  font-family: var(--font-sketch);
+  font-size: 1.1rem;
+  color: var(--ink-blue);
+}
+
+.career-gain {
+  animation: gain-flash 0.7s ease-out var(--delay, 0s) both;
+}
+
+.career-gain.is-plus {
+  background: var(--ink-highlighter);
+  border-color: var(--ink-amber-deep);
+  animation-name: gain-plus;
+}
+
+.career-gain.is-plus strong {
+  font-size: 1.5rem;
+  color: var(--ink-red);
+}
+
+.is-celebrating .career-note {
+  font-size: 1.15rem;
+  color: var(--ink-blue);
+}
+
+@keyframes gain-flash {
+  0%,
+  60% {
+    background: #facc15;
+  }
+}
+
+@keyframes gain-plus {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-12deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.12) rotate(3deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .career-gain {
+    animation: none;
+  }
+}
+
+.style-card,
+.level-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
+}
+
+.style-card span,
+.level-card span {
+  font-size: 0.88rem;
+  color: var(--ink-pencil);
+}
+
+.level-choices {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.career-progress[hidden] {
+  display: none;
+}
+
+.career-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.level-steps {
+  display: flex;
+  gap: 5px;
+}
+
+.level-steps__step {
+  flex: 1;
+  padding: 3px 0;
+  font-family: var(--font-sketch);
+  text-align: center;
+  color: var(--ink-pencil);
+  border: 1.6px solid rgba(43, 43, 43, 0.4);
+  border-radius: 8px 6px 9px 7px;
+}
+
+.level-steps__step.is-done {
+  color: var(--paper-bg);
+  background: var(--ink-blue-mid);
+  border-color: var(--ink-blue);
+}
+
+.level-steps__step.is-current {
+  color: var(--ink-blue);
+  background: var(--ink-highlighter);
+  border-color: var(--ink-amber-deep);
+}
+
+.mode-choices .choice {
+  padding-inline: 2px;
+}
+
+.choice:disabled {
+  opacity: 0.42;
+}
+
 /* Points to spend between rounds. It has to fit a phone held sideways without scrolling. */
 .skill-sheet {
   display: flex;
@@ -1520,6 +1733,11 @@ html.is-page-zoomed :not(.touch-zone) {
   color: var(--ink-pencil);
 }
 
+.skill-row--skill {
+  grid-column: 1 / -1;
+  background: var(--ink-highlighter);
+}
+
 .skill-step {
   flex-shrink: 0;
   width: 44px;
@@ -1530,6 +1748,7 @@ html.is-page-zoomed :not(.touch-zone) {
 }
 
 .skill-sheet__actions .sketch-btn {
+  margin-left: auto;
   flex: 0 1 150px;
   min-height: 44px;
   font-size: 1.1rem;
@@ -1640,6 +1859,19 @@ html.is-page-zoomed :not(.touch-zone) {
 
   .stat-line {
     min-height: 21px;
+  }
+
+  .notebook-sheet:has(> .skill-rows) {
+    gap: 6px;
+    padding-block: 8px 9px;
+  }
+
+  .skill-rows {
+    gap: 6px;
+  }
+
+  .skill-row {
+    padding-block: 4px;
   }
 }
 

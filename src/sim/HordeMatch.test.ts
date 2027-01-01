@@ -100,12 +100,13 @@ describe('HordeMatch', () => {
 
   it('pauses for a break after every third wave, with a new crate', () => {
     const { match, sim } = horde();
-    sim.obstacles.crateHp = 0;
+    const crate = sim.obstacles.props.find(({ kind }) => kind === 'crate')!;
+    crate.hp = 0;
     for (let wave = 1; wave <= 3; wave++) {
       clearWave(match);
     }
     stepUntil(match, 'break');
-    expect(sim.obstacles.crateHp).toBeGreaterThan(0);
+    expect(crate.hp).toBeGreaterThan(0);
     match.step(neutralInput());
     expect(match.phase).toBe('break');
     match.startNextWave();

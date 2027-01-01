@@ -1,4 +1,5 @@
 import { MatchConnection, type EndReason } from '../net/MatchConnection';
+import { styleLevel } from '../data/career';
 import { isInstalledApp } from '../installedApp';
 import { CODE_LENGTH, type RelayRequest } from '../net/relayProtocol';
 import { relayUrl } from '../net/relayUrl';
@@ -91,7 +92,8 @@ export class OnlineLobby {
     }
     this.showPanel('connecting', 'CONNECTING…');
     this.connection?.close();
-    const { appearance, style, level } = PlayerProfile.load();
+    const { appearance, style, career } = PlayerProfile.load();
+    const level = styleLevel(career.learnedIn(style));
     const connection = new MatchConnection(this.relay, request, { appearance, style, level }, {
       onCode: (code) => {
         this.codeText.textContent = code;
