@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LEVELS, POINTS, powerToStat } from '../data/career';
+import { POINTS, powerToStat } from '../data/career';
+import { ZONES, type ZoneId } from '../data/places';
 import { emptyStats } from '../data/gameDesign';
 import { Career, type Spending } from './Career';
 import { readTestSettings } from './testSettings';
@@ -11,13 +12,13 @@ const spend = (patch: Partial<Spending['powers']> & { skill?: number }): Spendin
 
 function started(points = 0): Career {
   const career = new Career(5);
-  career.startLevel(1);
+  career.startZone('schoolyard');
   career.points = points;
   return career;
 }
 
-/** Fights a whole level, winning the first `wins` fights. */
-function playLevel(career: Career, wins: number) {
+/** Fights a whole zone, winning the first `wins` fights. */
+function playZone(career: Career, wins: number) {
   if (career.step === 'pick_style') {
     career.pickStyle(career.style);
   }
@@ -29,39 +30,76 @@ function playLevel(career: Career, wins: number) {
   return career.finishFight(wins === 5)!;
 }
 
-describe('levels', () => {
-  it('moves on after three wins, and repeats the level after fewer', () => {
+/** Goes to a zone in a style and wins there. */
+function clear(career: Career, zone: ZoneId) {
+  career.startZone(zone);
+  return playZone(career, 3);
+}
+
+describe('zones', () => {
+  it('asks for a zone first, and then again after three wins', () => {
+    expect(new Career().step).toBe('pick_zone');
     const career = started();
-    expect(playLevel(career, 2)).toMatchObject({ level: 1, wins: 2, hasPassed: false });
-    expect([career.level, career.step, career.fight, career.wins]).toEqual([1, 'fight', 1, 0]);
-    expect(playLevel(career, 3)).toMatchObject({ level: 1, wins: 3, hasPassed: true });
-    expect([career.level, career.step]).toEqual([2, 'pick_style']);
+    expect(playZone(career, 3)).toEqual({ zone: 'schoolyard', wins: 3, hasPassed: true, opensModes: false });
+    expect([career.step, career.hasCleared('schoolyard'), career.bestIn('schoolyard')]).toEqual(['pick_zone', true, 3]);
   });
 
-  it('plays all five fights even when the level is already won', () => {
+  it('repeats the zone after fewer wins', () => {
     const career = started();
-    expect(playLevel(career, 5).wins).toBe(5);
+    expect(playZone(career, 2)).toMatchObject({ zone: 'schoolyard', wins: 2, hasPassed: false });
+    expect([career.zone, career.step, career.fight, career.wins]).toEqual(['schoolyard', 'fight', 1, 0]);
+    expect(career.hasCleared('schoolyard')).toBe(false);
   });
 
-  it('opens every level for another go once the last one is beaten', () => {
-    const career = started();
-    for (let level = 1; level < LEVELS; level++) {
-      playLevel(career, 3);
+  it('can be fought in any order, always starting as a street fighter', () => {
+    for (const { id } of ZONES) {
+      const career = new Career();
+      career.startZone(id);
+      expect([career.zone, career.step, career.style, career.opponentStyle(0)]).toEqual([id, 'fight', 'street', 'street']);
+      playZone(career, 3);
+      career.startZone('schoolyard');
+      expect(career.step).toBe('pick_style');
     }
-    expect(playLevel(career, 4)).toMatchObject({ level: LEVELS, isGameBeaten: true });
-    expect([career.step, career.isBeaten]).toEqual(['pick_level', true]);
-    career.startLevel(3);
-    career.pickStyle('karate');
-    expect(playLevel(career, 5)).toMatchObject({ level: 3, isGameBeaten: false });
-    expect([career.step, career.bestIn(3)]).toEqual(['pick_level', 5]);
   });
 
-  it('eases off after a failed level, and never for a first try', () => {
+  it('plays all five fights even when the zone is already won', () => {
+    expect(playZone(started(), 5).wins).toBe(5);
+  });
+
+  it('opens the free modes once every zone is cleared, in whatever order, and only says so once', () => {
+    const career = new Career();
+    expect(clear(career, 'underground').opensModes).toBe(false);
+    expect(clear(career, 'underground').opensModes).toBe(false);
+    expect(clear(career, 'schoolyard').opensModes).toBe(false);
+    expect(career.areModesOpen).toBe(false);
+    expect(clear(career, 'streets').opensModes).toBe(true);
+    expect(career.areModesOpen).toBe(true);
+    expect(clear(career, 'streets').opensModes).toBe(false);
+  });
+
+  it('brings three street fighters at once after three zones, counting replays', () => {
+    const career = new Career();
+    const crowd = (): number => {
+      career.startZone('schoolyard');
+      if (career.step === 'pick_style') {
+        career.pickStyle('street');
+      }
+      career.fight = 3;
+      const { opponents } = career.plan;
+      career.fight = 1;
+      playZone(career, 3);
+      return opponents;
+    };
+    expect([crowd(), crowd(), crowd(), crowd()]).toEqual([2, 2, 2, 3]);
+  });
+
+  it('eases off after a failed zone, and never for a first try', () => {
     const career = started();
     const { skill } = career.plan;
-    playLevel(career, 0);
+    playZone(career, 0);
     expect(career.plan.skill).toBeLessThan(skill);
-    playLevel(career, 3);
+    playZone(career, 3);
+    career.startZone('streets');
     expect(career.plan.skill).toBe(skill);
   });
 
@@ -87,26 +125,32 @@ describe('points', () => {
     expect(career.score(moves, true)).toBe(2);
   });
 
-  it('keeps what is left over, and never fills more than a level allows', () => {
+  it('keeps what is left over, and never fills more than one go at a zone allows', () => {
     const career = started(63);
     career.spend(spend({ speed: 12 }));
     expect([career.powers.speed, career.filledIn('speed'), career.points]).toEqual([10, 10, 13]);
     expect(career.roomIn('speed')).toBe(0);
-    playLevel(career, 3);
+    clear(career, 'streets');
+    career.startZone('underground');
     expect([career.roomIn('speed'), career.filledIn('speed'), career.powers.speed]).toEqual([10, 0, 10]);
   });
 
-  it('only fills empty slots when a level is repeated', () => {
-    const career = started(50);
-    career.spend(spend({ strength: 6 }));
-    playLevel(career, 1);
-    expect(career.roomIn('strength')).toBe(4);
+  it('pays in full when a zone is fought again, up to five pluses', () => {
+    const career = started(1000);
+    for (let go = 1; go <= 6; go++) {
+      career.spend(spend({ strength: 10 }));
+      expect(career.powers.strength).toBe(Math.min(50, go * 10));
+      clear(career, 'schoolyard');
+      career.startZone('schoolyard');
+    }
+    expect(career.roomIn('strength')).toBe(0);
   });
 
-  it('teaches a set of moves for each full skill bar as the skill bar fills, and keeps its place between levels', () => {
+  it('teaches a set of moves for each full skill bar as the skill bar fills, and keeps its place between zones', () => {
     const career = started(75);
     expect(career.spend(spend({ skill: 9 })).moves).toEqual([]);
-    playLevel(career, 3);
+    playZone(career, 3);
+    career.startZone('streets');
     career.pickStyle('street');
     expect(career.skillFilled).toBe(9);
     expect(career.spend(spend({ skill: 1 })).moves).toEqual(['lower_kick', 'high_kick']);
@@ -134,7 +178,8 @@ describe('saving', () => {
   it('comes back the same', () => {
     const career = started(80);
     career.spend(spend({ speed: 3, skill: 11 }));
-    playLevel(career, 4);
+    playZone(career, 4);
+    career.startZone('underground');
     career.pickStyle('muay_thai');
     career.finishFight(true);
     const saved: unknown = JSON.parse(JSON.stringify(career));
@@ -142,13 +187,56 @@ describe('saving', () => {
   });
 
   it('starts from nothing where a save is damaged', () => {
-    for (const saved of [null, 'x', { level: 99, fight: -4, wins: 50, step: 'pick_level', style: 'boxing', styles: { street: 3 }, levels: 'x', powers: { speed: 999 } }]) {
+    for (const saved of [
+      null,
+      'x',
+      { zone: 'moon', fight: -4, wins: 50, step: 'x', style: 'boxing', styles: { street: 3 }, zones: 'x', powers: { speed: 999 } },
+      { level: 99, fight: -4, wins: 50, step: 'pick_level', style: 'boxing', styles: { street: 3 }, levels: 'x', powers: { speed: 999 } },
+    ]) {
       const career = Career.read(saved);
-      expect(career.level).toBeLessThanOrEqual(LEVELS);
-      expect([career.fight, career.wins, career.step]).toEqual([1, 0, 'fight']);
+      expect([career.zone, career.fight, career.wins, career.step]).toEqual(['schoolyard', 1, 0, 'pick_zone']);
       expect(career.style).toBe('street');
       expect(career.powers.speed).toBeLessThanOrEqual(50);
     }
+  });
+});
+
+describe('a save from when there were levels', () => {
+  const powers = { speed: 22, strength: 14, endurance: 9, intuition: 3 };
+  const filled = { speed: 4, strength: 2, endurance: 0, intuition: 0 };
+  const save = (level: number, bests: readonly number[], patch: object = {}): object => ({
+    level, fight: 3, wins: 1, attempt: 6, failures: 0, step: 'between', style: 'karate', isBeaten: false, points: 5, powers,
+    levels: Array.from({ length: 10 }, (_, i) => ({ filled, best: bests[i] ?? 0 })),
+    styles: { karate: { isKnown: true, slots: 12, isTrained: true } },
+    ...patch,
+  });
+
+  it('carries on in the zone that was the level', () => {
+    const career = Career.read(save(2, [4]));
+    expect([career.zone, career.fight, career.wins, career.step, career.style]).toEqual(['streets', 3, 1, 'between', 'karate']);
+    expect([career.hasCleared('schoolyard'), career.hasCleared('streets')]).toEqual([true, false]);
+    expect([career.powers, career.points, career.learnedIn('karate'), career.filledIn('speed')]).toEqual([powers, 5, 1, 4]);
+  });
+
+  it('asks for a zone when the next level was about to start', () => {
+    const career = Career.read(save(2, [3], { step: 'pick_style', fight: 1, wins: 0 }));
+    expect([career.step, career.hasCleared('schoolyard')]).toEqual(['pick_zone', true]);
+    const failed = Career.read(save(2, [3, 1], { step: 'pick_style', fight: 1, wins: 0, failures: 1 }));
+    expect([failed.step, failed.zone]).toEqual(['pick_style', 'streets']);
+  });
+
+  it('asks for a zone, and has every mode open, past the levels that are zones now', () => {
+    const career = Career.read(save(5, [3, 4, 5, 3]));
+    expect([career.step, career.fight, career.wins, career.areModesOpen]).toEqual(['pick_zone', 1, 0, true]);
+    expect([career.powers, career.points]).toEqual([powers, 5]);
+  });
+
+  it('keeps the modes open for someone who beat every level, and saves as zones', () => {
+    const career = Career.read(save(10, Array(10).fill(3), { step: 'pick_level', isBeaten: true }));
+    expect([career.step, career.areModesOpen]).toEqual(['pick_zone', true]);
+    const saved: unknown = JSON.parse(JSON.stringify(career));
+    expect(saved).not.toHaveProperty('levels');
+    expect(JSON.parse(JSON.stringify(Career.read(saved)))).toEqual(saved);
   });
 });
 

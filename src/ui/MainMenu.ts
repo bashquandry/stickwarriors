@@ -1,13 +1,14 @@
 import type { SparringMode } from '../ai/SparringAI';
 import { XBOX_NAMES, type ButtonNames } from '../input/gamepad';
-import { FIGHTS_PER_LEVEL, LEVELS, BAR_SLOTS } from '../data/career';
+import { BAR_SLOTS, FIGHTS_PER_ZONE, WINS_TO_PASS } from '../data/career';
 import { AVATAR_SWATCHES } from '../data/gameDesign';
+import { ZONES, zoneOf } from '../data/places';
 import { MAPPED_BUTTONS, PAD_ACTIONS, type MappedButton, type PadAction } from '../data/padButtons';
 import { RECORDED_STYLE_IDS, STYLE_IDS, STYLES } from '../data/styles';
 import type { PlayerProfile } from '../progression/PlayerProfile';
 import type { AvatarAppearance, FightingStyle, GameMode, HeadAccessory } from '../types';
 import { element, make } from './dom';
-import { levelName, levelText } from './CareerPages';
+import { levelText } from './CareerPages';
 import { plusMarks, SKILLS, slotMeter } from './skillMeter';
 
 export interface MainMenuCallbacks {
@@ -276,26 +277,27 @@ export class MainMenu {
     }
   }
 
-  /** How far the player has come, shown in place of the style, which the level decides. */
+  /** How far the player has come, shown in place of the style, which each zone asks for. */
   private renderCareer(): void {
     const { career } = this.profile;
-    const reached = career.isBeaten ? LEVELS + 1 : career.level;
-    const steps = element('career-levels');
-    steps.replaceChildren(
-      ...Array.from({ length: LEVELS }, (_, i) => {
-        const step = make('span', 'level-steps__step', String(i + 1));
-        step.classList.toggle('is-done', i + 1 < reached);
-        step.classList.toggle('is-current', i + 1 === reached);
+    const isBetweenZones = career.step === 'pick_zone';
+    element('career-zones').replaceChildren(
+      ...ZONES.map(({ id, name }) => {
+        const step = make('span', 'zone-steps__step', name);
+        const isCleared = career.hasCleared(id);
+        const isCurrent = !isBetweenZones && id === career.zone;
+        step.classList.toggle('is-done', isCleared);
+        step.classList.toggle('is-current', isCurrent);
+        step.setAttribute('aria-label', `${name}${isCleared ? ', cleared' : ''}${isCurrent ? ', fighting here now' : ''}`);
         return step;
       }),
     );
-    steps.setAttribute('aria-label', `Level ${career.level} of ${LEVELS}`);
-    const isPicking = career.step === 'pick_level' || career.step === 'pick_style';
+    const style = career.step === 'pick_style' ? '' : `, ${STYLES[career.style].label}`;
     element('career-progress-text').textContent = career.isNew
-      ? 'You start as a street fighter. Win 3 of 5 fights to move up a level.'
-      : career.step === 'pick_level'
-        ? 'All levels beaten! Play any of them again.'
-        : `${levelName(career.level)}${isPicking ? '' : `, ${STYLES[career.style].label}`}: fight ${career.fight} of ${FIGHTS_PER_LEVEL}, ${career.wins} won`;
+      ? `You start as a street fighter. Win ${WINS_TO_PASS} of ${FIGHTS_PER_ZONE} fights to clear a zone.`
+      : isBetweenZones
+        ? 'Pick any zone to fight in next.'
+        : `${zoneOf(career.zone).name}${style}: fight ${career.fight} of ${FIGHTS_PER_ZONE}, ${career.wins} won`;
     element('modes-note').hidden = this.profile.isModeOpen('arena');
   }
 
@@ -306,7 +308,7 @@ export class MainMenu {
     const tile = (label: string, value: string): HTMLElement =>
       make('div', 'stat-tile', [make('strong', 'stat-tile__value', value), make('span', '', label)]);
     element('stat-tiles').replaceChildren(
-      tile('Level', String(profile.level)),
+      tile('Zones cleared', `${ZONES.filter(({ id }) => profile.career.hasCleared(id)).length}/${ZONES.length}`),
       tile('Fights won', `${total.won}/${total.fought}`),
       tile('Best wave', String(record.bestWave)),
       tile('Horde K.O.s', String(record.knockouts)),

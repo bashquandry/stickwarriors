@@ -119,7 +119,7 @@ export const ATTACK_SPECS: Record<AttackKind, AttackSpec> = {
     startupMs: 45,
     activeMs: 70,
     recoveryMs: 112,
-    damage: 8,
+    damage: 12,
     knockbackX: 195,
     knockbackY: 0,
     hitstunMs: 255,

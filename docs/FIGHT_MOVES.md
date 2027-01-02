@@ -168,7 +168,7 @@ A block stops every strike until the guard wears out. See [How long a block last
 | Jab | `jab` | Hit side, straight | `J` | Mid | 6 | 52 ms | Fastest straight punch. Chains into a cross. |
 | Cross | `cross` | Straight again, right after a jab | `J` after a jab | Mid | 9 | 72 ms | Reaches further than the jab. |
 | Hook | `hook` | Hit side, above the elbow | `U` | High | 10 | 74 ms | Misses a crouching opponent. |
-| Elbow | `elbow` | Hit side, just above straight | `Y` | Mid | 8 | 45 ms | Very fast, with short reach. Chains early. |
+| Elbow | `elbow` | Hit side, just above straight | `Y` | Mid | 12 | 45 ms | Hits as hard as the uppercut, and very fast, with short reach. Chains early. |
 | Uppercut | `uppercut` | Hit side, top | `W`+`J` | High | 12 | 78 ms | Launches the opponent and numbs their arm. |
 | Rising elbow | `rising_elbow` | Muay Thai: hit side, top | `W`+`J` | High | 12 | 62 ms | Quicker than an uppercut, with shorter reach. Fills the stun meter quickly. |
 | Slicing elbow | `slicing_elbow` | Muay Thai: hit side, above the elbow | `U` | High | 10 | 56 ms | Cuts across the face. Short reach. |

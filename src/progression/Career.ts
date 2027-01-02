@@ -1,13 +1,13 @@
 import {
   BAR_SLOTS,
-  FIGHTS_PER_LEVEL,
+  FIGHTS_PER_ZONE,
   fightPlan,
   FIRST_STEP_AT,
-  LEVELS,
   lockedMoves,
   MAX_POWER,
   POINTS,
   powersToStats,
+  REPLAYS_PAY_IN_FULL,
   SETS_PER_STYLE,
   SKILL_SLOT_POWER,
   SKILL_SLOTS,
@@ -16,6 +16,7 @@ import {
   type FightPlan,
 } from '../data/career';
 import { emptyStats } from '../data/gameDesign';
+import { ZONES, type ZoneId } from '../data/places';
 import { readStyle, STYLE_IDS } from '../data/styles';
 import type {
   AttackKind,
@@ -28,11 +29,11 @@ import type {
 } from '../types';
 
 /**
- * What the player does next. 'between' is the choice of training or the next fight. 'pick_level'
- * comes once every level has been beaten.
+ * What the player does next. 'between' is the choice of training or the next fight. 'pick_zone'
+ * comes first, and again after each zone that is cleared.
  */
-export type CareerStep = 'pick_level' | 'pick_style' | 'fight' | 'training' | 'between';
-const STEPS: readonly CareerStep[] = ['pick_level', 'pick_style', 'fight', 'training', 'between'];
+export type CareerStep = 'pick_zone' | 'pick_style' | 'fight' | 'training' | 'between';
+const STEPS: readonly CareerStep[] = ['pick_zone', 'pick_style', 'fight', 'training', 'between'];
 
 export const POWERS: readonly SkillStat[] = ['speed', 'strength', 'endurance', 'intuition'];
 
@@ -57,12 +58,21 @@ export interface Gains {
   steps: readonly { stat: SkillStat; isPlus: boolean }[];
 }
 
-export interface LevelResult {
-  level: number;
+export interface ZoneResult {
+  zone: ZoneId;
   wins: number;
   hasPassed: boolean;
-  /** This was the last level, beaten for the first time. */
-  isGameBeaten: boolean;
+  /** Every zone has now been cleared for the first time, which opens the free modes. */
+  opensModes: boolean;
+}
+
+interface ZoneProgress {
+  /** Slots filled in the power bars this time around. */
+  filled: SkillStats;
+  /** The most fights won in one go. */
+  best: number;
+  /** Times it has been cleared. */
+  clears: number;
 }
 
 export interface OpponentBuild {
@@ -74,20 +84,28 @@ export interface OpponentBuild {
 }
 
 interface SavedCareer {
-  level: number;
+  zone: ZoneId;
   fight: number;
   wins: number;
   attempt: number;
   failures: number;
   step: CareerStep;
   style: FightingStyle;
-  isBeaten: boolean;
+  areModesOpen: boolean;
   points: number;
   powers: SkillStats;
-  /** Slots filled in each level's power bars, and the most fights won there. */
-  levels: { filled: SkillStats; best: number }[];
+  zones: Record<ZoneId, ZoneProgress>;
   styles: Partial<Record<FightingStyle, StyleProgress>>;
 }
+
+/** The parts of a save from when there were ten levels in a fixed order. */
+interface LevelSave {
+  level: number;
+  isBeaten: boolean;
+  levels: { filled: SkillStats; best: number }[];
+}
+/** The zones that were levels 1, 2 and 3. */
+const ZONES_OF_LEVELS: readonly ZoneId[] = ['schoolyard', 'streets', 'underground'];
 
 function readCount(value: unknown, max: number, min = 0): number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -107,30 +125,33 @@ function readPowers(value: unknown, max: number): SkillStats {
 const total = (powers: SkillStats): number => POWERS.reduce((sum, stat) => sum + powers[stat], 0);
 
 /**
- * The player's way through the levels: fights, training, points, power and the moves they know.
+ * The player's way through the zones: fights, training, points, power and the moves they know.
  * It only keeps count. The scenes run the fights and the pages ask the questions.
  */
 export class Career {
-  public level = 1;
+  public zone: ZoneId = ZONES[0].id;
   /** The fight coming up or going on, from 1. */
   public fight = 1;
-  /** Fights won so far in this level. */
+  /** Fights won so far in this zone. */
   public wins = 0;
-  public step: CareerStep = 'fight';
-  /** The style for this level. */
+  public step: CareerStep = 'pick_zone';
+  /** The style for this zone. */
   public style: FightingStyle = 'street';
-  public isBeaten = false;
+  /** Stays true once it is, even when more zones are added. */
+  public areModesOpen = false;
   /** Points not spent yet. */
   public points = 0;
   /** Slots filled over the whole game. */
   public powers = emptyStats();
 
   private readonly pointsPerSlot: number;
-  /** Times a level has been started, so that a repeat brings other opponents. */
+  /** Times a zone has been started, so that a repeat brings other opponents. */
   private attempt = 0;
-  /** Times in a row this level has been failed. */
+  /** Times in a row this zone has been failed. */
   private failures = 0;
-  private levels = Array.from({ length: LEVELS }, () => ({ filled: emptyStats(), best: 0 }));
+  private readonly zones = new Map<ZoneId, ZoneProgress>(
+    ZONES.map(({ id }) => [id, { filled: emptyStats(), best: 0, clears: 0 }]),
+  );
   private styles = new Map<FightingStyle, StyleProgress>(
     STYLE_IDS.map((id) => [id, { isKnown: id === 'street', slots: 0, isTrained: false }]),
   );
@@ -145,20 +166,21 @@ export class Career {
     if (typeof value !== 'object' || value === null) {
       return career;
     }
-    const saved = value as Partial<Record<keyof SavedCareer, unknown>>;
-    career.level = readCount(saved.level, LEVELS, 1);
-    career.fight = readCount(saved.fight, FIGHTS_PER_LEVEL, 1);
+    const saved = ('levels' in value ? fromLevels(value) : value) as Partial<Record<keyof SavedCareer, unknown>>;
+    career.zone = ZONES.find(({ id }) => id === saved.zone)?.id ?? career.zone;
+    career.fight = readCount(saved.fight, FIGHTS_PER_ZONE, 1);
     career.wins = readCount(saved.wins, career.fight - 1);
     career.attempt = readCount(saved.attempt, Number.MAX_SAFE_INTEGER);
     career.failures = readCount(saved.failures, Number.MAX_SAFE_INTEGER);
-    career.isBeaten = saved.isBeaten === true;
     career.points = readCount(saved.points, Number.MAX_SAFE_INTEGER);
     career.powers = readPowers(saved.powers, MAX_POWER);
-    const levels = Array.isArray(saved.levels) ? (saved.levels as unknown[]) : [];
-    career.levels = career.levels.map((_, i) => {
-      const level = (levels[i] ?? {}) as { filled?: unknown; best?: unknown };
-      return { filled: readPowers(level.filled, BAR_SLOTS), best: readCount(level.best, FIGHTS_PER_LEVEL) };
-    });
+    const zones = (saved.zones ?? {}) as Partial<Record<ZoneId, Partial<ZoneProgress> | null>>;
+    for (const [id, progress] of career.zones) {
+      progress.filled = readPowers(zones[id]?.filled, BAR_SLOTS);
+      progress.best = readCount(zones[id]?.best, FIGHTS_PER_ZONE);
+      progress.clears = readCount(zones[id]?.clears, Number.MAX_SAFE_INTEGER);
+    }
+    career.areModesOpen = saved.areModesOpen === true || career.hasClearedAll;
     const styles = (saved.styles ?? {}) as Partial<Record<FightingStyle, Partial<StyleProgress> | null>>;
     for (const [id, progress] of career.styles) {
       progress.isKnown ||= styles[id]?.isKnown === true;
@@ -166,16 +188,16 @@ export class Career {
       progress.isTrained = styles[id]?.isTrained === true;
     }
     const style = readStyle(saved.style);
-    career.style = career.level > 1 && career.progressIn(style).isKnown ? style : 'street';
-    const step = STEPS.find((id) => id === saved.step) ?? 'fight';
-    career.step = step === 'pick_level' && !career.isBeaten ? 'fight' : step;
+    career.style = !career.isFirstZone && career.progressIn(style).isKnown ? style : 'street';
+    career.step = career.isNew ? 'pick_zone' : (STEPS.find((id) => id === saved.step) ?? 'pick_zone');
     return career;
   }
 
   public toJSON(): SavedCareer {
-    const { level, fight, wins, attempt, failures, step, style, isBeaten, points, powers, levels } = this;
+    const { zone, fight, wins, attempt, failures, step, style, areModesOpen, points, powers } = this;
     return {
-      level, fight, wins, attempt, failures, step, style, isBeaten, points, powers, levels,
+      zone, fight, wins, attempt, failures, step, style, areModesOpen, points, powers,
+      zones: Object.fromEntries(this.zones) as Record<ZoneId, ZoneProgress>,
       styles: Object.fromEntries(this.styles),
     };
   }
@@ -230,12 +252,12 @@ export class Career {
     return this.pointsPerSlot - (this.points % this.pointsPerSlot);
   }
 
-  /** Slots filled in this level's bar. */
+  /** Slots filled in this zone's bar. */
   public filledIn(stat: SkillStat): number {
-    return this.levels[this.level - 1].filled[stat];
+    return this.zones.get(this.zone)!.filled[stat];
   }
 
-  /** Slots that can still go into a power on this level. */
+  /** Slots that can still go into a power in this zone. */
   public roomIn(stat: SkillStat): number {
     return Math.min(BAR_SLOTS - this.filledIn(stat), MAX_POWER - this.powers[stat]);
   }
@@ -257,7 +279,7 @@ export class Career {
       const slots = take(powers[stat], this.roomIn(stat));
       const after = before + slots;
       this.powers[stat] = after;
-      this.levels[this.level - 1].filled[stat] += slots;
+      this.zones.get(this.zone)!.filled[stat] += slots;
       if (Math.floor(after / BAR_SLOTS) > Math.floor(before / BAR_SLOTS)) {
         steps.push({ stat, isPlus: true });
       } else if (before % BAR_SLOTS < FIRST_STEP_AT && after % BAR_SLOTS >= FIRST_STEP_AT) {
@@ -273,10 +295,28 @@ export class Career {
     return powersToStats(this.powers);
   }
 
-  // --- Levels, fights and training ---
+  // --- Zones, fights and training ---
 
-  public bestIn(level: number): number {
-    return this.levels[level - 1].best;
+  public bestIn(zone: ZoneId): number {
+    return this.zones.get(zone)!.best;
+  }
+
+  public hasCleared(zone: ZoneId): boolean {
+    return this.zones.get(zone)!.clears > 0;
+  }
+
+  /** Times any zone has been cleared, counting replays. */
+  private get clears(): number {
+    return [...this.zones.values()].reduce((sum, { clears }) => sum + clears, 0);
+  }
+
+  private get hasClearedAll(): boolean {
+    return ZONES.every(({ id }) => this.hasCleared(id));
+  }
+
+  /** Until a zone has been cleared, wherever that is, everyone fights in Street Fighting. */
+  private get isFirstZone(): boolean {
+    return this.clears === 0;
   }
 
   /** True until the player starts their very first fight. */
@@ -285,52 +325,60 @@ export class Career {
   }
 
   public get plan(): FightPlan {
-    return fightPlan(this.level, this.fight, this.style, this.failures);
+    return fightPlan(this.clears, this.fight, this.style, this.failures);
   }
 
-  /** Starts a level, or starts it again. Level 1 is always Street Fighting. */
-  public startLevel(level: number): void {
-    this.level = level;
+  /** Starts any zone, for the first time or again. */
+  public startZone(zone: ZoneId): void {
+    if (zone !== this.zone) {
+      this.failures = 0;
+    }
+    this.zone = zone;
     this.fight = 1;
     this.wins = 0;
     this.attempt += 1;
-    if (level === 1) {
+    if (REPLAYS_PAY_IN_FULL) {
+      this.zones.get(zone)!.filled = emptyStats();
+    }
+    if (this.isFirstZone) {
       this.pickStyle('street');
     } else {
       this.step = 'pick_style';
     }
   }
 
-  /** Settles the style for the whole level. One the player doesn't know yet starts with its basics. */
+  /** Settles the style for the whole zone. One the player doesn't know yet starts with its basics. */
   public pickStyle(style: FightingStyle): void {
     this.style = style;
     this.editProgress(style).isKnown = true;
     this.step = 'fight';
   }
 
-  /** Counts a finished fight and returns how the level went, if that was its last. */
-  public finishFight(hasWon: boolean): LevelResult | null {
+  /** Counts a finished fight and returns how the zone went, if that was its last. */
+  public finishFight(hasWon: boolean): ZoneResult | null {
     this.wins += hasWon ? 1 : 0;
-    if (this.fight < FIGHTS_PER_LEVEL) {
+    if (this.fight < FIGHTS_PER_ZONE) {
       this.fight += 1;
       this.step = 'between';
       return null;
     }
-    const { level, wins } = this;
+    const { zone, wins } = this;
     const hasPassed = wins >= WINS_TO_PASS;
-    const isGameBeaten = hasPassed && level === LEVELS && !this.isBeaten;
-    const record = this.levels[level - 1];
-    record.best = Math.max(record.best, wins);
-    this.failures = hasPassed ? 0 : this.failures + 1;
-    this.isBeaten ||= isGameBeaten;
-    if (this.isBeaten) {
-      this.fight = 1;
-      this.wins = 0;
-      this.step = 'pick_level';
-    } else {
-      this.startLevel(hasPassed ? level + 1 : level);
+    const progress = this.zones.get(zone)!;
+    progress.best = Math.max(progress.best, wins);
+    if (!hasPassed) {
+      this.failures += 1;
+      this.startZone(zone);
+      return { zone, wins, hasPassed, opensModes: false };
     }
-    return { level, wins, hasPassed, isGameBeaten };
+    progress.clears += 1;
+    this.failures = 0;
+    this.fight = 1;
+    this.wins = 0;
+    this.step = 'pick_zone';
+    const opensModes = !this.areModesOpen && this.hasClearedAll;
+    this.areModesOpen ||= opensModes;
+    return { zone, wins, hasPassed, opensModes };
   }
 
   /** Training opens the style's combination kicks right away, so they can be tried there. */
@@ -370,10 +418,37 @@ export class Career {
 
   /** The style of an opponent in the coming fight. The same one comes back after a reload. */
   public opponentStyle(index: number): FightingStyle {
-    if (this.level === 1) {
+    if (this.isFirstZone) {
       return 'street';
     }
-    const start = this.level * 5 + this.attempt * 3;
+    const start = (ZONES.findIndex(({ id }) => id === this.zone) + 1) * 5 + this.attempt * 3;
     return STYLE_IDS[(start + this.fight * 5 + index * 2) % STYLE_IDS.length];
   }
+}
+
+/**
+ * Turns a save with levels into one with zones. Power, moves and points stay. Someone in one of the
+ * levels that are zones now carries on there, and anyone else picks a zone.
+ */
+function fromLevels(save: object): object {
+  const old = save as Partial<Record<keyof LevelSave | keyof SavedCareer, unknown>>;
+  const levels = (Array.isArray(old.levels) ? old.levels : []) as (Partial<LevelSave['levels'][number]> | null)[];
+  const isCleared = (level: (typeof levels)[number]): boolean => readCount(level?.best, FIGHTS_PER_ZONE) >= WINS_TO_PASS;
+  const zones = Object.fromEntries(
+    ZONES_OF_LEVELS.map((id, i) => [
+      id,
+      { filled: levels[i]?.filled, best: levels[i]?.best, clears: isCleared(levels[i] ?? null) ? 1 : 0 },
+    ]),
+  );
+  const zone = ZONES_OF_LEVELS[readCount(old.level, Number.MAX_SAFE_INTEGER, 1) - 1];
+  // Winning a level led straight to the next one's style. Now it leads to a choice of zone.
+  const hasJustWon = old.step === 'pick_style' && readCount(old.failures, Number.MAX_SAFE_INTEGER) === 0;
+  const carriesOn = zone !== undefined && old.step !== 'pick_level' && !hasJustWon;
+  return {
+    ...old,
+    zones,
+    areModesOpen: old.isBeaten,
+    zone,
+    ...(carriesOn ? {} : { step: 'pick_zone', fight: 1, wins: 0, failures: 0 }),
+  };
 }

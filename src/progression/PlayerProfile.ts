@@ -100,12 +100,12 @@ function readRecord(value: unknown): FightRecord {
 
 /**
  * Persistent player progression profile backed by localStorage (`stickwarriors.fighting.v1`).
- * The way through the levels, fighting style, looks, record and unused special items are all kept.
+ * The way through the zones, fighting style, looks, record and unused special items are all kept.
  */
 export class PlayerProfile {
-  /** Levels, power, points and the moves learned. */
+  /** Zones, power, points and the moves learned. */
   public career: Career;
-  /** The style for the free modes. In the levels, the career decides. */
+  /** The style for the free modes. In the zones, the career decides. */
   public style: FightingStyle;
   public appearance: AvatarAppearance;
   public storedSpecials: number;
@@ -181,10 +181,6 @@ export class PlayerProfile {
     }
   }
 
-  public get level(): number {
-    return this.career.level;
-  }
-
   /** One-on-one fights in all styles together. */
   public get totalFights(): StyleRecord {
     const styles = Object.values(this.record.styles);
@@ -228,9 +224,9 @@ export class PlayerProfile {
     this.save();
   }
 
-  /** The free modes open once every level has been beaten. Online is always open. */
+  /** The free modes open once every zone has been cleared. Online is always open. */
   public isModeOpen(mode: GameMode): boolean {
-    return mode === 'career' || mode === 'online' || this.career.isBeaten || TEST_SETTINGS.isAllOpen;
+    return mode === 'career' || mode === 'online' || this.career.areModesOpen || TEST_SETTINGS.isAllOpen;
   }
 
   /** Whether a style can be picked for the free modes. */

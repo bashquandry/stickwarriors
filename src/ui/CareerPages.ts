@@ -1,15 +1,14 @@
 import {
-  FIGHTS_PER_LEVEL,
+  FIGHTS_PER_ZONE,
   howTo,
-  LEVELS,
   moveName,
   styleLevel,
   WINS_TO_PASS,
 } from '../data/career';
-import { themeOf } from '../data/places';
+import { ZONES, zoneOf, type ZoneId } from '../data/places';
 import { emptyStats } from '../data/gameDesign';
 import { STYLE_IDS, STYLES } from '../data/styles';
-import type { Career, Gains, LevelResult } from '../progression/Career';
+import type { Career, Gains, ZoneResult } from '../progression/Career';
 import type { FightingStyle, LearnableMove, SkillStats } from '../types';
 import { element, make } from './dom';
 import { SKILLS } from './skillMeter';
@@ -35,12 +34,6 @@ interface PageButton {
   onPress: () => void;
 }
 
-/** A level by number, and by where it is set if it has a theme. */
-export function levelName(level: number): string {
-  const theme = themeOf(level);
-  return theme ? `Level ${level}, ${theme.name}` : `Level ${level}`;
-}
-
 /** "Level 2", how far the player is in a style. */
 export function levelText(career: Career, style: FightingStyle): string {
   return `Level ${styleLevel(career.learnedIn(style))}`;
@@ -48,7 +41,7 @@ export function levelText(career: Career, style: FightingStyle): string {
 
 const list = (words: readonly string[]): string => words.join(', ');
 
-/** The pages around the fights of a level. Only one is open at a time, in one sheet. */
+/** The pages around the fights of a zone. Only one is open at a time, in one sheet. */
 export class CareerPages {
   private readonly modal = element('career-modal');
   private readonly kicker = element('career-kicker');
@@ -68,12 +61,12 @@ export class CareerPages {
   public showBetween(
     career: Career,
     tally: FightTally,
-    result: LevelResult | null,
+    result: ZoneResult | null,
     onChoose: (choice: 'training' | 'fight') => void,
   ): void {
     const isChoice = career.step === 'between';
     const next: PageButton = {
-      label: result ? 'Go on' : `Fight ${career.fight}`,
+      label: result ? (result.hasPassed ? 'Pick a zone' : 'Try again') : `Fight ${career.fight}`,
       isMain: true,
       onPress: () => onChoose('fight'),
     };
@@ -83,7 +76,7 @@ export class CareerPages {
       lines.push(
         make('p', 'career-note', [
           document.createTextNode(
-            `${career.wins} won so far. Win ${WINS_TO_PASS} of ${FIGHTS_PER_LEVEL} to move up. `,
+            `${career.wins} won so far. Win ${WINS_TO_PASS} of ${FIGHTS_PER_ZONE} to clear it. `,
           ),
           document.createTextNode(
             career.progressIn(career.style).isTrained
@@ -96,7 +89,7 @@ export class CareerPages {
       lines.push(make('p', 'career-note', this.describeResult(result)));
     }
     this.open(
-      levelName(result?.level ?? career.level),
+      zoneOf(result?.zone ?? career.zone).name,
       result ? this.resultTitle(result) : this.fightTitle(tally, career),
       lines,
       isChoice ? [train, next] : [next],
@@ -117,14 +110,14 @@ export class CareerPages {
     }
   }
 
-  private resultTitle({ level, hasPassed, isGameBeaten }: LevelResult): string {
-    return isGameBeaten ? `YOU BEAT ALL ${LEVELS} LEVELS!` : hasPassed ? `LEVEL ${level} CLEARED!` : `LEVEL ${level} NOT CLEARED`;
+  private resultTitle({ hasPassed, opensModes }: ZoneResult): string {
+    return opensModes ? 'EVERY ZONE CLEARED!' : hasPassed ? 'ZONE CLEARED!' : 'ZONE NOT CLEARED';
   }
 
-  private describeResult({ wins, hasPassed, isGameBeaten }: LevelResult): string {
-    const score = `You won ${wins} of ${FIGHTS_PER_LEVEL} fights.`;
-    if (isGameBeaten) {
-      return `${score} 1v1, Boxing, Training and Horde are open now, and you can play any level again.`;
+  private describeResult({ wins, hasPassed, opensModes }: ZoneResult): string {
+    const score = `You won ${wins} of ${FIGHTS_PER_ZONE} fights.`;
+    if (opensModes) {
+      return `${score} 1v1, Boxing, Training and Horde are open now, and you can fight in any zone again.`;
     }
     return hasPassed ? score : `${score} It takes ${WINS_TO_PASS}. You keep everything you earned.`;
   }
@@ -177,7 +170,7 @@ export class CareerPages {
     );
   }
 
-  /** Before a level: which style to use for all of it. */
+  /** Before a zone: which style to use for all of it. */
   public showStyles(career: Career, onPick: (style: FightingStyle) => void): void {
     let picked = career.style;
     const summary = make('p', 'career-note career-note--summary');
@@ -203,36 +196,47 @@ export class CareerPages {
     };
     render();
     this.open(
-      `Level ${career.level}`,
+      zoneOf(career.zone).name,
       'PICK A STYLE',
       [make('div', 'style-choices', cards), summary],
       [{ label: 'Start', isMain: true, onPress: () => onPick(picked) }],
     );
   }
 
-  /** Once every level has been beaten: which one to play again. */
-  public showLevels(career: Career, onPick: (level: number) => void, onMenu: () => void): void {
-    const buttons = Array.from({ length: LEVELS }, (_, i) => {
-      const level = i + 1;
-      const theme = themeOf(level);
-      const button = make('button', 'sketch-btn choice level-card', [
-        make('strong', '', String(level)),
-        ...(theme ? [make('span', 'level-card__theme', theme.name)] : []),
-        make('span', '', `${career.bestIn(level)} of ${FIGHTS_PER_LEVEL} won`),
+  /** Where to fight next. Every zone is open, cleared or not. */
+  public showZones(career: Career, onPick: (zone: ZoneId) => void, onMenu: () => void): void {
+    const buttons = ZONES.map(({ id, name, about }) => {
+      const best = career.bestIn(id);
+      const isCleared = career.hasCleared(id);
+      const status = isCleared
+        ? `Cleared, best ${best} of ${FIGHTS_PER_ZONE}`
+        : best > 0
+          ? `Best ${best} of ${FIGHTS_PER_ZONE}`
+          : 'New';
+      const button = make('button', `sketch-btn choice zone-card${isCleared ? ' is-cleared' : ''}`, [
+        make('strong', '', name),
+        make('span', 'zone-card__about', about),
+        make('span', 'zone-card__status', status),
       ]) as HTMLButtonElement;
       button.type = 'button';
-      button.dataset.level = String(level);
-      button.addEventListener('click', () => this.leave(() => onPick(level)));
+      button.dataset.zone = id;
+      button.addEventListener('click', () => this.leave(() => onPick(id)));
       return button;
     });
     this.open(
-      'Play again',
-      'PICK A LEVEL',
+      career.isNew ? 'Your first fights' : 'Where next?',
+      'PICK A ZONE',
       [
-        make('div', 'level-choices', buttons),
-        make('p', 'career-note', 'Win more of its fights, or learn another style. Only power slots you left empty there can be filled.'),
+        make('div', 'zone-choices', buttons),
+        make(
+          'p',
+          'career-note',
+          career.isNew
+            ? `You start as a street fighter. Win ${WINS_TO_PASS} of ${FIGHTS_PER_ZONE} fights to clear a zone.`
+            : 'Opponents match your power wherever you go. Zones you cleared can be fought again with your new moves.',
+        ),
       ],
-      [{ label: 'Other modes', onPress: onMenu }],
+      [{ label: career.areModesOpen ? 'Other modes' : 'Menu', onPress: onMenu }],
     );
   }
 

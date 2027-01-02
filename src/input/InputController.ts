@@ -52,7 +52,7 @@ export interface HudSnapshot {
   p2StoredSpecials: number;
   p2Hobbles: string[];
   roundText: string;
-  /** The small boxes at the top center, such as level, fight and round. */
+  /** The small boxes at the top center, such as fight and round. */
   place: readonly PlaceBox[];
   bannerText: string;
 }
@@ -368,7 +368,7 @@ export class InputController {
   private readonly profile: PlayerProfile;
   private readonly callbacks: HudCallbacks;
   private readonly menu: MainMenu;
-  /** The pages around the fights of a level. */
+  /** The pages around the fights of a zone. */
   public readonly career = new CareerPages();
   private readonly skillPoints = new SkillPointsPage();
   private readonly gamepadMenu = new GamepadMenu();
@@ -621,7 +621,7 @@ export class InputController {
   }
 
   /**
-   * Returns true whenever any notebook overlay modal (menu, points, levels, Horde result or online) is open.
+   * Returns true whenever any notebook overlay modal (menu, points, zones, Horde result or online) is open.
    */
   public isModalOpen(): boolean {
     return (
