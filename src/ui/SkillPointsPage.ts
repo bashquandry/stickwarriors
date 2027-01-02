@@ -85,7 +85,7 @@ export class SkillPointsPage {
           total >= MAX_POWER
             ? 'Full'
             : career.roomIn(id) === 0
-              ? 'Full for this level'
+              ? 'Full for this zone'
               : total > 0
                 ? `${toPlus} to next +`
                 : effect,

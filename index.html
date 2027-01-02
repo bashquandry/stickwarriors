@@ -121,7 +121,7 @@
         <span id="wave-left" class="wave-counter__left"></span>
       </div>
 
-      <!-- Where the player is: level, fight and round -->
+      <!-- Where the player is: fight and round -->
       <div id="fight-place" class="fight-place" hidden></div>
 
       <!-- Non-Blocking Sketched Notebook Toast -->
@@ -249,7 +249,7 @@
           <section class="menu-page menu-page--fight" data-menu-page="fight" aria-label="Fight">
             <h3 class="menu-label">Mode</h3>
             <div class="choices mode-choices">
-              <button type="button" class="sketch-btn choice" data-mode="career">Levels</button>
+              <button type="button" class="sketch-btn choice" data-mode="career">Zones</button>
               <button type="button" class="sketch-btn choice" data-mode="arena">1v1</button>
               <button type="button" class="sketch-btn choice" data-mode="boxing">Boxing</button>
               <button type="button" class="sketch-btn choice" data-mode="training">Training</button>
@@ -260,9 +260,9 @@
               </button>
             </div>
             <div id="career-progress" class="career-progress">
-              <div id="career-levels" class="level-steps" role="img"></div>
+              <div id="career-zones" class="zone-steps"></div>
               <p id="career-progress-text" class="career-note"></p>
-              <p id="modes-note" class="career-note">Beat all 10 levels to open the other modes.</p>
+              <p id="modes-note" class="career-note">Clear every zone to open the other modes.</p>
             </div>
             <div id="style-setting">
               <h3 class="menu-label">Style</h3>
@@ -384,7 +384,7 @@
           </dl>
           <svg class="horde-tally" aria-hidden="true"><path id="horde-tally" class="ink-line" /></svg>
           <div class="notebook-sheet__footer horde-result__actions">
-            <button id="btn-horde-leave" type="button" class="sketch-btn">Back to levels</button>
+            <button id="btn-horde-leave" type="button" class="sketch-btn">Back to zones</button>
             <button id="btn-horde-retry" type="button" class="sketch-btn sketch-btn--cta">
               TRY AGAIN &#x21bb;
             </button>
@@ -468,7 +468,7 @@
         </div>
       </div>
 
-      <!-- The pages around the fights of a level. Filled in by src/ui/CareerPages.ts. -->
+      <!-- The pages around the fights of a zone. Filled in by src/ui/CareerPages.ts. -->
       <div
         id="career-modal"
         class="notebook-modal"

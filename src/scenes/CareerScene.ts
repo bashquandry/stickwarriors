@@ -1,9 +1,9 @@
 import { SparringAI } from '../ai/SparringAI';
-import { FIGHTS_PER_LEVEL, TRAINING_PARTNER, type FightPlan } from '../data/career';
-import { placeOf, type PlaceId } from '../data/places';
+import { FIGHTS_PER_ZONE, TRAINING_PARTNER, type FightPlan } from '../data/career';
+import { placeOf, zoneOf, type PlaceId } from '../data/places';
 import { BASE_MAX_HP } from '../data/gameDesign';
 import type { PlaceBox } from '../input/InputController';
-import type { LevelResult, OpponentBuild } from '../progression/Career';
+import type { ZoneResult, OpponentBuild } from '../progression/Career';
 import { ArenaMatch } from '../sim/ArenaMatch';
 import type { Fighter } from '../sim/Fighter';
 import type { FightEvent, FightSim } from '../sim/FightSim';
@@ -34,7 +34,7 @@ interface Rival {
 }
 
 /**
- * The levels: one fight or one training, with the pages that come before and after it. Every fight
+ * The zones: one fight or one training, with the pages that come before and after it. Every fight
  * starts the scene again, because each has its own place and number of opponents.
  */
 export class CareerScene extends DuelScene {
@@ -61,8 +61,8 @@ export class CareerScene extends DuelScene {
   }
 
   protected get placeId(): PlaceId {
-    const { step, level, fight } = this.career;
-    return step === 'training' ? 'court' : placeOf(level, fight);
+    const { step, zone, fight } = this.career;
+    return step === 'training' ? 'court' : placeOf(zone, fight);
   }
 
   protected get playerLocked(): ReadonlySet<MoveLock> {
@@ -138,11 +138,11 @@ export class CareerScene extends DuelScene {
           this.startNext();
         });
         break;
-      case 'pick_level':
-        inputController.career.showLevels(
+      case 'pick_zone':
+        inputController.career.showZones(
           career,
-          (level) => {
-            career.startLevel(level);
+          (zone) => {
+            career.startZone(zone);
             this.startNext();
           },
           () => inputController.showMenu(),
@@ -285,7 +285,7 @@ export class CareerScene extends DuelScene {
   private finish(): void {
     const { career, match, p1, tally } = this;
     this.isPageDue = true;
-    let result: LevelResult | null = null;
+    let result: ZoneResult | null = null;
     if (this.isTraining) {
       career.goToFight();
       tally.kind = 'training';
@@ -313,14 +313,14 @@ export class CareerScene extends DuelScene {
 
   protected get roundText(): string {
     const { career } = this;
-    const where = this.isTraining ? 'training' : `fight ${career.fight} of ${FIGHTS_PER_LEVEL}`;
-    return `Level ${career.level}, ${where}: ${super.roundText.toLowerCase()}`;
+    if (career.step === 'pick_zone') return 'Pick a zone';
+    const where = this.isTraining ? 'training' : `fight ${career.fight} of ${FIGHTS_PER_ZONE}`;
+    return `${zoneOf(career.zone).name}, ${where}: ${super.roundText.toLowerCase()}`;
   }
 
   protected get place(): readonly PlaceBox[] {
     const { career } = this;
     return [
-      { label: 'Level', value: career.level },
       this.isTraining ? { label: 'Training' } : { label: 'Fight', value: career.fight },
       ...super.place,
     ];
@@ -329,8 +329,6 @@ export class CareerScene extends DuelScene {
   /** The first fight begins from the menu. After that, a fight can't be taken back by starting over. */
   protected restart(): void {
     if (this.career.isNew) {
-      this.career.startLevel(1);
-      this.profile.save();
       this.openDuePage();
     }
   }

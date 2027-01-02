@@ -1,7 +1,9 @@
 /*
- * Where fights take place. A level has a theme, and each of its fights has its own place. Stefan
- * picks the themes and places; levels without any yet use the basketball court.
+ * Where fights take place. Each fight of a zone has its own place. Stefan picks the zones and
+ * places. To add a zone, give it an id and an entry in ZONES; it is then open to everyone.
  */
+
+export type ZoneId = 'schoolyard' | 'streets' | 'underground';
 
 export type PlaceId =
   | 'court'
@@ -20,24 +22,43 @@ export type PlaceId =
   | 'car_meet'
   | 'rooftop';
 
-export interface LevelTheme {
+export interface Zone {
+  id: ZoneId;
   name: string;
-  /** One for each fight of the level. */
+  /** What to expect there, for the page where a zone is picked. */
+  about: string;
+  /** One for each fight. */
   places: readonly PlaceId[];
 }
 
-const LEVEL_THEMES: Readonly<Partial<Record<number, LevelTheme>>> = {
-  1: { name: 'Schoolyard', places: ['court', 'bathroom', 'hallway', 'bus_stop', 'classroom'] },
-  2: { name: 'The Streets', places: ['sidewalk', 'empty_lot', 'tunnel', 'construction', 'coffee_shop'] },
-  3: { name: 'Underground', places: ['warehouse', 'junkyard', 'ring', 'car_meet', 'rooftop'] },
-};
+/** In the order they are listed. They can be fought in any order. */
+export const ZONES: readonly Zone[] = [
+  {
+    id: 'schoolyard',
+    name: 'Schoolyard',
+    about: 'Court, bathroom, hallway, bus stop, classroom',
+    places: ['court', 'bathroom', 'hallway', 'bus_stop', 'classroom'],
+  },
+  {
+    id: 'streets',
+    name: 'The Streets',
+    about: 'Sidewalk, empty lot, tunnel, construction site, coffee shop',
+    places: ['sidewalk', 'empty_lot', 'tunnel', 'construction', 'coffee_shop'],
+  },
+  {
+    id: 'underground',
+    name: 'Underground',
+    about: 'Warehouse, junkyard, fight ring, car meet, rooftop',
+    places: ['warehouse', 'junkyard', 'ring', 'car_meet', 'rooftop'],
+  },
+];
 
-export function themeOf(level: number): LevelTheme | null {
-  return LEVEL_THEMES[level] ?? null;
+export function zoneOf(id: ZoneId): Zone {
+  return ZONES.find((zone) => zone.id === id)!;
 }
 
-export function placeOf(level: number, fight: number): PlaceId {
-  return themeOf(level)?.places[fight - 1] ?? 'court';
+export function placeOf(zone: ZoneId, fight: number): PlaceId {
+  return zoneOf(zone).places[fight - 1];
 }
 
 export type PropKind = 'bench' | 'crate' | 'bin' | 'desk' | 'table' | 'barrel' | 'tires' | 'bricks' | 'ac_unit' | 'car' | 'sports_car';

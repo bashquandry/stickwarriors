@@ -4,7 +4,7 @@ const BASE_HIT_POINTS: Record<AttackKind, number> = {
   jab: 6,
   cross: 8,
   hook: 8,
-  elbow: 7,
+  elbow: 11,
   uppercut: 11,
   body_shot: 7,
   low_punch: 6,

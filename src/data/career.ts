@@ -11,14 +11,18 @@ import type {
 import { GRAPPLE_NAMES, STRIKE_NAMES, STYLES, type StrikeSlot } from './styles';
 
 /*
- * Levels, points, power and the order moves are learned in. Stefan set the structure.
+ * Zones, points, power and the order moves are learned in. Stefan set the structure.
  * The values marked GUESSED are starting points to tune by playing.
  */
 
-export const LEVELS = 10;
-export const FIGHTS_PER_LEVEL = 5;
-/** Won fights that take the player up a level. */
+export const FIGHTS_PER_ZONE = 5;
+/** Won fights that clear a zone. */
 export const WINS_TO_PASS = 3;
+/**
+ * True: power bars start empty every time a zone is fought, so replays pay in full up to MAX_POWER.
+ * False: a zone fought again only fills the slots left empty in it. (Waiting for Stefan to settle it)
+ */
+export const REPLAYS_PAY_IN_FULL = true;
 
 export const POINTS = {
   /**
@@ -34,9 +38,9 @@ export const POINTS = {
   trainingShare: 1 / 3,
 } as const;
 
-/** Slots in each power bar, which starts empty on every level. */
+/** Slots in each power bar. This is the most a power can grow in one go at a zone. */
 export const BAR_SLOTS = 10;
-/** Slots in the skill bar. Each full one teaches a set of moves. It keeps its place between levels. */
+/** Slots in the skill bar. Each full one teaches a set of moves. It keeps its place between zones. */
 export const SKILL_SLOTS = 10;
 export const MAX_PLUSES = 5;
 export const MAX_POWER = BAR_SLOTS * MAX_PLUSES;
@@ -212,7 +216,7 @@ export function moveName(move: LearnableMove): string {
  */
 export const SKILL_SLOT_POWER = 0.2;
 
-/** One of a level's fights. */
+/** One of a zone's fights. */
 export interface FightPlan {
   opponents: number;
   /** The opponents' power next to the player's, where 1 is the same. */
@@ -233,21 +237,24 @@ const FIGHT_PLANS: readonly FightPlan[] = [
   { opponents: 1, power: 1, skill: 0.88, health: 1, learnedOffset: 0 },
   { opponents: 1, power: 1.1, skill: 0.95, health: 1, learnedOffset: 1 },
 ];
-/** Opponents fight this much less well for each time in a row a level was failed, so nobody gets stuck. (GUESSED) */
+/** Opponents fight this much less well for each time in a row a zone was failed, so nobody gets stuck. (GUESSED) */
 const EASIER_PER_FAILURE = 0.06;
 const EASIEST = 0.24;
 const THREE_AT_ONCE: FightPlan = { opponents: 3, power: 0.6, skill: 0.7, health: 0.25, learnedOffset: -1 };
-/** Street fights turn into three against one from this level. */
-const THREE_FROM_LEVEL = 4;
+/** Street fights turn into three against one once zones have been cleared this many times. */
+const THREE_AFTER_CLEARS = 3;
 
 export const TRAINING_PARTNER: FightPlan = { opponents: 1, power: 0.8, skill: 0.8, health: 1, learnedOffset: 0 };
 /** The rival in the free 1v1, Boxing and Training modes. */
 export const FREE_RIVAL: FightPlan = { opponents: 1, power: 1, skill: 1, health: 1, learnedOffset: 0 };
 
-/** @param failures How many times in a row the level was failed before this try. */
-export function fightPlan(level: number, fight: number, style: FightingStyle, failures = 0): FightPlan {
+/**
+ * @param clears How many times the player has cleared a zone, counting replays.
+ * @param failures How many times in a row this zone was failed before this try.
+ */
+export function fightPlan(clears: number, fight: number, style: FightingStyle, failures = 0): FightPlan {
   const usual = FIGHT_PLANS[fight - 1];
-  const plan = usual.opponents > 1 && style === 'street' && level >= THREE_FROM_LEVEL ? THREE_AT_ONCE : usual;
+  const plan = usual.opponents > 1 && style === 'street' && clears >= THREE_AFTER_CLEARS ? THREE_AT_ONCE : usual;
   return { ...plan, skill: plan.skill - Math.min(EASIEST, failures * EASIER_PER_FAILURE) };
 }
 

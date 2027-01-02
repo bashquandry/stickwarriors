@@ -27,7 +27,7 @@ Every round asks the player what to become:
   - **Tap or hold the center** up close to grab (`G` on a keyboard). The thumb can slide straight from there to a choice. The center lights up when the opponent is in range.
   - The sticks show icons only: fist, foot, explosion, shield and grabbing hand. The full move list is in `docs/FIGHT_MOVES.md`.
 - **Style and rank**: each fighter's style and rank are written beside their health gauge. The rank is their level in that style, or in Horde the enemy's rank (Grunt, Minion, Warrior or Elite). Online, each player's game sends it for show only.
-- **Where you are**: small boxes at the top center show the level, fight and round. Modes without levels show only the round, and Horde shows its wave.
+- **Where you are**: small boxes at the top center show the fight and round. Modes without zones show only the round, and Horde shows its wave.
 - **USB Controllers** (`src/input/gamepad.ts`, tuned by `GAMEPAD` in `src/input/stickConfig.ts`): the two sticks push the same on-screen sticks, with the same zones. The first button press only wakes the controller.
   - **Buttons**, by their Xbox names: clicking the left stick in, `LT` or `A` jumps; clicking the right stick in, `RT` or `Y` grabs; `X` hit, `B` kick, `LB` dodge, `Menu` opens the menu. Block and auto combo have no button by default, as they are down and up on the right stick. The D-pad moves too. Tilting the left stick up or down aims `X` and `B` high or low. Down and `B` is the style's own low kick, or a sweep in Street Fighting.
   - **Right stick pushes** (`src/input/stickPush.ts`): a full push attacks at once. A lighter one attacks when it stops going outward, so it lands on the angle that was meant. Letting the stick partly back and pushing again is another attack, so fast repeats don't have to reach the middle.
@@ -39,23 +39,23 @@ Every round asks the player what to become:
 - **Special-Ready Highlight**: the top slice of the right stick is colored in and pulses while the player has an auto combo ready. The ring around each health gauge also turns amber. Nothing is drawn on the fighters.
 - **Menu** (`src/ui/MainMenu.ts`): four short pages behind tabs, each fitting a phone without scrolling. It opens by itself until a player has started a fight from it.
   - **Fighter**: ink, headgear, head and armor, with a live drawing of the fighter.
-  - **Fight**: play mode, the progress through the levels, and the fighting style in the free modes.
-  - **Stats**: level, fights won, best Horde wave and K.O.s, each style's level and wins, and power. A fight is a whole best-of-three match, in the levels, 1v1 or online. 1v1 matches where the opponent was set to block or stand still don't count.
+  - **Fight**: play mode, the progress through the zones, and the fighting style in the free modes.
+  - **Stats**: zones cleared, fights won, best Horde wave and K.O.s, each style's level and wins, and power. A fight is a whole best-of-three match, in the zones, 1v1 or online. 1v1 matches where the opponent was set to block or stand still don't count.
   - **Settings**: on-screen sticks, how the 1v1 opponent acts, and a short list of controls.
 
-### 1.2 Levels, Points and Power
+### 1.2 Zones, Points and Power
 The main mode (`career`), and the one the game opens in. The numbers and the order moves are learned in are in `src/data/career.ts`, the rules are in `src/progression/Career.ts`, and the screen is `src/scenes/CareerScene.ts`. Progress is saved under `stickwarriors.fighting.v1`.
 
-- **Levels**: `10` levels of `5` fights, and each fight is the best of `3` rounds. The next fight comes whether the last was won or lost. `3` wins out of the `5` finish the level, and fewer repeat it.
-- **Styles**: level 1 is always Street Fighting. Before each later level the player picks one style for the whole level, known or new.
+- **Zones**: `3` zones of `5` fights, and each fight is the best of `3` rounds. All are open from the start, in any order, and each can be fought again. The next fight comes whether the last was won or lost. `3` wins out of the `5` clear the zone, and then the player picks any zone. Fewer wins repeat it.
+- **Styles**: everyone fights in Street Fighting, against street fighters, until they have cleared their first zone. Before each later zone the player picks one style for all of it, known or new.
 - **Training**: after any fight the player can train for `3` rounds first, and then the next fight follows however it went. Street Fighting trains by boxing, and every other style has its own place (`src/world/trainingPlaces.ts`). Training once in a style unlocks its combination kicks for good. Training pays a third of the points.
-- **Opponents** use about 75% to 110% of the player's own power and know about as many moves, easiest first (`FIGHT_PLANS`). Fight 3 is against two at once, or three in Street Fighting from level 4. They take turns, and each has less health. Each failed try at a level makes its opponents slightly easier.
+- **Opponents** use about 75% to 110% of the player's own power and know about as many moves, easiest first (`FIGHT_PLANS`). Fight 3 is against two at once, or three in Street Fighting after clearing zones `3` times. They take turns, and each has less health. Each failed try at a zone makes its opponents slightly easier.
 
-- **Places** (`src/data/places.ts`): each level has a theme, and each of its fights has its own place. Level 1 is the **Schoolyard**: basketball court, school bathroom, hallway, bus stop, classroom. Level 2 is **The Streets**: sidewalk in front of brownstones, empty lot, graffiti tunnel, construction site, coffee shop. Level 3 is **Underground**: warehouse, junkyard, betting ring, car meet, rooftop. The theme's name shows in the menu, on the level's result and where a level is picked, never in the fight. Levels without a theme yet use the basketball court.
+- **Places** (`ZONES` in `src/data/places.ts`): each fight of a zone has its own place. **Schoolyard**: basketball court, school bathroom, hallway, bus stop, classroom. **The Streets**: sidewalk in front of brownstones, empty lot, graffiti tunnel, construction site, coffee shop. **Underground**: warehouse, junkyard, betting ring, car meet, rooftop. The zone's name shows in the menu, on its result and where a zone is picked, never in the fight. The other modes use the basketball court.
 
 **Points** (`POINTS`): each different move that lands cleanly in a round earns `1`, and a move from the latest set earns `2`. Repeating a move earns nothing more. `8` points fill one slot, about one a round. Points are always whole numbers. After every round they are spent on power or skill, and what is left carries over.
 
-**Power**: Speed, Strength, Endurance and Intuition each have `10` slots per level, added to a permanent total of up to `50`. Every `10` is a plus. Power works in steps, at `7` slots and at each plus, so each one can be felt. Each plus adds a little less than the one before. `PLUS_GAINS` turns power into these effects (`STAT_EFFECTS`):
+**Power**: Speed, Strength, Endurance and Intuition each have `10` slots per go at a zone, added to a permanent total of up to `50`. Every `10` is a plus. Power works in steps, at `7` slots and at each plus, so each one can be felt. Each plus adds a little less than the one before. `PLUS_GAINS` turns power into these effects (`STAT_EFFECTS`):
 
 | Power | Effect of each effect point | Effect points at 1 and at 5 pluses |
 | :--- | :--- | :--- |
@@ -69,11 +69,11 @@ The main mode (`career`), and the one the game opens in. The numbers and the ord
 - Until a fighter knows a throw, grabbing a dizzy opponent pulls them to the ground, where the ground moves work.
 - **Only Street Fighting's order was chosen by Stefan. The other five are placeholders.**
 
-**After level 10**, 1v1, Boxing, Training and Horde open, and any level can be played again. A repeated level only fills the power slots that were left empty in it. Online is always open, with every move known.
+**Once every zone has been cleared**, 1v1, Boxing, Training and Horde open, and they stay open when zones are added. A zone fought again pays in full (`REPLAYS_PAY_IN_FULL`), up to `50` in each power. Online is always open, with every move known.
 
 **Testing**: add `?points=1` to the address to fill a slot with every point, and `?unlock` to open every mode, style and move. Both work together, as `?points=1&unlock`.
 
-**Saves from before the levels** start over at level 1, and keep their looks, settings and record. A copy of the old save stays under `stickwarriors.fighting.before-levels`.
+**Saves from when there were ten levels** keep their power, moves, points and record. Levels 1 to 3 became the zones, so wins there count, and someone in one of them carries on. Anyone further picks a zone. Saves from before the levels start over, and a copy stays under `stickwarriors.fighting.before-levels`.
 
 ### 1.3 Combat Points Meter & Auto Combos
 Implemented in `src/progression/CombatPoints.ts` and `src/sim/Fighter.ts`:
@@ -90,7 +90,7 @@ Implemented in `src/progression/CombatPoints.ts` and `src/sim/Fighter.ts`:
 - Unspent Combat Points carry over to the next round.
 
 ### 1.4 Persistent Special Carryover vs. Session-Only Arena Power-Ups
-- **Persistent Special Charges (`special_charge` / `★`)**: Picked-up Special Charge items increment `storedSpecials` and **carry across rounds and levels** in `PlayerProfile` if unspent.
+- **Persistent Special Charges (`special_charge` / `★`)**: Picked-up Special Charge items increment `storedSpecials` and **carry across rounds and zones** in `PlayerProfile` if unspent.
 - **Session-Only Arena Buffs (`speed_boost`)**: Arena power-ups like the `+35%` Speed Boost (`6.5s` duration with sketched torso speed streaks) and dropped stage weapons last strictly for the active round/session.
 
 ### 1.5 Fighting Styles
@@ -161,7 +161,7 @@ The rules live in `src/sim` and never touch Phaser or drawing. `npm test` runs t
 - `FightSim.step(inputs)` advances the fight by 1/60 second. `inputs` maps fighter ids to an `InputState`.
 - Any number of fighters can join with `addFighter()`. Each has a `team`; teammates can't hurt each other. One strike hits only the closest opponent it reaches.
 - Each step reports events, such as strikes and pickups. `FightScene` turns them into effects.
-- `ArenaMatch` adds rounds on top, for the levels, training and 1v1, and `HordeMatch` adds Horde's waves.
+- `ArenaMatch` adds rounds on top, for the zones, training and 1v1, and `HordeMatch` adds Horde's waves.
 - `FightScene` holds what every mode's screen shares. `CareerScene`, `ArenaScene`, `TrainingScene`, `BoxingScene` and `HordeScene` add the rest.
 - The same inputs and the same seeded `random` give the same fight, which online play and replays can rely on.
 
@@ -174,7 +174,7 @@ Endless waves until the player falls, then an end screen with the wave reached, 
 - **Between waves**: the player heals 30%. Every third wave is a break: 60% healing, and a new crate.
 
 ### 1.12 Boxing
-A best of three where both fighters can only punch. It is Street Fighting's training, and a mode of its own once the levels are beaten (`BoxingScene` extends `TrainingScene`).
+A best of three where both fighters can only punch. It is Street Fighting's training, and a mode of its own once the zones are cleared (`BoxingScene` extends `TrainingScene`).
 
 - **Rules**: the `boxing` entry in `src/data/styles.ts`, marked `fistsOnly`. Kick presses throw power punches, jumps and rolls become slips, and grabs do nothing. Blocks follow the usual rules, but a perfect block only pulls the puncher off balance. The punches are listed in `docs/FIGHT_MOVES.md`.
 - **Ring**: ropes and corner posts (`BoxingRing`) close to the fighters, with no bench, crate or items.
@@ -194,7 +194,7 @@ Two players join the same best of three with a four-letter code. The code lives 
 - Rules in `src/sim` must not use `Math.random`, or `Math.sin` and other functions that browsers may round differently. Use the fight's own `random` and the versions in `src/sim/math.ts`.
 
 ### 1.14 Known Balance Work
-- Every fighter now starts with `200` HP, doubled from `100` so rounds last long enough to earn and use auto combos. The numbers for levels, points and power come from fights between computer opponents, and need real play.
+- Every fighter now starts with `200` HP, doubled from `100` so rounds last long enough to earn and use auto combos. The numbers for zones, points and power come from fights between computer opponents, and need real play.
 
 ### 1.15 Four-Tier Enemy Rank Hierarchy (`ENEMY_RANKS`)
 - **Grunt (`0.65×` HP, `0.35×` skill scale)**: Swarm fodder with telegraphed single strikes and low block frequency.
@@ -206,7 +206,7 @@ Two players join the same best of three with a four-letter code. The code lives 
 
 ## 2. Later
 
-- **Story mode (coming soon)**: a rival, stages and MMA around today's levels. The older plan is in [Story mode](STORY_MODE.md).
+- **Story mode (coming soon)**: a rival, stages and MMA around today's zones. The older plan is in [Story mode](STORY_MODE.md).
 - **Widening arenas**: later Horde waves open up more of the notebook.
 - **Fuller Horde breaks**: several items to choose from, and changing style before the next waves.
 - **Ordinary weapons**, such as a staff, as an upgrade.

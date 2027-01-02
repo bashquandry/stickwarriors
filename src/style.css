@@ -1597,7 +1597,7 @@ html.is-page-zoomed :not(.touch-zone) {
 }
 
 .style-card,
-.level-card {
+.zone-card {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1606,15 +1606,30 @@ html.is-page-zoomed :not(.touch-zone) {
 }
 
 .style-card span,
-.level-card span {
+.zone-card span {
   font-size: 0.88rem;
   color: var(--ink-pencil);
 }
 
-.level-choices {
+.zone-choices {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+}
+
+.zone-card {
+  gap: 4px;
+  padding: 10px 8px;
+  white-space: normal;
+  text-align: center;
+}
+
+.zone-card strong {
+  font-size: 1.2rem;
+}
+
+.zone-card.is-cleared .zone-card__status {
+  color: var(--ink-blue);
 }
 
 .career-progress[hidden] {
@@ -1627,14 +1642,15 @@ html.is-page-zoomed :not(.touch-zone) {
   gap: 8px;
 }
 
-.level-steps {
+.zone-steps {
   display: flex;
   gap: 5px;
 }
 
-.level-steps__step {
-  flex: 1;
-  padding: 3px 0;
+.zone-steps__step {
+  flex: 1 1 auto;
+  padding: 3px 4px;
+  white-space: nowrap;
   font-family: var(--font-sketch);
   text-align: center;
   color: var(--ink-pencil);
@@ -1642,13 +1658,13 @@ html.is-page-zoomed :not(.touch-zone) {
   border-radius: 8px 6px 9px 7px;
 }
 
-.level-steps__step.is-done {
+.zone-steps__step.is-done {
   color: var(--paper-bg);
   background: var(--ink-blue-mid);
   border-color: var(--ink-blue);
 }
 
-.level-steps__step.is-current {
+.zone-steps__step.is-current {
   color: var(--ink-blue);
   background: var(--ink-highlighter);
   border-color: var(--ink-amber-deep);
@@ -1656,6 +1672,17 @@ html.is-page-zoomed :not(.touch-zone) {
 
 .mode-choices .choice {
   padding-inline: 2px;
+}
+
+@media (max-width: 400px) {
+  .mode-choices {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .zone-steps__step {
+    font-size: 0.85rem;
+  }
 }
 
 .choice:disabled {

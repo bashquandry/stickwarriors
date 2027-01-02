@@ -33,7 +33,7 @@ it('keeps fights per style, Horde bests and settings between visits', () => {
   expect(loaded.showSticks).toBe(false);
 });
 
-it('starts the levels from nothing for an older save, and keeps a copy of it', () => {
+it('starts the zones from nothing for an older save, and keeps a copy of it', () => {
   const old = JSON.stringify({
     stats: { speed: 4 },
     style: 'karate',
@@ -51,17 +51,17 @@ it('starts the levels from nothing for an older save, and keeps a copy of it', (
   expect(saved.get('stickwarriors.fighting.before-levels')).toBe(old);
 
   // The copy isn't replaced by later saves
-  profile.career.startLevel(1);
+  profile.career.startZone('schoolyard');
   profile.save();
   expect(PlayerProfile.load().career.isNew).toBe(false);
   expect(saved.get('stickwarriors.fighting.before-levels')).toBe(old);
 });
 
-it('opens the free modes once every level is beaten', () => {
+it('opens the free modes once every zone is cleared', () => {
   const profile = PlayerProfile.load();
   const open = () => (['career', 'online', 'arena', 'boxing', 'training', 'horde'] as const).map((mode) => profile.isModeOpen(mode));
   expect(open()).toEqual([true, true, false, false, false, false]);
-  profile.career.isBeaten = true;
+  profile.career.areModesOpen = true;
   expect(open()).toEqual([true, true, true, true, true, true]);
   expect([profile.isStyleOpen('street'), profile.isStyleOpen('karate')]).toEqual([true, false]);
 });

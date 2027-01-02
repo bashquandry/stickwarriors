@@ -180,7 +180,7 @@ export type RightStickSector =
   | 'low_kick';
 
 export type FightingStyle = 'street' | 'muay_thai' | 'taekwondo' | 'karate' | 'capoeira' | 'kung_fu' | 'boxing';
-/** 'career' is the levels. 'training' and 'arena' are free play. */
+/** 'career' is the zones. 'training' and 'arena' are free play. */
 export type GameMode = 'career' | 'arena' | 'boxing' | 'training' | 'horde' | 'online';
 export type SkillStat = 'speed' | 'strength' | 'endurance' | 'intuition';
 
